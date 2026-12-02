@@ -22,6 +22,16 @@ public class NightlyRunDto {
     private LocalDateTime startedAt;
     private long elapsedMillis;
 
+    // ── Bước khách ảo đặt vé (Phase 9 P9-3, ĐV-11): chạy đầu tiên, cùng công tắc với bước 1 ──
+    /** Số khách ảo có chỗ (mỗi khách 1 vé). */
+    private int customersBooked;
+    /** Số khách ảo bị từ chối vì cả khung hết chỗ. */
+    private int customersRefused;
+    /** Số khung có khách ảo đặt trong lần chạy. */
+    private int customerSlots;
+    /** Số khung có khách tới hạn mà chưa có chuyến đang bán — khách chờ đêm sau (ĐV-13). */
+    private int customerSlotsWaiting;
+
     // ── Bước 1: vận hành mô phỏng (CM-23) ──
     /** Bước 1 có chạy không (công tắc dispatch.nightly.simulate-operations). */
     private boolean simulated;

@@ -117,7 +117,13 @@
                             Lần gần nhất:
                             <strong th:text="${#temporals.format(nightly.startedAt, 'HH:mm dd/MM/yyyy')}">—</strong>
                             (<span th:text="${nightly.trigger}">—</span>, <span th:text="${nightly.elapsedMillis}">0</span> ms) —
-                            <span th:if="${nightly.simulated}">đóng <strong th:text="${nightly.closedTrips}">0</strong>
+                            <span th:if="${nightly.simulated}">khách ảo đặt <strong th:text="${nightly.customersBooked}">0</strong>
+                                vé<span th:if="${nightly.customersRefused > 0}"> (<span
+                                        th:text="${nightly.customersRefused}">0</span> bị từ chối)</span> ở <span
+                                    th:text="${nightly.customerSlots}">0</span> khung<span
+                                    th:if="${nightly.customerSlotsWaiting > 0}">, <span
+                                        th:text="${nightly.customerSlotsWaiting}">0</span> khung chờ chuyến mở bán</span>;
+                                đóng <strong th:text="${nightly.closedTrips}">0</strong>
                                 chuyến (<span th:text="${nightly.simulatedTickets}">0</span> vé mô phỏng)<span
                                     th:if="${nightly.cancelledPending > 0}">, hủy <span
                                         th:text="${nightly.cancelledPending}">0</span> chuyến chờ duyệt đã qua giờ</span><span

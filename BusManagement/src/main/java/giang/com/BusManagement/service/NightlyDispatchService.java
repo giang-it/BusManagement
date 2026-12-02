@@ -1,5 +1,6 @@
 package giang.com.BusManagement.service;
 
+import giang.com.BusManagement.config.SimulatedCustomers;
 import giang.com.BusManagement.config.SimulatedOperations;
 import giang.com.BusManagement.dto.NightlyRunDto;
 import giang.com.BusManagement.dto.RegularTimetableRunDto;
@@ -17,9 +18,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * JOB ĐÊM (route pairs CT8, QĐ-24; CM-10 cách T2). Bốn bước, mỗi bước một transaction riêng — bước nào lỗi
- * thì ghi lại, các bước sau vẫn chạy:
+ * JOB ĐÊM (route pairs CT8, QĐ-24; CM-10 cách T2). Các bước chạy theo thứ tự, mỗi bước trong transaction riêng
+ * (bước khách ảo: mỗi khung một transaction) — bước nào lỗi thì ghi lại, các bước sau vẫn chạy:
  * <ol>
+ * <li>khách ảo đặt vé ({@link SimulatedCustomers}, Phase 9 P9-3, ĐV-11): ĐỨNG ĐẦU, trước bước đóng khung, để khách
+ * của ngày xe chạy (và khách đặt bù khi chạy bù) vào chuyến trước khi chuyến bị đóng — chỉ khi bật
+ * {@code dispatch.nightly.simulate-operations};</li>
  * <li>vận hành mô phỏng: đóng các chuyến đã chạy xong, vé mô phỏng ({@link SimulatedOperations}, CM-23 V4) — chỉ
  * khi bật {@code dispatch.nightly.simulate-operations};</li>
  * <li>lịch thường lệ luôn đủ tới D+7 ({@link RegularTimetableService#generate}, CM-14) — khung đã có chuyến thì bỏ
@@ -42,6 +46,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Slf4j
 public class NightlyDispatchService {
 
+    private final SimulatedCustomers simulatedCustomers;
     private final SimulatedOperations simulatedOperations;
     private final RegularTimetableService regularTimetableService;
     private final ForecastLoopService forecastLoopService;
@@ -83,7 +88,7 @@ public class NightlyDispatchService {
     }
 
     /**
-     * Chạy cả bốn bước một lần. Đang có lần chạy khác thì không chạy chồng, trả null.
+     * Chạy mọi bước một lần. Đang có lần chạy khác thì không chạy chồng, trả null.
      *
      * @param trigger ai kích hoạt, để ghi vào kết quả
      */
@@ -101,6 +106,16 @@ public class NightlyDispatchService {
             log.info("🌙 [Job đêm] Bắt đầu ({})", trigger);
 
             if (simulateOperations) {
+                step(result, "Khách ảo đặt vé", () -> {
+                    SimulatedCustomers.Result customers = simulatedCustomers.bookDueCustomers(now);
+                    result.setCustomersBooked(customers.booked());
+                    result.setCustomersRefused(customers.refused());
+                    result.setCustomerSlots(customers.slots());
+                    result.setCustomerSlotsWaiting(customers.waitingSlots());
+                    if (customers.skipped() != null) {
+                        result.getErrors().add("Khách ảo đặt vé: bỏ qua — " + customers.skipped());
+                    }
+                });
                 step(result, "Vận hành mô phỏng", () -> {
                     SimulatedOperations.Result ops = simulatedOperations.closeFinishedTrips(now);
                     result.setSimulated(true);
@@ -134,8 +149,10 @@ public class NightlyDispatchService {
 
             result.setElapsedMillis(System.currentTimeMillis() - started);
             lastRun = result;
-            log.info("🌙 [Job đêm] Xong ({} ms): đóng {} chuyến, lịch +{} chuyến (+{} chờ phân công), vòng dự báo +{} / giữ {}"
-                    + " / rút {}, lỗi {}", result.getElapsedMillis(), result.getClosedTrips(), result.getTimetableCreated(),
+            log.info("🌙 [Job đêm] Xong ({} ms): khách ảo +{} vé ({} bị từ chối), đóng {} chuyến, lịch +{} chuyến (+{} chờ"
+                    + " phân công), vòng dự báo +{} / giữ {} / rút {}, lỗi {}", result.getElapsedMillis(),
+                    result.getCustomersBooked(), result.getCustomersRefused(), result.getClosedTrips(),
+                    result.getTimetableCreated(),
                     result.getTimetablePending(), result.getLoopsCreated().size(), result.getLoopsKept(),
                     result.getLoopsWithdrawnByForecast().size() + result.getLoopsWithdrawnByDeadline().size(),
                     result.getErrors().size());

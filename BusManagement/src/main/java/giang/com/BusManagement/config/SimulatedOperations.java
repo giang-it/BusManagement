@@ -26,7 +26,8 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * VẬN HÀNH MÔ PHỎNG (route pairs CT8a, CM-23 cách V4) — bước 1 của job đêm. App không bán vé và không ai bấm
+ * VẬN HÀNH MÔ PHỎNG (route pairs CT8a, CM-23 cách V4) — bước đóng khung của job đêm, ngay SAU bước khách ảo đặt vé
+ * ({@link SimulatedCustomers}, Phase 9 P9-3). App không bán vé và không ai bấm
  * "Xuất phát / Hoàn thành", nên chuyến thường lệ đã chạy xong vẫn nằm ở trạng thái mở bán: dự báo (chỉ học
  * chuyến COMPLETED) không có thêm quan sát nào, Bảng điều hành đầy chuyến "trễ giờ", và km của xe không bao giờ
  * vào odometer. Bước này "vận hành" thay nhà xe, như bộ sinh lịch sử đã làm cho quá khứ:
