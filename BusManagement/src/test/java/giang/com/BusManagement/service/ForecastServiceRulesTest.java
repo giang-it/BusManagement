@@ -42,7 +42,7 @@ class ForecastServiceRulesTest {
                 new Object[] { 1L, null, 9, 22 }); // thiếu giờ khởi hành
 
         SortedMap<ForecastService.SlotKey, SortedMap<LocalDate, int[]>> slots =
-                ForecastService.aggregateSlots(rows, TODAY);
+                ForecastService.aggregateSlots(rows, List.of(), TODAY);
 
         assertEquals(Set.of(key(1, 6), key(1, 7), key(2, 6)), slots.keySet());
         SortedMap<LocalDate, int[]> slot = slots.get(key(1, 6));
@@ -50,6 +50,40 @@ class ForecastServiceRulesTest {
         assertArrayEquals(new int[] { 37, 62 }, slot.get(LocalDate.of(2026, 10, 20)), "22 + 15 vé, 22 + 40 ghế");
         assertArrayEquals(new int[] { 18, 22 }, slot.get(LocalDate.of(2026, 10, 21)));
         assertEquals(List.of(key(1, 6), key(1, 7), key(2, 6)), List.copyOf(slots.keySet()), "sắp theo tuyến rồi giờ");
+    }
+
+    /**
+     * D1 (Phase 9 P9-4, ĐV-4): khung có người bị từ chối → {vé + bị từ chối, vé + bị từ chối}, tức "nhu cầu ít nhất
+     * bằng đó", kể cả khi mức đó thấp hơn số ghế; các dòng của cùng khung cộng dồn. Khung không ai bị từ chối giữ
+     * nguyên {vé, ghế}. Dòng từ chối không tạo khung: khung chưa chạy xong, giờ hay tuyến không có chuyến thì bỏ.
+     */
+    @Test
+    void refusedPeople_censorTheirSlotAtTicketsPlusRefused() {
+        List<Object[]> rows = List.of(
+                row(1, "2026-10-19T06:00", 40, 40), // bán hết, không ai bị từ chối
+                row(1, "2026-10-20T06:00", 40, 40), // bán hết, 6 người bị từ chối
+                row(1, "2026-10-21T06:00", 37, 40), // hai chuyến cùng còn 3 chỗ: đoàn 5 người bị từ chối
+                row(1, "2026-10-21T06:30", 37, 40));
+        List<Object[]> refused = List.of(
+                refusedRow(1, "2026-10-20T06:00", 4),
+                refusedRow(1, "2026-10-20T06:00", 2),
+                refusedRow(1, "2026-10-21T06:00", 5),
+                refusedRow(1, "2026-10-23T06:00", 9), // sau hôm nay: khung chưa chạy
+                refusedRow(1, "2026-10-20T18:00", 9), // giờ không có chuyến
+                refusedRow(2, "2026-10-20T06:00", 9), // tuyến không có chuyến
+                new Object[] { 1L, null, 9 });
+
+        SortedMap<ForecastService.SlotKey, SortedMap<LocalDate, int[]>> slots =
+                ForecastService.aggregateSlots(rows, refused, TODAY);
+
+        assertEquals(Set.of(key(1, 6)), slots.keySet(), "dòng từ chối không tạo khung");
+        SortedMap<LocalDate, int[]> slot = slots.get(key(1, 6));
+        assertEquals(3, slot.size());
+        assertArrayEquals(new int[] { 40, 40 }, slot.get(LocalDate.of(2026, 10, 19)), "không ai bị từ chối: {vé, ghế}");
+        assertArrayEquals(new int[] { 46, 46 }, slot.get(LocalDate.of(2026, 10, 20)), "40 vé + 6 bị từ chối");
+        assertArrayEquals(new int[] { 79, 79 }, slot.get(LocalDate.of(2026, 10, 21)), "74 vé + 5: chặn ở 79 < 80 ghế");
+        assertArrayEquals(new int[] { 40, 40 }, ForecastService.aggregateSlots(rows, List.of(), TODAY)
+                .get(key(1, 6)).get(LocalDate.of(2026, 10, 20)), "không có dòng từ chối: như trước P9-4");
     }
 
     /** Một định nghĩa "chuyến nóng": cần ≥ 2 chuyến đúng khi nhu cầu vượt 90% xe chuẩn, ở mọi mức nhu cầu. */
@@ -229,12 +263,18 @@ class ForecastServiceRulesTest {
     // =====================================================================
 
     private static ForecastService.ModelInput input(List<Object[]> rows, int[] groups) {
-        SortedMap<ForecastService.SlotKey, SortedMap<LocalDate, int[]>> slots = ForecastService.aggregateSlots(rows, TODAY);
+        SortedMap<ForecastService.SlotKey, SortedMap<LocalDate, int[]>> slots =
+                ForecastService.aggregateSlots(rows, List.of(), TODAY);
         return ForecastService.ModelInput.of(List.copyOf(slots.keySet()), slots, groups);
     }
 
     private static Object[] row(long route, String departure, int sold, int seats) {
         return new Object[] { route, LocalDateTime.parse(departure), sold, seats };
+    }
+
+    /** Một dòng như BookingRepository.sumQuantityBySlotWithOutcome(REFUSED) trả về. */
+    private static Object[] refusedRow(long route, String slotStart, long refused) {
+        return new Object[] { route, LocalDateTime.parse(slotStart), refused };
     }
 
     private static ForecastService.SlotKey key(long route, int hour) {

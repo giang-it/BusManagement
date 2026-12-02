@@ -85,7 +85,7 @@
                             – <span th:text="${#temporals.format(view.historyEnd, 'dd/MM/yyyy')}"></span>
                             <span th:if="${view.model != null and view.model.observedSlotDays > 0}">
                                 · <span th:text="${#numbers.formatDecimal(100.0 * view.model.soldOutSlotDays / view.model.observedSlotDays, 1, 1)} + '%'"></span>
-                                bán hết vé
+                                bị chặn
                             </span>
                         </div>
                     </div>
@@ -171,7 +171,7 @@
                                 </td>
                                 <td class="text-end text-muted small">
                                     <span th:text="${s.observedDays}">0</span> ngày<br>
-                                    <span th:text="${s.soldOutDays}">0</span> bán hết
+                                    <span th:text="${s.soldOutDays}">0</span> bị chặn
                                 </td>
                                 <td class="text-center fw-semibold demand-cell" th:each="p : ${s.points}"
                                     th:classappend="${p.needsReinforcement}
@@ -250,9 +250,10 @@
                     Ở mỗi ngày gốc, mô hình chỉ học dữ liệu tới ngày đó rồi dự báo
                     <span th:text="${view.accuracy.horizonDays}">7</span> ngày sau —
                     <span class="fw-semibold" th:text="${r.testedSlotDays}">0</span> ngày-khung được chấm.
-                    App không biết nhu cầu thật, chỉ biết số vé đã bán, và khung bán hết chỉ cho biết "nhu cầu ≥ số
-                    ghế". Vì vậy cả mô hình lẫn mốc đối chứng đều được chấm bằng
-                    <strong>min(dự báo; số ghế đã chạy)</strong> so với số vé thật.
+                    App không biết nhu cầu thật, chỉ biết số vé đã bán và số người bị từ chối. Khung bị chặn — bán hết
+                    vé, hay có người bị từ chối — chỉ cho biết "nhu cầu ≥ mức chặn": số ghế đã chạy, hay vé + số bị từ
+                    chối. Vì vậy cả mô hình lẫn mốc đối chứng đều được chấm bằng
+                    <strong>min(dự báo; mức chặn)</strong> so với số vé thật (cộng số bị từ chối).
                     Mốc đối chứng SN4 sạch: trung bình cùng thứ của 4 tuần gần nhất, bỏ ngày lễ.
                 </p>
                 <div class="table-responsive">
@@ -274,7 +275,7 @@
                                     th:text="${r.baselineWape != null} ? ${#numbers.formatDecimal(r.baselineWape, 1, 1)} + '%' : '—'">—</td>
                             </tr>
                             <tr>
-                                <td>Khung bán hết được báo trước (dự báo ≥ số ghế) —
+                                <td>Khung bị chặn được báo trước (dự báo ≥ mức chặn) —
                                     <span th:text="${r.soldOutSlotDays}">0</span> khung</td>
                                 <td class="text-end fw-bold"
                                     th:text="${r.modelSoldOutCaught != null} ? ${#numbers.formatDecimal(r.modelSoldOutCaught, 1, 1)} + '%' : '—'">—</td>
@@ -340,7 +341,7 @@
                         </div>
                         <div class="col-6 col-md-3">
                             <div class="border rounded p-2 h-100">
-                                <div class="small text-muted">Khung bán hết được báo trước — mô hình</div>
+                                <div class="small text-muted">Khung bị chặn được báo trước — mô hình</div>
                                 <div class="fs-5 fw-bold"
                                     th:text="${t.score.modelSoldOutCaught != null} ? ${#numbers.formatDecimal(t.score.modelSoldOutCaught, 1, 1)} + '%' : '—'">—</div>
                             </div>
@@ -360,8 +361,8 @@
                     </div>
                     <div class="chart-box"><canvas id="tetChart"></canvas></div>
                     <p class="small text-muted mt-2 mb-0">
-                        Cột xanh là số vé thật; đường xám là số ghế đã chạy hôm đó — cột chạm đường xám là khung bán hết
-                        vé, nhu cầu thật có thể còn cao hơn. Ngày trống là ngày khung không có chuyến hoàn thành.
+                        Cột xanh là số vé thật (cộng số bị từ chối); đường xám là mức chặn hôm đó — số ghế đã chạy, hay
+                        vé + số bị từ chối — cột chạm đường xám là khung bị chặn, nhu cầu thật có thể còn cao hơn. Ngày trống là ngày khung không có chuyến hoàn thành.
                     </p>
                 </div>
             </div>
@@ -430,11 +431,12 @@
         <div class="card shadow-sm border-0 mb-4" th:if="${view.model != null}">
             <div class="card-body small text-muted">
                 <i class="bi bi-cpu"></i>
-                Mô hình: hồi quy Poisson theo lịch có EM khôi phục nhu cầu của khung bán hết vé
+                Mô hình: hồi quy Poisson theo lịch có EM khôi phục nhu cầu của khung bị chặn (bán hết vé, hay có
+                người bị từ chối)
                 (<span th:text="${view.model.emRounds}">5</span> vòng EM,
                 <span th:text="${view.model.irlsIterations}">0</span> vòng IRLS), học trên
                 <span th:text="${view.model.observedSlotDays}">0</span> ngày-khung, trong đó
-                <span th:text="${view.model.soldOutSlotDays}">0</span> khung bán hết vé.
+                <span th:text="${view.model.soldOutSlotDays}">0</span> khung bị chặn.
                 Tính lúc <span th:text="${#temporals.format(view.model.computedAt, 'HH:mm:ss dd/MM/yyyy')}"></span>
                 trong <span th:text="${view.model.fitMillis}">0</span> ms;
                 <span th:if="${view.model.reused}">lần mở này dùng lại kết quả đó vì lịch sử không đổi.</span>
@@ -514,8 +516,8 @@
                 data: {
                     labels: days,
                     datasets: [
-                        { type: 'bar', label: 'Số vé thật', data: sold[0], backgroundColor: 'rgba(25,135,84,.55)', order: 3 },
-                        { type: 'line', label: 'Số ghế đã chạy', data: seats[0], borderColor: '#6c757d', stepped: true,
+                        { type: 'bar', label: 'Số vé thật (+ bị từ chối)', data: sold[0], backgroundColor: 'rgba(25,135,84,.55)', order: 3 },
+                        { type: 'line', label: 'Mức chặn (ghế đã chạy)', data: seats[0], borderColor: '#6c757d', stepped: true,
                           pointRadius: 0, spanGaps: false, order: 2 },
                         { type: 'line', label: 'Mô hình dự báo (nhu cầu)', data: model[0], borderColor: '#0d6efd',
                           tension: .2, pointRadius: 2, order: 1 },

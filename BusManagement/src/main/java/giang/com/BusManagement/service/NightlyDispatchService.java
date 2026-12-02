@@ -19,13 +19,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * JOB ĐÊM (route pairs CT8, QĐ-24; CM-10 cách T2). Các bước chạy theo thứ tự, mỗi bước trong transaction riêng
- * (bước khách ảo: mỗi khung một transaction) — bước nào lỗi thì ghi lại, các bước sau vẫn chạy:
+ * (bước khách ảo: mỗi khung một transaction) — bước nào lỗi thì ghi lại, các bước sau vẫn chạy, TRỪ bước đóng khung
+ * khi bước khách ảo lỗi (xem dưới):
  * <ol>
  * <li>khách ảo đặt vé ({@link SimulatedCustomers}, Phase 9 P9-3, ĐV-11): ĐỨNG ĐẦU, trước bước đóng khung, để khách
  * của ngày xe chạy (và khách đặt bù khi chạy bù) vào chuyến trước khi chuyến bị đóng — chỉ khi bật
  * {@code dispatch.nightly.simulate-operations};</li>
- * <li>vận hành mô phỏng: đóng các chuyến đã chạy xong, vé mô phỏng ({@link SimulatedOperations}, CM-23 V4) — chỉ
- * khi bật {@code dispatch.nightly.simulate-operations};</li>
+ * <li>vận hành mô phỏng: đóng các chuyến đã chạy xong với đúng số vé đã đặt ({@link SimulatedOperations}, CM-23 V4;
+ * Phase 9 P9-4) — chỉ khi bật {@code dispatch.nightly.simulate-operations}, và chỉ khi bước khách ảo không lỗi: bước
+ * đóng khung không còn tự thêm vé, nên đóng một khung mà khách ảo chưa đặt xong sẽ để nó thiếu khách mãi mãi (chuyến
+ * đã COMPLETED không nhận khách nữa). Bỏ qua lần này thì lần chạy sau đặt nốt rồi mới đóng, như chạy bù (ĐV-10);</li>
  * <li>lịch thường lệ luôn đủ tới D+7 ({@link RegularTimetableService#generate}, CM-14) — khung đã có chuyến thì bỏ
  * qua, ngày bảo trì CT7d tự xếp theo;</li>
  * <li>dự báo học lại (trong bước 4: ForecastService khớp lại khi dữ liệu đổi, dùng lại khi không);</li>
@@ -106,7 +109,8 @@ public class NightlyDispatchService {
             log.info("🌙 [Job đêm] Bắt đầu ({})", trigger);
 
             if (simulateOperations) {
-                step(result, "Khách ảo đặt vé", () -> {
+                result.setSimulated(true);
+                boolean customersDone = step(result, "Khách ảo đặt vé", () -> {
                     SimulatedCustomers.Result customers = simulatedCustomers.bookDueCustomers(now);
                     result.setCustomersBooked(customers.booked());
                     result.setCustomersRefused(customers.refused());
@@ -116,19 +120,23 @@ public class NightlyDispatchService {
                         result.getErrors().add("Khách ảo đặt vé: bỏ qua — " + customers.skipped());
                     }
                 });
-                step(result, "Vận hành mô phỏng", () -> {
-                    SimulatedOperations.Result ops = simulatedOperations.closeFinishedTrips(now);
-                    result.setSimulated(true);
-                    result.setClosedTrips(ops.closedTrips());
-                    result.setClosedSlots(ops.closedSlots());
-                    result.setSimulatedTickets(ops.tickets());
-                    result.setCancelledPending(ops.cancelledPending());
-                    result.setServiced(ops.serviced());
-                    result.setWaitingSlots(ops.waitingSlots());
-                    if (ops.skipped() != null) {
-                        result.getErrors().add("Vận hành mô phỏng: bỏ qua — " + ops.skipped());
-                    }
-                });
+                if (customersDone) {
+                    step(result, "Vận hành mô phỏng", () -> {
+                        SimulatedOperations.Result ops = simulatedOperations.closeFinishedTrips(now);
+                        result.setClosedTrips(ops.closedTrips());
+                        result.setClosedSlots(ops.closedSlots());
+                        result.setClosedTickets(ops.tickets());
+                        result.setCancelledPending(ops.cancelledPending());
+                        result.setServiced(ops.serviced());
+                        result.setWaitingSlots(ops.waitingSlots());
+                        if (ops.skipped() != null) {
+                            result.getErrors().add("Vận hành mô phỏng: bỏ qua — " + ops.skipped());
+                        }
+                    });
+                } else {
+                    result.getErrors().add("Vận hành mô phỏng: bỏ qua — bước khách ảo lỗi; các khung đã chạy xong chờ"
+                            + " lần chạy sau, để không bị đóng khi khách ảo chưa đặt xong");
+                }
             }
             step(result, "Lịch thường lệ", () -> {
                 RegularTimetableRunDto timetable = regularTimetableService.generate(LocalDate.now(),
@@ -162,13 +170,19 @@ public class NightlyDispatchService {
         }
     }
 
-    /** Một bước trong transaction riêng của nó: lỗi thì ghi lại và đi tiếp, không làm hỏng các bước khác. */
-    private static void step(NightlyRunDto result, String name, Runnable body) {
+    /**
+     * Một bước trong transaction riêng của nó: lỗi thì ghi lại và đi tiếp, không làm hỏng các bước khác.
+     *
+     * @return true khi bước chạy hết không lỗi
+     */
+    private static boolean step(NightlyRunDto result, String name, Runnable body) {
         try {
             body.run();
+            return true;
         } catch (RuntimeException e) {
             log.error("🌙 [Job đêm] Bước '{}' lỗi: {}", name, e.getMessage(), e);
             result.getErrors().add(name + ": " + e.getMessage());
+            return false;
         }
     }
 }

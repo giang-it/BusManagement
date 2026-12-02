@@ -33,11 +33,12 @@ public class NightlyRunDto {
     private int customerSlotsWaiting;
 
     // ── Bước 1: vận hành mô phỏng (CM-23) ──
-    /** Bước 1 có chạy không (công tắc dispatch.nightly.simulate-operations). */
+    /** Hai bước mô phỏng (khách ảo đặt vé, đóng khung) có bật không (công tắc dispatch.nightly.simulate-operations). */
     private boolean simulated;
     private int closedTrips;
     private int closedSlots;
-    private int simulatedTickets;
+    /** Tổng vé của các chuyến vừa đóng: khách ảo cộng vé quầy (từ P9-4 bước đóng khung không tự thêm vé). */
+    private int closedTickets;
     private int cancelledPending;
     private List<String> serviced = new ArrayList<>();
     private int waitingSlots;

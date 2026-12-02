@@ -60,8 +60,8 @@ public class BookingService {
 
     /**
      * Thứ tự máy thử các chuyến của một khung (ĐV-1): chuyến chính trước, rồi chuyến thêm theo giờ đi (vòng dự
-     * báo chạy đúng giờ khung, job 10 giây chạy sau 30 phút), rồi id. Cùng thứ tự bước đóng khung đang rót vé
-     * ({@code SimulatedOperations.close}).
+     * báo chạy đúng giờ khung, job 10 giây chạy sau 30 phút), rồi id. Trước P9-4 bước đóng khung rót vé mô phỏng
+     * theo đúng thứ tự này; nay nó không rót nữa, nên đây là nơi duy nhất xếp khách vào chuyến đang bán.
      */
     static final Comparator<Trip> PLACEMENT_ORDER = Comparator.comparing(Trip::isExtraTrip)
             .thenComparing(Trip::getDepartureTime)

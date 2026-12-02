@@ -1,5 +1,6 @@
 package giang.com.BusManagement.service;
 
+import giang.com.BusManagement.domain.BookingOutcome;
 import giang.com.BusManagement.domain.Holiday;
 import giang.com.BusManagement.domain.HolidayCalendar;
 import giang.com.BusManagement.domain.HolidayFlow;
@@ -15,6 +16,7 @@ import giang.com.BusManagement.dto.ForecastAccuracyDto.ScoreDto;
 import giang.com.BusManagement.dto.ForecastAccuracyDto.TetBacktestDto;
 import giang.com.BusManagement.dto.ForecastPointDto;
 import giang.com.BusManagement.dto.ForecastSeriesDto;
+import giang.com.BusManagement.repository.BookingRepository;
 import giang.com.BusManagement.repository.BusRepository;
 import giang.com.BusManagement.repository.RouteRepository;
 import giang.com.BusManagement.repository.TripRepository;
@@ -104,6 +106,7 @@ public class ForecastService {
     private final TripRepository tripRepository;
     private final RouteRepository routeRepository;
     private final BusRepository busRepository;
+    private final BookingRepository bookingRepository;
 
     /**
      * Số ngày quan sát tối thiểu để một nhóm (tuyến × giờ) được coi là chuỗi dự báo được. 28 = 4
@@ -225,7 +228,8 @@ public class ForecastService {
         LocalDate calendarEnd = LocalDate.of(HolidayCalendar.LAST_COVERED_YEAR, 12, 31);
 
         SortedMap<SlotKey, SortedMap<LocalDate, int[]>> slots =
-                aggregateSlots(tripRepository.findDemandHistoryByStatus(TripStatus.COMPLETED), today);
+                aggregateSlots(tripRepository.findDemandHistoryByStatus(TripStatus.COMPLETED),
+                        bookingRepository.sumQuantityBySlotWithOutcome(BookingOutcome.REFUSED), today);
         List<SlotKey> keys = slots.entrySet().stream()
                 .filter(e -> e.getValue().size() >= MIN_OBSERVED_DAYS)
                 .map(Map.Entry::getKey)
@@ -372,17 +376,30 @@ public class ForecastService {
     /**
      * Gom các chuyến thành khung: cộng số vé và số ghế của mọi chuyến cùng (tuyến, giờ khởi hành,
      * ngày) — chuyến tăng cường khởi hành phút 30/40/50 nên tự rơi vào khung của chuyến gốc. Khung
-     * bán hết vé khi tổng vé ≥ tổng ghế.
+     * BỊ CHẶN (chỉ biết nhu cầu ≥ một mức, không biết hơn bao nhiêu) khi số thấy được ≥ mức chặn;
+     * khung không ai bị từ chối thì đó là bán hết: tổng vé ≥ tổng ghế.
+     *
+     * D1 (Phase 9 P9-4, ĐV-4): khung có người bị từ chối (dòng đặt vé REFUSED, khách ảo hay quầy)
+     * thì nhu cầu thấy được = vé + số bị từ chối, và khung bị chặn ĐÚNG ở mức đó. Ví dụ 40 vé / 40
+     * ghế, 6 người bị từ chối → {46, 46}: mô hình hiểu "ít nhất 46", không phải "ít nhất 40". Mức
+     * chặn có thể thấp hơn số ghế — hai chuyến cùng còn 3 chỗ, đoàn 5 người bị từ chối: 74 vé / 80
+     * ghế → {79, 79}. Khung không ai bị từ chối giữ nguyên {vé, ghế}, nên lịch sử (không có dòng đặt
+     * vé nào) cho đúng ma trận như trước P9-4.
      *
      * Bỏ những dòng ngày nằm ngoài lịch ngày lễ (HolidayCalendar sẽ ném lỗi và làm sập trang) hoặc
      * sau hôm nay (chưa thể là lịch sử). Tách riêng và để package-private để test chốt được luật
      * gom mà không cần DB.
      *
-     * @param rows  (routeId, departureTime, ticketsSold, totalSeats) như
-     *              TripRepository.findDemandHistoryByStatus trả về
-     * @return khung theo chuỗi, mỗi khung là {tổng vé, tổng ghế}, sắp theo tuyến, giờ, ngày
+     * @param rows        (routeId, departureTime, ticketsSold, totalSeats) như
+     *                    TripRepository.findDemandHistoryByStatus trả về
+     * @param refusedRows (routeId, slotStart, số bị từ chối) như
+     *                    BookingRepository.sumQuantityBySlotWithOutcome(REFUSED) trả về; dòng của khung
+     *                    không có chuyến nào trong rows (chưa chạy xong, sau hôm nay, ngoài lịch) bị bỏ
+     * @return khung theo chuỗi, mỗi khung là {nhu cầu thấy được, mức chặn} — {tổng vé, tổng ghế},
+     *         hay {vé + bị từ chối, vé + bị từ chối} — sắp theo tuyến, giờ, ngày
      */
-    static SortedMap<SlotKey, SortedMap<LocalDate, int[]>> aggregateSlots(List<Object[]> rows, LocalDate today) {
+    static SortedMap<SlotKey, SortedMap<LocalDate, int[]>> aggregateSlots(List<Object[]> rows, List<Object[]> refusedRows,
+            LocalDate today) {
         SortedMap<SlotKey, SortedMap<LocalDate, int[]>> slots = new TreeMap<>();
         for (Object[] row : rows) {
             if (row[0] == null || row[1] == null || row[2] == null || row[3] == null) {
@@ -403,6 +420,20 @@ public class ForecastService {
             total[0] += sold;
             total[1] += seats;
         }
+        for (Object[] row : refusedRows) {
+            if (row[0] == null || row[1] == null || row[2] == null) {
+                continue;
+            }
+            LocalDateTime slotStart = (LocalDateTime) row[1];
+            SortedMap<LocalDate, int[]> days = slots.get(new SlotKey(((Number) row[0]).longValue(), slotStart.getHour()));
+            int[] total = days == null ? null : days.get(slotStart.toLocalDate());
+            int refused = ((Number) row[2]).intValue();
+            if (total == null || refused <= 0) {
+                continue;
+            }
+            total[0] += refused;
+            total[1] = total[0];
+        }
         return slots;
     }
 
@@ -418,7 +449,10 @@ public class ForecastService {
         final int[] groups;
         /** sales[ngày][chuỗi]: tổng vé của khung; NaN = không quan sát. */
         final double[][] sales;
-        /** seats[ngày][chuỗi]: tổng ghế đã chạy của khung; NaN = không quan sát. */
+        /**
+         * seats[ngày][chuỗi]: mức chặn của khung — tổng ghế đã chạy, hay vé + số bị từ chối khi khung
+         * có người bị từ chối (D1); NaN = không quan sát.
+         */
         final double[][] seats;
 
         private ModelInput(LocalDate firstDay, LocalDate origin, int[] groups, double[][] sales, double[][] seats) {
@@ -713,13 +747,14 @@ public class ForecastService {
     }
 
     /**
-     * Chấm một tập ngày-khung. App không biết nhu cầu thật, chỉ biết số vé, và khung bán hết chỉ cho
-     * biết "nhu cầu ≥ số ghế" — nên so min(dự báo, số ghế đã chạy) với số vé, cho cả mô hình lẫn
-     * SN4. So thẳng nhu cầu với số vé sẽ phạt mô hình đúng lúc nó đúng; chỉ chấm khung chưa bán hết
-     * là chọn mẫu theo kết quả (forecast_discussion.md §15).
+     * Chấm một tập ngày-khung. App không biết nhu cầu thật, chỉ biết số vé (cộng số bị từ chối, D1),
+     * và khung bị chặn chỉ cho biết "nhu cầu ≥ mức chặn" (số ghế, hay vé + số bị từ chối) — nên so
+     * min(dự báo, mức chặn) với số thấy được, cho cả mô hình lẫn SN4. So thẳng nhu cầu với số vé sẽ
+     * phạt mô hình đúng lúc nó đúng; chỉ chấm khung chưa bị chặn là chọn mẫu theo kết quả
+     * (forecast_discussion.md §15). Trong Scored, ticketsSold và seatsRun là hai số đó.
      *
-     * Kèm hai thước đo cho quyết định: khung bán hết mà dự báo đã ≥ số ghế ("báo trước được"), và cờ
-     * tăng cường so với khung thực tế đông (số vé > 90% ghế xe chuẩn).
+     * Kèm hai thước đo cho quyết định: khung bị chặn mà dự báo đã ≥ mức chặn ("báo trước được"), và
+     * cờ tăng cường so với khung thực tế đông (số thấy được > 90% ghế xe chuẩn).
      */
     static ScoreDto score(List<Scored> rows, int[] standardSeats) {
         double soldTotal = 0;

@@ -31,17 +31,18 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Route pairs CT8a (CM-23 cách V4) — vận hành mô phỏng đóng các chuyến đã chạy xong bằng ĐÚNG mô hình nhu cầu
- * của bộ sinh lịch sử, qua FSM; chuyến chờ duyệt quá giờ bị hủy; ngày bảo trì đã qua được ghi nhận đúng thứ tự
- * giữa các chuyến của xe. Chủ dự án duyệt 2026-11-25.
+ * Route pairs CT8a (CM-23 cách V4) — vận hành mô phỏng đóng các chuyến đã chạy xong qua FSM, với đúng số vé đã đặt
+ * (Phase 9 P9-4; trước đó bước này rót số khách của mô hình nhu cầu bộ sinh lịch sử vào chuyến); chuyến chờ duyệt quá
+ * giờ bị hủy; ngày bảo trì đã qua được ghi nhận đúng thứ tự giữa các chuyến của xe. Chủ dự án duyệt 2026-11-25.
  *
  * <p>Bối cảnh: một cặp "Bến nhà SO" ↔ "Bến xa SO", 100 km, 2 giờ, xe 22 chỗ; chỉ cặp này nằm trong danh sách
- * tuyến của lịch thường lệ (truyền thẳng danh sách tuyến). Số khách kỳ vọng của mỗi khung tính lại bằng HistorySimulation
- * với cùng hồ sơ tuyến và cùng hạt giống — không đoán số.
+ * tuyến của lịch thường lệ (truyền thẳng danh sách tuyến). Số khách mô phỏng của khung tính lại bằng HistorySimulation
+ * với cùng hồ sơ tuyến và cùng hạt giống — chỉ để chọn một ngày mà phép rót cũ sẽ đổi số vé.
  */
 @SpringBootTest
 @Transactional
@@ -78,33 +79,35 @@ class SimulatedOperationsTest {
     }
 
     /**
-     * Khung 06:00 của một ngày vừa qua có chuyến chính (22 ghế) và một chuyến tăng cường 06:30 (40 ghế), cả hai đã tới nơi:
-     * vé = số khách mô phỏng của khung, lấp chuyến chính trước rồi tràn sang chuyến thêm, mỗi chuyến tối đa số
-     * ghế của nó (hai chuyến khác số ghế, nên với mọi nhu cầu từ 1 tới 61 thứ tự lấp đều lộ ra); cả hai đi
-     * ACTIVE → DEPARTED → COMPLETED, xe về READY và odometer cộng 100 km.
+     * Phase 9 P9-4: khung 06:00 của một ngày vừa qua có chuyến chính (22 ghế, 5 vé) và một chuyến tăng cường 06:30 (40
+     * ghế, 2 vé), cả hai đã tới nơi: mỗi chuyến giữ ĐÚNG số vé đã đặt — bước đóng khung không rót số khách mô phỏng
+     * của khung vào nữa. Ngày được chọn sao cho phép rót cũ đổi số vé (khách mô phỏng của khung > 5: chuyến chính sẽ
+     * lên min(khách, 22)), nên test này đỏ nếu phép rót quay lại. Cả hai đi ACTIVE → DEPARTED → COMPLETED, xe về READY
+     * và odometer cộng 100 km.
      */
     @Test
-    void aFinishedSlot_isClosedWithTheSimulatedDemand_mainTripFirst_throughTheStateMachine() {
-        LocalDate day = LocalDate.now().minusDays(1);
-        for (int ago = 1; ago <= 10; ago++) { // ngày gần nhất mà nhu cầu mô phỏng làm thứ tự lấp lộ ra
-            int d = demandOf(out, LocalDate.now().minusDays(ago), 0);
-            if (d > 0 && d < 62) {
+    void aFinishedSlot_isClosedWithExactlyTheTicketsBooked_throughTheStateMachine() {
+        LocalDate day = null;
+        for (int ago = 1; ago <= 30 && day == null; ago++) {
+            if (demandOf(out, LocalDate.now().minusDays(ago), 0) > 5) {
                 day = LocalDate.now().minusDays(ago);
-                break;
             }
         }
+        assertNotNull(day, "tiền đề: một ngày trong 30 ngày gần nhất có hơn 5 khách mô phỏng ở khung 06:00");
         Bus busA = bus("SO-A");
         Bus busB = bus("SO-B");
-        Trip main = tripRepository.save(trip(out, day.atTime(6, 0), TripStatus.ACTIVE, busA, false));
+        Trip mainTrip = trip(out, day.atTime(6, 0), TripStatus.ACTIVE, busA, false);
+        mainTrip.setTicketsSold(5);
+        Trip main = tripRepository.save(mainTrip);
         Trip bigExtra = trip(out, day.atTime(6, 30), TripStatus.ACTIVE, busB, true);
         bigExtra.setTotalSeats(40);
+        bigExtra.setTicketsSold(2);
         Trip extra = tripRepository.save(bigExtra);
         flushAndClear();
 
         SimulatedOperations.Result result = simulatedOperations.closeFinishedTrips(LocalDateTime.now(), routeIds);
         flushAndClear();
 
-        int demand = demandOf(out, day, 0);
         assertNull(result.skipped());
         assertEquals(2, result.closedTrips());
         assertEquals(1, result.closedSlots());
@@ -112,10 +115,9 @@ class SimulatedOperationsTest {
         Trip closedExtra = tripRepository.findById(extra.getId()).orElseThrow();
         assertEquals(TripStatus.COMPLETED, closedMain.getStatus());
         assertEquals(TripStatus.COMPLETED, closedExtra.getStatus());
-        assertEquals(Math.min(demand, 22), closedMain.getTicketsSold(), "chuyến chính lấp trước, demand=" + demand);
-        assertEquals(Math.min(Math.max(demand - 22, 0), 40), closedExtra.getTicketsSold(), "phần tràn sang chuyến thêm");
-        assertTrue(demand > 0 && demand < 62, "tiền đề để thứ tự lấp lộ ra (10 ngày gần nhất): demand=" + demand);
-        assertEquals(closedMain.getTicketsSold() + closedExtra.getTicketsSold(), result.tickets());
+        assertEquals(5, closedMain.getTicketsSold(), "giữ đúng số vé đã đặt, khách mô phỏng=" + demandOf(out, day, 0));
+        assertEquals(2, closedExtra.getTicketsSold(), "không rót người bị từ chối vào chuyến tăng cường");
+        assertEquals(7, result.tickets());
         Bus after = busRepository.findById(busA.getId()).orElseThrow();
         assertEquals(BusStatus.READY, after.getStatus());
         assertEquals(1100.0, after.getOdometer(), 1e-9, "odometer cộng quãng đường tuyến qua FSM");

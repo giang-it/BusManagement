@@ -41,7 +41,10 @@ public class ForecastSeriesDto {
     /** Số ngày có ít nhất một chuyến COMPLETED của khung — số quan sát mô hình học được. */
     private int observedDays;
 
-    /** Trong số đó, số ngày bán hết vé: chỉ biết "nhu cầu ≥ số ghế", EM phải đoán lại. */
+    /**
+     * Trong số đó, số ngày bị chặn — bán hết vé, hay có người bị từ chối (D1, Phase 9 P9-4): chỉ biết "nhu cầu ≥ mức
+     * chặn", EM phải đoán lại. Tên trường giữ từ trước D1.
+     */
     private int soldOutDays;
 
     /** 7 ngày từ ngày mai — chân trời của thẻ Recommendation và What-if (QĐ-5). */

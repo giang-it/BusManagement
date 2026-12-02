@@ -64,7 +64,7 @@ class ForecastServiceReferenceTest {
                     Integer.parseInt(row[3]), Integer.parseInt(row[4]) });
         }
         SortedMap<ForecastService.SlotKey, SortedMap<LocalDate, int[]>> slots =
-                ForecastService.aggregateSlots(rows, LocalDate.of(2026, 10, 21));
+                ForecastService.aggregateSlots(rows, List.of(), LocalDate.of(2026, 10, 21));
         keys = slots.entrySet().stream()
                 .filter(e -> e.getValue().size() >= ForecastService.MIN_OBSERVED_DAYS)
                 .map(Map.Entry::getKey)

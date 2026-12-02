@@ -76,7 +76,10 @@ public class DemandForecastViewDto {
     public static class ModelInfoDto {
         /** Số ngày-khung đã học (khung có ít nhất một chuyến hoàn thành). */
         private int observedSlotDays;
-        /** Trong số đó, số khung bán hết vé — những khung EM phải đoán lại. */
+        /**
+         * Trong số đó, số khung bị chặn — bán hết vé, hay có người bị từ chối (D1, Phase 9 P9-4) — những khung EM
+         * phải đoán lại.
+         */
         private int soldOutSlotDays;
         private int emRounds;
         /** Tổng số vòng IRLS của lần đầu và các vòng EM. */

@@ -14,9 +14,10 @@ import java.util.List;
  * nó dự báo những ngày sau, rồi so với số thật. Con số sai lệch vì vậy đo trên dữ liệu mô
  * hình chưa từng thấy.
  *
- * App không biết nhu cầu thật, chỉ biết số vé đã bán, và khung bán hết vé chỉ cho biết
- * "nhu cầu ≥ số ghế". Nên mọi so sánh ở đây là min(dự báo, số ghế đã chạy) với số vé — cho
- * cả mô hình lẫn mốc đối chứng. So thẳng nhu cầu dự báo với số vé sẽ phạt mô hình đúng lúc
+ * App không biết nhu cầu thật, chỉ biết số vé đã bán và số người bị từ chối, và khung bị chặn
+ * (bán hết vé, hay có người bị từ chối — D1, Phase 9 P9-4) chỉ cho biết "nhu cầu ≥ mức chặn":
+ * số ghế, hay vé + số bị từ chối. Nên mọi so sánh ở đây là min(dự báo, mức chặn) với số vé
+ * (cộng số bị từ chối) — cho cả mô hình lẫn mốc đối chứng. So thẳng nhu cầu dự báo với số vé sẽ phạt mô hình đúng lúc
  * nó đúng (Tết: dự báo 54 khách, xe 22 chỗ bán hết 22 vé).
  *
  * Mốc đối chứng là SN4 sạch: trung bình cùng thứ trong 4 tuần gần nhất, bỏ ngày lễ — mốc đã
@@ -60,9 +61,9 @@ public class ForecastAccuracyDto {
         private Double modelWape;
         private Double baselineWape;
         private boolean modelBeatsBaseline;
-        /** Số ngày-khung bán hết vé. */
+        /** Số ngày-khung bị chặn: bán hết vé, hay có người bị từ chối (tên trường giữ từ trước D1). */
         private int soldOutSlotDays;
-        /** % ngày-khung bán hết mà dự báo đã ≥ số ghế — "báo trước được". */
+        /** % ngày-khung bị chặn mà dự báo đã ≥ mức chặn — "báo trước được". */
         private Double modelSoldOutCaught;
         private Double baselineSoldOutCaught;
         /** Số ngày-khung thực tế đông: số vé > 90% ghế xe chuẩn. */

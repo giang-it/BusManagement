@@ -1,6 +1,5 @@
 package giang.com.BusManagement.config;
 
-import giang.com.BusManagement.config.HistorySimulation.RouteProfile;
 import giang.com.BusManagement.domain.Bus;
 import giang.com.BusManagement.domain.HolidayCalendar;
 import giang.com.BusManagement.domain.Route;
@@ -27,28 +26,30 @@ import java.util.TreeMap;
 
 /**
  * VẬN HÀNH MÔ PHỎNG (route pairs CT8a, CM-23 cách V4) — bước đóng khung của job đêm, ngay SAU bước khách ảo đặt vé
- * ({@link SimulatedCustomers}, Phase 9 P9-3). App không bán vé và không ai bấm
- * "Xuất phát / Hoàn thành", nên chuyến thường lệ đã chạy xong vẫn nằm ở trạng thái mở bán: dự báo (chỉ học
- * chuyến COMPLETED) không có thêm quan sát nào, Bảng điều hành đầy chuyến "trễ giờ", và km của xe không bao giờ
- * vào odometer. Bước này "vận hành" thay nhà xe, như bộ sinh lịch sử đã làm cho quá khứ:
+ * ({@link SimulatedCustomers}, Phase 9 P9-3, ĐV-11). Không ai bấm "Xuất phát / Hoàn thành", nên chuyến thường lệ đã
+ * chạy xong vẫn nằm ở trạng thái mở bán: dự báo (chỉ học chuyến COMPLETED) không có thêm quan sát nào, Bảng điều
+ * hành đầy chuyến "trễ giờ", và km của xe không bao giờ vào odometer. Bước này "vận hành" thay nhà xe:
  *
  * <ul>
  * <li>Mỗi KHUNG (tuyến × ngày × giờ khung) của các tuyến lịch thường lệ mà mọi chuyến đang bán hay đang chạy đều
- * đã tới nơi: số khách = {@link HistorySimulation#demand} của khung — CÙNG mô hình, CÙNG hạt giống
- * ({@link HistoricalDataBackfill#RANDOM_SEED}) đã sinh lịch sử, tất định theo ngày. Vé lấp chuyến chính trước,
- * phần tràn sang chuyến tăng cường theo giờ đi, mỗi chuyến tối đa số ghế của nó (khung bán hết thì dự báo hiểu
- * là nhu cầu ≥ số ghế, như với lịch sử); không bao giờ thấp hơn số vé đã gõ tay; khách của chuyến đã COMPLETED
- * trong khung được trừ trước.</li>
+ * đã tới nơi: mỗi chuyến giữ ĐÚNG số vé đã đặt — khách ảo của bước trước cộng vé bán ở quầy (Phase 9 P9-4, ĐV-7).
+ * Bước này không tự thêm vé nào. Trước P9-4 nó "rót" số khách mô phỏng của khung vào các chuyến lúc đóng; nay khách
+ * ảo đã đặt dần trong 7 ngày mở bán, người không có chỗ đã được ghi "bị từ chối", nên rót lại sẽ đếm họ hai lần
+ * (một lần bị từ chối, một lần thành vé của chuyến tăng cường duyệt muộn) và nuốt vé quầy vào số khách ảo.
+ * Khung bán hết hay có người bị từ chối thì dự báo hiểu là nhu cầu ≥ vé + số bị từ chối (D1, ĐV-4).</li>
  * <li>Rồi đúng FSM: ACTIVE → DEPARTED → COMPLETED qua {@link TripService#updateTripStatus} — xe về READY,
- * odometer cộng quãng đường tuyến.</li>
+ * odometer cộng quãng đường tuyến. {@code Trip} mang {@code @DynamicUpdate}, nên đổi trạng thái không ghi lại cột
+ * vé. Không ai thêm vé vào khung lúc này: quầy chỉ bán chuyến chưa tới giờ chạy, khách ảo đặt ở bước trước trong
+ * cùng lần chạy, và job đêm không chạy chồng.</li>
  * <li>Ngày bảo trì dự kiến (CT7d) đã qua: xe đã đứng ở bến nhà cả ngày đó như lịch xếp, nên lần bảo trì được ghi
  * nhận ({@link BusService#recordPlannedService}) đúng thứ tự thời gian giữa các chuyến của xe.</li>
  * <li>Chuyến chờ duyệt đã qua giờ khởi hành (không ai duyệt) → CANCELLED, qua FSM.</li>
  * </ul>
  *
  * Không mô phỏng bão hay hủy chuyến đã lên lịch (giữ nguyên chuỗi vị trí của xe và người). Chuyến ngoài các tuyến
- * lịch thường lệ, hay khởi hành ngoài giờ khung, không bị đụng tới. Số khách là MÔ PHỎNG và phải được nói rõ như
- * vậy khi bảo vệ, như dữ liệu lịch sử. Bật / tắt bằng {@code dispatch.nightly.simulate-operations}.
+ * lịch thường lệ, hay khởi hành ngoài giờ khung, không bị đụng tới. Ngày nằm ngoài lịch ngày lễ thì bỏ qua như bước
+ * khách ảo — đóng khung khi khách ảo không đặt được sẽ để lại những ngày 0 vé trong dữ liệu học. Bật / tắt cùng bước
+ * khách ảo bằng {@code dispatch.nightly.simulate-operations}.
  */
 @Component
 @RequiredArgsConstructor
@@ -70,7 +71,7 @@ public class SimulatedOperations {
     /**
      * @param closedTrips     số chuyến vừa chuyển COMPLETED
      * @param closedSlots     số khung đã đóng
-     * @param tickets         tổng số vé mô phỏng của các chuyến vừa đóng
+     * @param tickets         tổng số vé (khách ảo + quầy) của các chuyến vừa đóng
      * @param cancelledPending số chuyến chờ duyệt đã qua giờ, vừa hủy
      * @param serviced        các lần bảo trì vừa ghi nhận ("biển số dd/MM")
      * @param waitingSlots    khung đã khởi hành nhưng còn chuyến chưa tới nơi — để lần sau
@@ -137,9 +138,6 @@ public class SimulatedOperations {
         }
         steps.sort(Comparator.comparing(Step::at));
 
-        Map<Long, RouteProfile> profiles = HistoricalDataBackfill.profilesOf(routes);
-        HistorySimulation simulation = new HistorySimulation(HistoricalDataBackfill.RANDOM_SEED,
-                List.copyOf(profiles.values()), today);
         int closedTrips = 0;
         int closedSlots = 0;
         int tickets = 0;
@@ -151,7 +149,7 @@ public class SimulatedOperations {
                 busService.recordPlannedService(step.serviced());
                 continue;
             }
-            tickets += close(step.slot(), profiles, simulation);
+            tickets += close(step.slot());
             closedTrips += step.slot().size();
             closedSlots++;
         }
@@ -162,28 +160,17 @@ public class SimulatedOperations {
         return new Result(closedTrips, closedSlots, tickets, cancelledPending, serviced, waiting, null);
     }
 
-    /** Đóng một khung: chia vé mô phỏng rồi cho từng chuyến đi hết FSM. Trả tổng vé của các chuyến vừa đóng. */
-    private int close(List<Trip> slot, Map<Long, RouteProfile> profiles, HistorySimulation simulation) {
-        Trip first = slot.get(0);
-        long routeId = first.getRoute().getId();
-        LocalDateTime start = slotStart(first);
-        int remaining = simulation.demand(profiles.get(routeId), start.toLocalDate(),
-                HistorySimulation.DEPARTURE_HOURS.indexOf(start.getHour()));
-        for (Trip done : tripRepository.findPlanTrips(List.of(routeId), List.of(TripStatus.COMPLETED), start,
-                start.plusHours(1))) {
-            remaining -= done.getTicketsSold();
-        }
-
+    /**
+     * Đóng một khung: từng chuyến đi hết FSM với đúng số vé nó đang có (P9-4 — không rót thêm). Trả tổng vé của các
+     * chuyến vừa đóng.
+     */
+    private int close(List<Trip> slot) {
         int tickets = 0;
         List<Trip> ordered = slot.stream()
-                .sorted(Comparator.comparing(Trip::isExtraTrip).thenComparing(Trip::getDepartureTime)
-                        .thenComparing(Trip::getId))
+                .sorted(Comparator.comparing(Trip::getDepartureTime).thenComparing(Trip::getId))
                 .toList();
         for (Trip trip : ordered) {
-            int sold = Math.max(trip.getTicketsSold(), Math.min(Math.max(remaining, 0), trip.getTotalSeats()));
-            remaining -= sold;
-            tickets += sold;
-            trip.setTicketsSold(sold);
+            tickets += trip.getTicketsSold();
             if (trip.getStatus() == TripStatus.ACTIVE) {
                 tripService.updateTripStatus(trip.getId(), TripStatus.DEPARTED);
             }

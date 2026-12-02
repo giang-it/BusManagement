@@ -124,7 +124,7 @@
                                     th:if="${nightly.customerSlotsWaiting > 0}">, <span
                                         th:text="${nightly.customerSlotsWaiting}">0</span> khung chờ chuyến mở bán</span>;
                                 đóng <strong th:text="${nightly.closedTrips}">0</strong>
-                                chuyến (<span th:text="${nightly.simulatedTickets}">0</span> vé mô phỏng)<span
+                                chuyến (<span th:text="${nightly.closedTickets}">0</span> vé)<span
                                     th:if="${nightly.cancelledPending > 0}">, hủy <span
                                         th:text="${nightly.cancelledPending}">0</span> chuyến chờ duyệt đã qua giờ</span><span
                                     th:unless="${#lists.isEmpty(nightly.serviced)}">, ghi nhận bảo trì <span

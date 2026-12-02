@@ -1,5 +1,8 @@
 package giang.com.BusManagement.service;
 
+import giang.com.BusManagement.domain.Booking;
+import giang.com.BusManagement.domain.BookingOutcome;
+import giang.com.BusManagement.domain.BookingSource;
 import giang.com.BusManagement.domain.BusType;
 import giang.com.BusManagement.domain.HolidayFlow;
 import giang.com.BusManagement.domain.Route;
@@ -9,6 +12,7 @@ import giang.com.BusManagement.dto.DemandForecastViewDto;
 import giang.com.BusManagement.dto.ForecastAccuracyDto;
 import giang.com.BusManagement.dto.ForecastPointDto;
 import giang.com.BusManagement.dto.ForecastSeriesDto;
+import giang.com.BusManagement.repository.BookingRepository;
 import giang.com.BusManagement.repository.BusTypeRepository;
 import giang.com.BusManagement.repository.RouteRepository;
 import giang.com.BusManagement.repository.TripRepository;
@@ -44,6 +48,7 @@ class ForecastServiceTest {
     @Autowired private TripRepository tripRepository;
     @Autowired private RouteRepository routeRepository;
     @Autowired private BusTypeRepository busTypeRepository;
+    @Autowired private BookingRepository bookingRepository;
 
     private Route route;
     private LocalDate today;
@@ -170,6 +175,33 @@ class ForecastServiceTest {
         }
     }
 
+    /**
+     * D1 (Phase 9 P9-4, ĐV-4), qua câu truy vấn thật của BookingRepository: khung 30 vé / 40 ghế mỗi ngày, không bao
+     * giờ bán hết; 10 ngày cuối mỗi ngày một đoàn 15 người bị từ chối (không vừa 10 ghế trống) → 10 khung đó bị chặn ở
+     * 45 = vé + số bị từ chối, và dự báo vượt 30 (không có D1 nó đúng bằng 30, như steadySlot ở trên). Dòng từ chối của
+     * khung chưa chạy (ngày mai) hay của giờ không có chuyến hoàn thành không đổi gì.
+     */
+    @Test
+    void refusedBookings_censorTheirSlot_andLiftTheForecast() {
+        daily(60, 6, 30, 40);
+        for (int d = 1; d <= 10; d++) {
+            refused(today.minusDays(d).atTime(6, 0), 15);
+        }
+        refused(today.plusDays(1).atTime(6, 0), 50);
+        refused(today.minusDays(1).atTime(12, 0), 50);
+
+        DemandForecastViewDto view = forecastService.buildForecast();
+        ForecastSeriesDto s = series(view, 6);
+
+        assertEquals(60, s.getObservedDays());
+        assertEquals(10, s.getSoldOutDays(), "10 khung có người bị từ chối bị chặn dù còn 10 ghế trống");
+        assertEquals(10, view.getModel().getSoldOutSlotDays(), "mô hình thấy đúng 10 khung bị chặn");
+        assertNull(series(view, 12), "dòng từ chối không tạo khung");
+        for (ForecastPointDto p : s.getPoints()) {
+            assertTrue(p.getPredictedDemand() > 31, "nhu cầu ít nhất 45 ở 10 ngày cuối: " + p.getPredictedDemand());
+        }
+    }
+
     /** G5-4: lần thứ hai dùng lại kết quả đã khớp; đổi một vé là khớp lại. */
     @Test
     void secondCall_reusesTheFit_untilATicketChanges() {
@@ -231,6 +263,18 @@ class ForecastServiceTest {
         t.setPrice(new BigDecimal("50000"));
         t.setStatus(status);
         return tripRepository.save(t);
+    }
+
+    /** Một dòng đặt vé bị từ chối của khung (đoàn ở quầy: không có chuyến nào đủ chỗ cho cả đoàn). */
+    private void refused(LocalDateTime slotStart, int quantity) {
+        Booking b = new Booking();
+        b.setRoute(route);
+        b.setSlotStart(slotStart);
+        b.setQuantity(quantity);
+        b.setOutcome(BookingOutcome.REFUSED);
+        b.setSource(BookingSource.COUNTER);
+        b.setBookedAt(slotStart.minusDays(1));
+        bookingRepository.save(b);
     }
 
     private ForecastSeriesDto series(DemandForecastViewDto view, int hour) {

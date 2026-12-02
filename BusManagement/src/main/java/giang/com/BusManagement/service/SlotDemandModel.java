@@ -92,7 +92,9 @@ final class SlotDemandModel {
      *
      * @param firstDay ngày của hàng 0 trong sales và seats — cũng là gốc của xu hướng
      * @param sales    sales[ngày][chuỗi]: số vé bán của khung; NaN = không quan sát (khung bị hủy)
-     * @param seats    seats[ngày][chuỗi]: tổng số ghế đã chạy của khung; đọc ở nơi sales có số
+     * @param seats    seats[ngày][chuỗi]: mức chặn của khung — tổng số ghế đã chạy, hay vé + số bị từ
+     *                 chối khi khung có người bị từ chối (D1, ForecastService.aggregateSlots); đọc ở
+     *                 nơi sales có số. sales ≥ seats nghĩa là khung bị chặn: chỉ biết nhu cầu ≥ seats
      * @param groups   groups[chuỗi]: nhóm chiều tuyến, đánh số từ 0
      * @param origin   ngày gốc: chỉ dùng dữ liệu tới hết ngày này; dự báo bắt đầu từ ngày sau
      * @throws IllegalArgumentException nếu kích thước lệch, ngày gốc nằm ngoài dữ liệu, một chuỗi
@@ -412,8 +414,9 @@ final class SlotDemandModel {
     }
 
     /**
-     * Bước E: ước lượng độ phân tán nhị thức âm từ các khung KHÔNG bán hết (phương pháp mô-men),
-     * rồi thay số vé của các khung bán hết bằng E[nhu cầu | nhu cầu ≥ số ghế]. Ghi vào target.
+     * Bước E: ước lượng độ phân tán nhị thức âm từ các khung KHÔNG bị chặn (phương pháp mô-men),
+     * rồi thay số vé của các khung bị chặn (bán hết, hay có người bị từ chối) bằng
+     * E[nhu cầu | nhu cầu ≥ mức chặn]. Ghi vào target.
      *
      * @return tham số size đã dùng
      */
@@ -678,7 +681,7 @@ final class SlotDemandModel {
             return observations;
         }
 
-        /** Số khung bán hết vé trong dữ liệu học — những khung EM phải đoán lại. */
+        /** Số khung bị chặn (bán hết, hay có người bị từ chối) trong dữ liệu học — những khung EM phải đoán lại. */
         int censored() {
             return censored;
         }

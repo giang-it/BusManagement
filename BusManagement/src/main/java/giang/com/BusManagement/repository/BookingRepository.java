@@ -1,6 +1,7 @@
 package giang.com.BusManagement.repository;
 
 import giang.com.BusManagement.domain.Booking;
+import giang.com.BusManagement.domain.BookingOutcome;
 import giang.com.BusManagement.domain.BookingSource;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -29,4 +30,13 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     List<Object[]> sumQuantityBySlot(@Param("source") BookingSource source,
             @Param("routeIds") Collection<Long> routeIds,
             @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    /**
+     * Phase 9 P9-4 (D1, ĐV-4) — tổng số người theo khung của một kết quả, mọi nguồn (khách ảo lẫn quầy): (id tuyến,
+     * đầu khung, tổng). Dự báo dùng nó với REFUSED: khung có người bị từ chối thì nhu cầu ≥ vé + số bị từ chối. Câu
+     * chọn cột, không nạp entity; ForecastService.aggregateSlots chỉ giữ các khung đã có trong dữ liệu học.
+     */
+    @Query("SELECT b.route.id, b.slotStart, SUM(b.quantity) FROM Booking b WHERE b.outcome = :outcome "
+            + "GROUP BY b.route.id, b.slotStart")
+    List<Object[]> sumQuantityBySlotWithOutcome(@Param("outcome") BookingOutcome outcome);
 }
