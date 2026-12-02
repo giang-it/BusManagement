@@ -221,6 +221,34 @@ class EntityEqualsHashCodeCycleTest {
                 "hashCode phải độc lập với field mutable, nếu không entity lạc khỏi HashSet");
     }
 
+    @Test
+    @DisplayName("Booking (Phase 9) trỏ vào Trip đã nối đủ vòng: an toàn, so theo id, toString không chạm association")
+    void booking_pointingAtAFullyWiredTrip_isSafeAndIdBased() {
+        Trip trip = buildFullyWiredTrip();
+
+        Booking booking = new Booking();
+        booking.setId(500L);
+        booking.setRoute(trip.getRoute());
+        booking.setTrip(trip);
+        booking.setQuantity(2);
+
+        Booking sameId = new Booking();
+        sameId.setId(500L);
+        sameId.setQuantity(99);
+
+        assertNotNull(Integer.valueOf(booking.hashCode()));
+        String text = booking.toString();
+        assertTrue(!text.contains("route=") && !text.contains("trip="),
+                "toString không được kéo Route/Trip (LAZY): " + text);
+        assertTrue(booking.equals(sameId), "cùng id ⇒ bằng nhau bất kể field khác");
+        assertTrue(booking.hashCode() == sameId.hashCode());
+
+        Set<Booking> set = new HashSet<>();
+        set.add(booking);
+        booking.setQuantity(3);
+        assertTrue(set.contains(booking), "hashCode độc lập với field mutable");
+    }
+
     // =====================================================================
     // Phần 3 — vòng do CHÍNH Hibernate dựng, sau một findById bình thường.
     // Đây là kịch bản đã tái hiện được lỗi trước khi sửa, giữ lại để chứng minh
