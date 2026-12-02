@@ -275,7 +275,14 @@ The project is evolving from a simple Bus Management System into a **thesis-leve
   - **Throughput derived (cycle-time), not hardcoded:** `operatingWindow ÷ (avgTripDuration + prepBuffer)`, measured live at **15.0h ÷ (3.0h + 1.0h) = 3.75 trips/bus/day** — ~5× the ~0.74 utilization figure, matching Phase 7's verified headroom.
   - **Verified by driving the real app (default profile, JVM PID 23924 confirmed, DB restored — unchanged):** baseline reconciled field-for-field against independently-read DB rows and Phase 7 — 13 READY buses → busThroughput **48.8**/day; 33 drivers → driverThroughput **88.0**/day; servable **48.8**/day; **17 hot slots = exactly Phase 7's 17 reinforcement signals**; coverage **100%**; bottleneck NONE. Levers proven: demand 130% → **70** hot slots (still fully covered); demand 200% + buses −11 (→2) → **49.5% coverage, bottleneck BUS** (busThroughput 7.5/day × 7 = 52 = floor); demand 200% + drivers −29 (→4) → **70.5% coverage, bottleneck DRIVER** (74 = floor(4 × 8 ÷ 3 × 7)); cost override fuel 50k / wage 200k → profit **−73,220,000đ** rendered red (= 72,380,000 revenue − 145,600,000 cost, exact) while `cost_parameters` stayed **1 row / 6,000 / 50,000** (persists-nothing proven). `deltaBuses=-99` clamps buses to 0; `demandFactorPercent=999` clamps to 300. 7/7 admin pages 200, zero template/SpEL exceptions, `mvnw test` **21/21**, full DB snapshot **identical** before/after (`buses 20 / drivers 36 / trips 1305 / incidents 8 / routes 8 / cost_parameters 1 / users 37`).
 
-### Phase 9 — Customer Portal (minimal scope)
+### Phase 9 — Booking as demand input for forecasting and dispatch (REFRAMED 2026-12-02)
+- **Reframed by the owner on 2026-12-02 (ĐV-1…ĐV-15 in `booking_decisions.md`; plan in `booking_progress.md`, awaiting approval).** The customer portal below is **dropped**: in the owner's words it is *"đã cũ và hơi lệch với đồ án điều hướng và lập lịch"*. Booking now exists to feed the forecast and the dispatch jobs, not to be a shop:
+  - simulated customers book through the 7-day sale window (total demand from `HistorySimulation.demand`, lead-time curve 15/25/60 assumed), plus a counter-sale form in the admin area for real people; both go through one `BookingService`;
+  - the machine places a group on the first trip of the slot with room for all of it (main first, then extras by departure time); otherwise the attempt is recorded as refused;
+  - `trips.tickets_sold` stays and becomes a counter, written under a pessimistic lock on the slot's trips (the IV.2 race below still applies); cancelling an `ACTIVE` trip with tickets is blocked;
+  - the forecast treats a slot with refusals as censored at sold + refused (D1); a per-slot table shows seats, sold, refused and empty seats;
+  - the nightly job gets a booking step **before** closing; closing stops pouring simulated tickets.
+- **Superseded scope (kept for the record):**
 - **Objective:** Prove the customer-facing data flow end-to-end, at minimal investment, per the pillar's 10-20% weighting.
 - **Scope, in increasing order of risk:**
   1. Search Trips (read `Route`/`Trip`/`Station`, no new entity).
@@ -286,7 +293,7 @@ The project is evolving from a simple Bus Management System into a **thesis-leve
 - **Dependencies:** Technically independent of other pillars, but deliberately scheduled last per the pillar's priority weighting.
 - **Expected deliverables:** Working Search -> Detail -> Seat Availability -> Booking -> Booking History flow.
 - **Refactoring risk:** Low to the rest of the system. The Booking write path is the one place in this phase requiring careful, correct concurrency handling.
-- **Current status:** NOT STARTED
+- **Current status:** decisions recorded 2026-12-02 (ĐV-1…ĐV-15); plan P9-0…P9-6 awaiting the owner's approval; no code yet.
 
 ---
 
@@ -310,6 +317,7 @@ The project is evolving from a simple Bus Management System into a **thesis-leve
 ## 7. Current Progress
 
 - **Current phase:** Phase 0 through **Phase 8 COMPLETED** (Phase 8 finished 2026-07-25; **committed as `3316796` and pushed to `origin/temp` on 2026-07-31**). Next is **Phase 9 (Customer Portal)**, the last phase. Phase 7 held three steps: Vehicle Replacement MVP (2026-07-22), Recommendation Engine core / revenue (2026-07-23), and parametric cost/profit (2026-07-24). See Phases 7-8 in Section 5.
+- **Phase 9 — REFRAMED 2026-12-02 as "booking as demand input for forecasting and dispatch"; PLAN APPROVED 2026-12-02; P9-1 COMMITTED `1f3c09d` (not pushed); P9-2 IN PROGRESS:** start from `booking_progress.md` (plan P9-0…P9-6, three tiers, build by ~2026-12-11, defense ~2026-12-31) and `booking_decisions.md` (ĐV-1…ĐV-15, findings F-1…F-3). The customer portal is dropped (§5 Phase 9). Session Log entry "2026-11-30 → 2026-12-02".
 - **Demand Forecast redesign — DECISIONS APPROVED 2026-10-21; GĐ1–GĐ7 COMMITTED AND PUSHED (GĐ1–GĐ6 on 2026-10-22 → 23, GĐ7 on 2026-11-10):**
   - **2026-10-14 → 16:** the advisor questioned the linear-regression model, and a measured rolling-origin backtest showed it losing to Holt-Winters and to a 4-week seasonal naive.
   - **2026-10-20:** the owner leaned towards slot demand as the unit (B1) and holidays/seasons learned from data (C2). Step 0 was done: a Python-only experiment on real Hong Kong border data and on a new censored synthetic generator.
@@ -2024,6 +2032,25 @@ The project is evolving from a simple Bus Management System into a **thesis-leve
 - **Committed and pushed:** `33b61fe` (CT9a), `7003289` (CT9b), `38b9e5d` (CT9c) + the docs commit (`824b00d` pushed with them).
 - **Open:** on the real DB What-if's money differs from the sum of the held cards by 212,985đ (4,192,152đ vs 3,979,167đ); the counts match. The automated test proves equality on built data only. Not yet traced.
 - **Next:** CT10, opening round first.
+
+### 2026-11-30 → 2026-12-02 — Phase 9 reframed: booking as demand input; decisions ĐV-1…ĐV-15 recorded — DOCS ONLY, NO CODE CHANGED, NOT COMMITTED
+- **Sessions:** `fc174776` (11-30: project review, package ĐV-1…ĐV-6 proposed), `0fcf9de9` + `0221c2af` (12-01: deadlines, day-by-day flow, five flow points), `bd1a1200` (12-02: decisions).
+- **Deadlines (owner, 12-01):** defense ~12-31; code done by ~12-11; the remaining 20 days for study and the report.
+- **Decided (12-02):** *"tôi chốt A2, B3, D1, F2"* plus the five flow points, then T1–T5 and T7–T10 as proposed — recorded as ĐV-1…ĐV-15 in `booking_decisions.md`. The customer portal (old §5 Phase 9) is dropped in favour of a counter-sale form (ĐV-6). Build order (T6) goes with the plan.
+- **Found while planning** (`booking_decisions.md` §4): F-1, the trip edit form can overwrite tickets sold in between (the controller loads the trip outside a transaction and `updateManualTrip` saves every column; `Trip` has no `@DynamicUpdate`/`@Version`); F-2, lock trips by id, not by condition, or InnoDB locks every scanned row of the route; F-3, re-read trips under the lock because of open-in-view.
+- **Written:** `booking_decisions.md`, `booking_progress.md` (plan P9-0…P9-6, three tiers), §5 Phase 9 reframed, §7 bullet.
+- **Next:** the owner approves (or changes) the plan in `booking_progress.md` §2–3; then P9-1.
+
+### 2026-12-02 (P9-1) — Phase 9 P9-1: `Booking` and `BookingService` (placement, lock, refusals) — COMMITTED `1f3c09d` (docs in the commit that follows), NOT PUSHED
+- **Ask:** *"duyệt kế hoạch, bắt đầu P9-1 đi. trước khi làm, hãy đảm bảo nó logic, nhất quán và tối ưu với project"*.
+- **Built:** entity `Booking` (table `bookings`: route, slot start, trip or null, quantity, outcome BOOKED/REFUSED, source SIMULATED/COUNTER, booked at, optional name/phone; index `(route_id, slot_start)`), `BookingRepository`, `BookingService` with `bookAtCounter` and `bookSimulated` (`booking_progress.md` §3 P9-1 has the rules).
+- **Consistency choices:** no new `TripRepository` query — the slot's trips come from `findPlanTrips`, the query the closing step already uses; placement order copied from `SimulatedOperations.close`; trips locked one by one in id order with `EntityManager.refresh(trip, PESSIMISTIC_WRITE)`, which covers F-2 (lock by primary key; the SQL read from `show-sql` is `… where t1_0.id=? and (t1_0.is_deleted = false) for update`) and F-3 (a locking read returns the latest committed count, overriding both the open-in-view copy and the REPEATABLE READ snapshot). The two per-slot sums planned for `BookingRepository` moved to P9-3/P9-4, where they are first used.
+- **Tests:** `BookingServiceTest` (8) and `BookingServiceLockTest` (1, two real transactions on two threads: the second counter waits for the first's lock, then sees 40/40 and is refused), plus a `Booking` case in `EntityEqualsHashCodeCycleTest`. `mvnw test` **344/344**. Six sabotages, one rule each, each turned exactly its own test red; source restored byte for byte.
+- **App check on a clone** of the real DB (`busmanagement_test`, port 8098, nightly job off): clean start, `bookings` created with the right columns, index and two foreign keys, 10 main pages 200, 0 log errors. Real DB: CHECKSUM TABLE of all 11 tables identical before and after.
+- **Found:** F-4 — `TripService.deleteTrip` checks tickets without a lock, the same gap as cancelling; and its ACTIVE refusal text tells the admin to cancel "so the system can refund", which becomes wrong once cancelling is blocked. Both go into P9-2.
+- **Real DB, 16:22 (not a Claude run — Claude's runs all used the clone):** the app was started on the real DB with the P9-1 code and the nightly job on; ddl-auto created an empty `bookings` table at 16:22:31 and the catch-up run created 90 ACTIVE + 2 pending trips. `bookings` stays empty until P9-4, because closing still pours simulated tickets.
+- **Committed** after a fresh `verify` on a new clone (clean start, `bookings` present, 8 pages 200, 0 log errors, real DB identical to its 16:2x state): `1f3c09d` (code + tests) and the docs commit that follows. Not pushed (the owner said *"commit đi"*).
+- **Next:** P9-2 (counter form, cancel/delete guards under a lock, edit-form lock).
 
 ---
 
