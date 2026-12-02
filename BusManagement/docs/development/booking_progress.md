@@ -25,8 +25,10 @@
 - **Đã chốt:** ĐV-1…ĐV-15 (2026-12-02).
 - **Kế hoạch được duyệt** ngày 2026-12-02 (*"duyệt kế hoạch, bắt đầu P9-1 đi. trước khi làm, hãy đảm bảo nó logic, nhất quán và tối ưu với project"*), kể cả thứ tự làm (T6 lúc bàn).
 - **P9-1 xong và đã commit ngày 2026-12-02** (`1f3c09d`, chủ dự án: *"commit đi"*; chưa push): entity `Booking`, `BookingService`; `mvnw test` 344/344 (+10); thử làm hỏng 6 chỗ, mỗi chỗ đúng test của nó đỏ; app trên bản sao DB khởi động sạch, tự tạo bảng `bookings`; DB thật giống hệt. Chi tiết ở mục 3.
-- **P9-2 xong ngày 2026-12-02, chưa commit** (chủ dự án: *"tiếp theo làm P9-2 luôn …"*): form "Bán vé tại quầy", chặn huỷ/xoá chuyến có vé dưới khoá, form Sửa đếm vé mới nhất, `Trip` mang `@DynamicUpdate`; `mvnw test` 351/351 (+7); thử làm hỏng 6 chỗ, mỗi chỗ đúng test của nó đỏ; bản sao DB: đoàn 30 người → job 10 giây tạo chuyến tăng cường sau ~7 giây, hai quầy cùng bán 2 chỗ cuối → một bán được, một bị từ chối; DB thật giống hệt. **Bậc 1 xong.** Chi tiết ở mục 3.
-- **Tiếp theo:** P9-3 (khách ảo).
+- **P9-2 xong và đã commit ngày 2026-12-02** (`3af072e` code + test, `26181e1` tài liệu; chủ dự án: *"commit đi"*; chưa push): form "Bán vé tại quầy", chặn huỷ/xoá chuyến có vé dưới khoá, form Sửa đếm vé mới nhất, `Trip` mang `@DynamicUpdate`; `mvnw test` 351/351 (+7); thử làm hỏng 6 chỗ, mỗi chỗ đúng test của nó đỏ; bản sao DB: đoàn 30 người → job 10 giây tạo chuyến tăng cường sau ~7 giây, hai quầy cùng bán 2 chỗ cuối → một bán được, một bị từ chối; DB thật giống hệt. **Bậc 1 xong.** Chi tiết ở mục 3.
+- **P9-3 xong ngày 2026-12-02, chưa commit:** khách ảo đặt vé là bước đầu tiên của job đêm (`config/SimulatedCustomers`); `mvnw test` 361/361 (+10); thử làm hỏng 5 chỗ; job đêm thật trên bản sao DB: lần chạy chuyển giao đặt 1.135 khách, 18 bị từ chối, 116 khung, ~9 giây; chạy lại +0; DB thật giống hệt. Chi tiết ở mục 3.
+- **⚠ Bật trên DB thật: P9-3 CÙNG VỚI P9-4.** Tới P9-4, bước đóng khung vẫn rót vé `max(vé đã có, phần rót)`: khách đã bị từ chối có thể bị rót lại vào chuyến tăng cường duyệt muộn (đếm hai lần), và vé quầy bị nuốt vào D thay vì cộng thêm (ĐV-7). Chủ dự án test P9-3 nên dùng bản sao, hoặc sao lưu trước rồi khôi phục.
+- **Tiếp theo:** P9-4 (đóng khung thôi rót vé; D1).
 
 ---
 
@@ -38,8 +40,8 @@ Làm theo **bậc**: xong bậc nào dùng được bậc đó; hết thời gia
 |---|---|---|---|---|
 | P9-0 | 02/12 | Chốt quyết định, sổ quyết định, kế hoạch, roadmap | — | Xong (tài liệu, chưa commit) |
 | P9-1 | 03–04/12 | Bảng đặt vé + BookingService (xếp chuyến, khoá, ghi từ chối) | 1 | Xong 02/12, commit `1f3c09d` |
-| P9-2 | 05/12 | Form quầy; chặn huỷ chuyến có vé; khoá form sửa | 1 | Xong 02/12, chưa commit |
-| P9-3 | 06–07/12 | Khách ảo: bước đầu tiên của job đêm | 2 | Chưa làm |
+| P9-2 | 05/12 | Form quầy; chặn huỷ chuyến có vé; khoá form sửa | 1 | Xong 02/12, commit `3af072e` |
+| P9-3 | 06–07/12 | Khách ảo: bước đầu tiên của job đêm | 2 | Xong 02/12, chưa commit |
 | P9-4 | 08/12 | Đóng khung thôi rót vé; D1 trong dự báo | 2 | Chưa làm |
 | P9-5 | 09/12 | Bảng đo ĐV-5 | 3 | Chưa làm |
 | P9-6 | 10–11/12 | Tổng duyệt trên bản sao, `verify` trên DB thật, kịch bản demo, tài liệu | — | Chưa làm |
@@ -100,13 +102,31 @@ Tên lớp, bảng và đường dẫn dưới đây là **dự kiến**, sẽ c
 
 ### P9-3. Khách ảo (bậc 2)
 
-- [ ] Lớp mới cạnh `SimulatedOperations` (gói `config`): với mỗi tuyến của lịch thường lệ và mỗi khung 6/12/18 giờ từ các khung chưa đóng tới N = hôm nay + 7:
-  1. D = `HistorySimulation.demand` (cùng seed với bước đóng khung);
-  2. số lẽ ra đã đặt tới hôm nay theo ĐV-12; trừ số khách ảo đã ghi; thiếu thì đặt nốt, mỗi khách 1 vé qua BookingService;
-  3. khung chưa có chuyến đang bán hay đã khởi hành → bỏ qua đêm nay (ĐV-13).
-- [ ] `NightlyDispatchService.run`: thêm bước "Khách ảo đặt vé" **đầu tiên**, cùng điều kiện `simulate-operations` với bước đóng khung (ĐV-11). `NightlyRunDto` thêm số khách đã đặt / bị từ chối; màn hiện kết quả job đêm hiện hai số đó.
-- [ ] Test: phép chia 15/25/60 (50 → 3,3,2,6,6,15,15; các D nhỏ giữ tổng); chạy lại cùng đêm không đặt trùng; chạy bù nhiều ngày; khung chờ duyệt thì chờ; thứ tự bước trong job đêm.
-- [ ] Đo thời gian lần chạy đầu trên bản sao DB (lần chuyển giao, ĐV-15).
+- [x] **`config/SimulatedCustomers`** (cạnh `SimulatedOperations`, cùng gói vì `HistorySimulation` chỉ mở trong gói): mỗi lần chạy, mỗi khung 06/12/18 của tuyến lịch thường lệ có chuyến ACTIVE / DEPARTED / PENDING khởi hành trước hôm nay + 7:
+  1. D = `HistorySimulation.demand` — cùng hồ sơ tuyến (`HistoricalDataBackfill.profilesOf`), cùng hạt giống với bước đóng khung;
+  2. số tới hạn `dueBy(D, N, hôm nay)` theo `dailyShares` (15/25/60 trên N-6…N-4 / N-3…N-2 / N-1…N; phần nguyên, phần lẻ cho nhóm dư lớn hơn rồi nhóm sớm hơn; trong nhóm chia đều, dư cho ngày sớm hơn — 50 → 3,3,2,6,6,15,15);
+  3. trừ số khách ảo đã ghi (`BookingRepository.sumQuantityBySlot`, MỘT câu cho mọi khung, chỉ nguồn SIMULATED — vé quầy cộng thêm, ĐV-7); thiếu thì `BookingService.bookSimulated` (mỗi khung một giao dịch, mỗi khách 1 vé, một dòng).
+  - Khung chỉ có chuyến chờ duyệt → không gọi, đếm "khung chờ" (ĐV-13). Chuyến đã khởi hành chưa đóng vẫn nhận khách (ĐV-10). Không `@Transactional`: một khung lỗi không làm mất các khung đã đặt.
+- [x] **Job đêm:** bước "Khách ảo đặt vé" đứng ĐẦU, trước "Vận hành mô phỏng", cùng công tắc `simulate-operations` (ĐV-11). `NightlyRunDto` thêm `customersBooked`, `customersRefused`, `customerSlots`, `customerSlotsWaiting`; màn Đề xuất ghi "khách ảo đặt X vé (Y bị từ chối) ở Z khung, W khung chờ chuyến mở bán"; dòng log tổng của job thêm số khách. Javadoc `NightlyDispatchService`, `SimulatedOperations` sửa thứ tự bước.
+- [x] **Test** (+10): `SimulatedCustomersShareTest` 3 ca (ví dụ 50 khách và cộng dồn từng ngày; số lẻ — 7 khách → 1,0,0,1,1,2,2, 1 khách → nhóm muộn; với mọi D 0…300: tổng đúng D, không âm, mỗi nhóm lệch tỉ lệ < 1, đủ D ngày N, 0 trước N-6). `SimulatedCustomersTest` 7 ca: đúng số tới hạn + chạy lại không trùng; đêm sau chỉ thêm phần của đêm đó; khung đầy từ chối từng khách; khung chờ duyệt thì chờ rồi đặt đủ khi mở bán; chạy bù vào chuyến đã khởi hành; vé quầy cộng thêm; tuyến khác và giờ ngoài khung không có khách.
+- [x] **Thử làm hỏng 5 chỗ** (khôi phục khớp md5): U1 bỏ phần của hôm nay → 2 ca chia khách + ca khung đầy; U2 bỏ phép trừ "đã ghi" → ca chạy lại + ca đêm sau; U3 không nhận chuyến DEPARTED → ca chạy bù; U4 bỏ lọc giờ khung → ca giờ ngoài khung (lỗi); U5 đổi tỉ lệ → 3 ca chia khách. Ca "chạy lại không trùng" không đỏ ở U1 vì test và code cùng dùng `dueBy`; luật đó do ca chia khách và ca khung đầy giữ.
+- [x] `mvnw test` **361/361** (351 + 10).
+- [x] **Job đêm thật trên bản sao DB thật** (cổng 8098, job BẬT — lần chạy bù khi khởi động chính là lần chuyển giao ĐV-15):
+  - thứ tự log: Bắt đầu 18:05:46.7 → **Khách ảo 18:05:56.0: 1.135 khách có chỗ, 18 bị từ chối, 116 khung, 0 khung chờ** (~9,4 giây) → Vận hành mô phỏng (đóng 2 chuyến) → Lịch thường lệ → Vòng dự báo → Xong 26,8 giây, 0 lỗi;
+  - theo ngày N (khách / khung): hôm nay 232/8, +1 355/18, +2 234/18, +3 157/18, +4 87/18, +5 59/18, +6 29/18 — đúng dáng 100/70/40/27,5/15/10/5%; 18 từ chối đều ở khung hôm nay (D > ghế);
+  - **130/132 khung đang mở: tổng vé các chuyến = tổng vé các dòng BOOKED.** Hai khung lệch (tuyến 12, 06:00 ngày 04/12 và 06/12) lệch đúng 39 vé mỗi khung = số vé quầy của lần test lúc 17:39–17:40 đã bị đặt về 0 ngoài app (xem dưới);
+  - bấm "Chạy ngay" lần nữa: "khách ảo đặt 0 vé ở 0 khung", 1.156 dòng giữ nguyên;
+  - job 10 giây không tạo chuyến nào: khung còn ≥ 72 giờ đầy tối đa **20%**, khung < 72 giờ tối đa 82,5%, không khung nào > 90% — đúng hệ quả đã ghi ở ĐV-12;
+  - 11 trang 200, log 0 lỗi; DB thật: CHECKSUM TABLE 12 bảng giống hệt.
+- **DB thật (quan sát 2026-12-02, chỉ đọc):** ba lượt bán quầy lúc 17:39–17:40 (10 + 29 vé vào #51624, 39 vé vào #51664) và chuyến chờ duyệt #51734 (06:30 ngày 06/12, job 10 giây tạo), nhưng #51624 và #51664 hiện 0 vé. Không đoạn code nào đặt số vé của chuyến tương lai về 0 (năm chỗ ghi `tickets_sold` đã rà); lúc đó có hai kết nối của một công cụ quản trị DB đang mở. Bảng `bookings` và số vé đang lệch nhau ở hai khung này: nên khôi phục từ bản sao lưu, hoặc xoá ba dòng quầy và #51734 — việc của chủ dự án.
+- **Vòng test lại toàn bộ (2026-12-02, chủ dự án: *"hãy test lại tất cả 1 lần nữa, đảm bảo mọi thứ đều hoàn hảo"*):**
+  - **Sửa test chập chờn tiềm ẩn:** D của bộ sinh phụ thuộc id tuyến (đổi theo thứ tự chạy test) và ngày, nên các ca `SimulatedCustomersTest` cố định "khung 18:00 tuyến đi, hôm nay" có thể trượt tiền đề (ví dụ D ≤ 5 thì đêm N-2 không có khách mới) và đỏ dù code đúng. Mỗi ca giờ tự chọn khung thoả tiền đề (`pick`: tuyến đi/về × giờ 06/12/18 × "hôm nay" dời tới 60 ngày — bước khách ảo không đọc đồng hồ thật). Chạy lại 5 lần làm hỏng U1…U5: vẫn đỏ đúng như trước.
+  - **Sửa câu báo** của quầy khi khung không có chuyến đang bán: trước nói "chưa mở bán" cả với khung đã chạy (chỉ POST tay mới gặp, màn quầy ẩn form); nay "không có chuyến nào đang bán (chưa mở bán, chuyến còn chờ duyệt, hoặc khung đã chạy)". `TC_BK_003` sửa theo.
+  - `mvnw test` **361/361**; `BookingServiceLockTest`, `TripServiceTicketGuardTest`, `SimulatedCustomersTest` chạy lặp 3 lần, xanh cả 3; sau khi sửa câu báo, 4 lớp đặt vé / cổng vé xanh.
+  - **Bản sao mới của DB thật** (lúc này DB thật đã có khách ảo, xem dưới): job đêm bật — chạy bù +0 khách; quầy: đoàn 30 + 8 vé → #51673 48/50 → **job 10 giây tạo #51735 sau ~7 giây**; hai quầy cùng bán 2 chỗ cuối → một bán, một từ chối; 51 vé → lỗi nhập; khung đã tới giờ → lỗi; Hủy / Xoá / POST tay CANCELLED → từ chối, không lưu gì; ghế 49 → từ chối; giá → lưu, giữ 50 vé; form Sửa chỉ mời ACTIVE, DEPARTED; bảng điều hành trong 48 giờ: 43 chuyến có vé → 0 nút Hủy, 4 chuyến 0 vé → 4 nút Hủy. Khởi động lại sạch: chạy bù +0, "Chạy ngay" +0, 1.161 dòng giữ nguyên. Cuối cùng: 130/132 khung đang mở khớp vé/dòng (2 khung lệch đúng 39 vé = hai khung bị đặt về 0 ngoài app), 0 chuyến bán quá ghế, 0 dòng BOOKED trỏ vào chuyến chờ duyệt / đã hủy; 19/19 trang 200; log 0 lỗi; DB thật giống hệt.
+  - **Ghi chú:** sửa code khi app bản sao đang chạy làm DevTools khởi động lại app hai lần (hai lần chạy bù, đều +0; một "Chạy ngay" rơi đúng lúc bị luật "không chạy chồng" bỏ qua) — đã ghi vào skill `verify`.
+- **DB thật lúc 18:33 (chỉ đọc):** app với code P9-3 đã chạy trên DB thật (lần chạy bù) — **1.135 khách có chỗ, 18 bị từ chối, giống từng con số lần chạy trên bản sao lúc 18:05** (tất định). Chưa có chỗ nào đếm trùng: 10 khung 06:00/12:00 hôm nay đã đóng từ 16:22, trước khi có khách ảo (không có dòng đặt vé, đúng cách cũ); 2 khung 12:00 được khách ảo đặt rồi mới đóng, vé khớp; 130/132 khung đang mở khớp. Rủi ro đếm trùng của bước đóng khung (mục 1) vẫn còn tới P9-4.
+- **Để cho P9-4:** javadoc của `SimulatedOperations` vẫn nói "App không bán vé" và mô tả phép rót; viết lại cùng lúc bỏ phép rót. Bộ sinh hiện được dựng hai lần mỗi đêm (khách ảo và đóng khung); sau P9-4 bước đóng khung không cần nó nữa.
 
 ### P9-4. Đóng khung thôi rót vé; D1 (bậc 2)
 
@@ -154,3 +174,6 @@ Tên lớp, bảng và đường dẫn dưới đây là **dự kiến**, sẽ c
 | 2026-12-02 (P9-1) | `bd1a1200` | *"duyệt kế hoạch, bắt đầu P9-1 đi. trước khi làm, hãy đảm bảo nó logic, nhất quán và tối ưu với project"* | Đọc lại quy ước entity, `findPlanTrips`, job 10 giây, cấu hình test. P9-1: `Booking` + 2 enum, `BookingRepository`, `BookingService`; 10 test mới; thử làm hỏng 6 chỗ; 344/344; bản sao DB: bảng `bookings` đúng, 10 trang 200, log sạch; DB thật giống hệt. Ghi F-4 (luật chặn xoá không khoá; câu từ chối khuyên "Hủy … hoàn vé" sẽ sai), đưa vào P9-2. Chưa commit |
 | 2026-12-02 (commit P9-1) | `bd1a1200` | *"commit đi. tiếp theo làm P9-2 luôn …"* | `verify` trên bản sao mới ngay trước commit; thấy DB thật đã có bảng `bookings` và một lần chạy job lúc 16:22 (app chạy ngoài phiên này). Commit `1f3c09d` (code + test) và commit `docs:` ngay sau đó; chưa push |
 | 2026-12-02 (P9-2) | `bd1a1200` | *"tiếp theo làm P9-2 luôn. hãy đảm bảo mọi thứ đều logic, nhất quán và phú hợp với project. đồng thời cũng test sau khi làm xong"* | Đọc luồng huỷ/xoá/sửa, FSM, bảng điều hành, test chính sách. P9-2: form quầy, `cancelRefusalReason`, khoá ở ba cổng, `@DynamicUpdate` trên `Trip` (gốc của F-1), câu từ chối xoá viết lại; 7 test mới; thử làm hỏng 6 chỗ; 351/351; bản sao DB: đoàn 30 người → chuyến tăng cường sau ~7 giây, hai quầy cùng bán, Hủy/Xoá/Sửa, bảng điều hành; DB thật giống hệt. Tài liệu hành vi: FSM, đặc tả, test case, skill `verify`. Chưa commit |
+| 2026-12-02 (commit P9-2) | `bd1a1200` | *"commit đi, sau đó tiếp tục thực hiện P9-3 …"* | `verify` trên bản sao mới ngay trước commit; thấy DB thật có ba lượt bán quầy 17:39–17:40 và hai chuyến của chúng đã về 0 vé (ngoài app). Commit `3af072e` (code + test), `26181e1` (tài liệu); chưa push |
+| 2026-12-02 (P9-3) | `bd1a1200` | (cùng lời trên) *"hãy đảm bảo mọi thứ đều logic, nhất quán và phù hợp với project. đồng thời cũng test lại sau khi làm xong"* | Đọc job đêm, bước đóng khung, bộ sinh, test của bước đóng khung. P9-3: `SimulatedCustomers`, câu tổng theo khung, bước đầu tiên của job đêm, kết quả trên màn Đề xuất; 10 test mới; thử làm hỏng 5 chỗ; 361/361; job đêm thật trên bản sao: 1.135 + 18 khách / 116 khung / ~9 giây, chạy lại +0, 130/132 khung khớp; DB thật giống hệt. Ghi: bật P9-3 cùng P9-4. Chưa commit |
+| 2026-12-02 (test lại) | `bd1a1200` | *"hãy test lại tất cả 1 lần nữa, đảm bảo mọi thứ đều hoàn hảo"* | Sửa test chập chờn tiềm ẩn của `SimulatedCustomersTest` (tự chọn khung thoả tiền đề), sửa câu báo "không có chuyến đang bán"; 361/361; test tranh chấp lặp 3 lần; bản sao mới: toàn bộ luồng quầy / job 10 giây / khoá / Hủy-Xoá-Sửa / bảng điều hành / job đêm, 130/132 khớp, 0 quá ghế; DB thật giống hệt. Thấy DB thật đã chạy P9-3 lúc 18:33 (cùng số với bản sao). Chưa commit |

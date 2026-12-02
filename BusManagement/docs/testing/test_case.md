@@ -21,7 +21,7 @@
 9. [Module 9: Đề xuất Thay thế Phương tiện (Vehicle Replacement)](#module-9)
 10. [Module 10: Đề xuất Tăng cường (Recommendation Engine)](#module-10)
 11. [Module 11: Mô phỏng Kịch bản (What-if)](#module-11)
-12. [Module 12: Đặt vé — Bán vé tại quầy (Phase 9)](#module-12)
+12. [Module 12: Đặt vé — Bán vé tại quầy và khách ảo (Phase 9)](#module-12)
 
 ---
 
@@ -3183,7 +3183,7 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
   - "Nếu chỉ chạy chuyến có lãi" đếm theo chuyến thêm: một vòng giữ có lãi góp hai chuyến
 - **Tự động hoá:** `RecommendationHoldTest.whatIf_pairsTheSameHolds_andCountsTheSameMoney_asTheCards`
 
-## MODULE 12 — ĐẶT VÉ: BÁN VÉ TẠI QUẦY (Phase 9 P9-1, P9-2, 2026-12-02)
+## MODULE 12 — ĐẶT VÉ: BÁN VÉ TẠI QUẦY VÀ KHÁCH ẢO (Phase 9 P9-1…P9-3, 2026-12-02)
 
 > Quyết định: `docs/development/booking_decisions.md` (ĐV-1…ĐV-15). Màn `/admin/bookings/counter`. Mọi case ghi
 > vào DB: chạy trên **bản sao** (skill `verify`). Số liệu mẫu lấy từ lần kiểm 2026-12-02 trên bản sao của DB thật.
@@ -3216,7 +3216,7 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
 - **Mã TC:** TC_BK_003
 - **Tên Kịch Bản:** Error — không phải nhu cầu bị từ chối (ĐV-13, ĐV-10, ĐV-14)
 - **Các bước thực hiện / Kết quả mong đợi:**
-  - Khung chỉ có chuyến chờ duyệt → `flash[error]` "… chưa mở bán …"; trang quầy không hiện form bán, ghi "Chưa mở bán: chuyến của khung đang chờ duyệt."
+  - Khung chỉ có chuyến chờ duyệt (hay khung đã chạy, khi POST tay) → `flash[error]` "Khung … không có chuyến nào đang bán (chưa mở bán, chuyến còn chờ duyệt, hoặc khung đã chạy). Chưa ghi gì."; trang quầy không hiện form bán, ghi "Chưa mở bán: chuyến của khung đang chờ duyệt."
   - Mọi chuyến đang bán của khung đã tới giờ → `flash[error]` "… đã tới giờ khởi hành …"
   - Gõ 51 vé cho khung có xe lớn nhất 50 chỗ (POST tay, vì ô số vé giới hạn `max`) → `flash[error]` "Nhóm 51 vé lớn hơn số ghế của chuyến lớn nhất trong khung (50 ghế) … Chưa ghi gì." *(đo 2026-12-02 trên bản sao)*
   - Trong cả ba: không thêm dòng `bookings`, số vé không đổi
@@ -3262,6 +3262,32 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
   - Sửa giá 180.000 → 185.000 → `flash[success]` "Cập nhật chuyến xe thành công"; DB: giá 185.000, vé vẫn 50
   - Đổi trạng thái (Xuất phát ở bảng điều hành) không ghi lại số vé cũ
 - **Tự động hoá:** `TripServiceTicketGuardTest.editingTheSeats_isCheckedAgainstTheLatestCount_notTheLoadedOne`, `changingTheStatus_doesNotWriteBackTheLoadedTicketCount`
+
+### TC_BK_008 — Khách ảo đặt vé trong job đêm: đúng số tới hạn, chạy lại không trùng (P9-3)
+
+- **Mã TC:** TC_BK_008
+- **Tên Kịch Bản:** Happy path — bước đầu tiên của job đêm, trước bước đóng khung (ĐV-11)
+- **Điều kiện tiên quyết:** `dispatch.nightly.simulate-operations=true`; các khung của tuyến lịch thường lệ có chuyến đang bán. Chạy trên **bản sao**
+- **Các bước thực hiện:**
+  1. Khởi động app (lần chạy bù) hoặc bấm "Chạy ngay" ở `/admin/analytics/recommendation`
+  2. Bấm "Chạy ngay" lần nữa
+- **Kết quả mong đợi:**
+  - Log: bước "Khách ảo" chạy trước "Vận hành mô phỏng"; màn Đề xuất ghi "khách ảo đặt X vé (Y bị từ chối) ở Z khung"
+  - Mỗi khung có đúng số khách ảo tới hạn theo đường 15/25/60 (ngày xe chạy: đủ D); mỗi khách một dòng `bookings` SIMULATED, 1 vé
+  - Mỗi khung đang mở: tổng vé của các chuyến = tổng vé của các dòng BOOKED (quầy + khách ảo)
+  - Lần bấm thứ hai: "khách ảo đặt 0 vé ở 0 khung", không thêm dòng nào
+- **Đã chạy:** 2026-12-02, bản sao của DB thật — lần chạy đầu (chuyển giao, ĐV-15): 1.135 khách có chỗ, 18 bị từ chối, 116 khung, ~9 giây; 130/132 khung đang mở khớp vé/dòng (2 khung lệch đúng 39 vé = số vé quầy đã bị đặt về 0 ngoài app); lần thứ hai: 0. Khung còn ≥ 72 giờ đầy tối đa 20%, không khung nào > 90%
+- **Tự động hoá:** `SimulatedCustomersTest.aSlotOnSale_*`, `theNextNight_*`, `aFullSlot_*`, `counterTickets_*`; `SimulatedCustomersShareTest`
+
+### TC_BK_009 — Khung chỉ có chuyến chờ duyệt thì khách chờ; chạy bù sau giờ xe chạy vẫn đặt (P9-3)
+
+- **Mã TC:** TC_BK_009
+- **Tên Kịch Bản:** Edge — ĐV-13, ĐV-10
+- **Các bước thực hiện / Kết quả mong đợi:**
+  - Khung có khách tới hạn nhưng chuyến chính đang chờ duyệt → không dòng nào, "khung chờ chuyến mở bán" +1; sau khi duyệt, lần chạy kế tiếp đặt một lần mọi khách đã tới hạn
+  - Chuyến 18:00 hôm qua đã khởi hành mà chưa được đóng → lần chạy hôm nay đặt đủ D khách vào nó, rồi bước đóng khung mới chốt
+  - Tuyến ngoài lịch thường lệ, giờ ngoài khung (ví dụ 09:15): không có khách ảo
+- **Tự động hoá:** `SimulatedCustomersTest.aSlotWithOnlyAPendingTrip_*`, `catchUp_afterDeparture_*`, `otherRoutes_andOffSlotHours_*`
 
 ## PHỤ LỤC: MA TRẬN CHUYỂN TRẠNG THÁI FSM
 
@@ -3338,8 +3364,8 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
 > `HistoricalDataBackfillGenerateTest`; **cửa sổ ngày của danh sách chuyến** (GĐ2) có cả TC_TRIP_043
 > lẫn `TripServiceTripListTest`.
 
-> **Bổ sung 2026-12-02 (Phase 9 P9-1, P9-2):** thêm Module 12 — Đặt vé: bán vé tại quầy, 7 case
-> `TC_BK_001`–`TC_BK_007` (2 happy path, 5 error/edge/concurrency/regression). Ma trận xoá mềm ghi thêm việc đếm
+> **Bổ sung 2026-12-02 (Phase 9 P9-1, P9-2, P9-3):** thêm Module 12 — Đặt vé: bán vé tại quầy và khách ảo, 9 case
+> `TC_BK_001`–`TC_BK_009` (3 happy path, 6 error/edge/concurrency/regression). Ma trận xoá mềm ghi thêm việc đếm
 > vé dưới khoá. Bảng thống kê phía trên vẫn **cố ý chưa cộng thêm**, cùng lý do ghi ở dưới.
 
 > **Viết lại 2026-10-23 (đợt thiết kế lại dự báo, GĐ6, QĐ-17):** Module 10 viết lại theo đơn vị nhu cầu:

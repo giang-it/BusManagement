@@ -145,6 +145,7 @@ Ví dụ chung [minh hoạ]: **Miền Đông → Đà Lạt, 18 giờ ngày 10/1
 
 - Mỗi đêm máy hỏi: "tới hôm nay khung này lẽ ra đã có bao nhiêu khách ảo đặt; đã ghi bao nhiêu; thiếu thì đặt nốt". Cách hỏi này tự lo chạy bù (ĐV-10), khách phải chờ (ĐV-13) và chạy lại không trùng.
 - **Ngày lễ dùng chung tỉ lệ.** Chuyến chỉ mở bán 7 ngày trước [CODE `RegularTimetableService.java:69`], nên đường riêng cho lễ chỉ thêm một số bịa. Để làm hướng phát triển.
+- **Đo được ở P9-3 (2026-12-02, job đêm thật trên bản sao DB thật):** lần chạy đầu đặt 1.135 khách, từ chối 18, ở 116 khung; các khung còn ≥ 72 giờ đầy tối đa 20%, không khung nào > 90%, job 10 giây không tạo chuyến nào — đúng hệ quả dưới đây.
 - **Hệ quả:** tới mốc 72 giờ (18:00 ngày N-3) mới có 14/50 = 28% khách ảo đặt. Job 10 giây cần > 90% ghế [CODE `Trip.java:166-167`, `TripService.java:46`], nên khung 40 chỗ phải có trên ~130 khách. **Job 10 giây gần như chỉ chạy nhờ vé người thật.** Câu nói khi bảo vệ: *dự báo lo phần nhu cầu đoán trước được; job 10 giây bắt những đợt đặt sớm bất thường mà dự báo không thấy.*
 
 ### ĐV-13. Khung chưa có chuyến đang bán (T7)
@@ -204,3 +205,4 @@ Ví dụ chung [minh hoạ]: **Miền Đông → Đà Lạt, 18 giờ ngày 10/1
 | 2026-12-02 | Chủ dự án chốt A2, B3, D1, F2 và 5 điểm; sau đó chốt T1–T5, T7–T10 → ĐV-1…ĐV-15. Ghi F-1…F-3 khi lập kế hoạch |
 | 2026-12-02 | Chủ dự án duyệt kế hoạch (*"duyệt kế hoạch, bắt đầu P9-1 đi"*). P9-1: ghi cách cài F-2/F-3; thêm F-4 (luật chặn xoá không khoá), xử lý ở P9-2 |
 | 2026-12-02 | P9-2: ghi cách cài F-1 (thêm `@DynamicUpdate` trên `Trip`, ngoài kế hoạch, vì gốc của F-1 rộng hơn form Sửa) và F-4 |
+| 2026-12-02 | P9-3: ghi số đo của ĐV-12 trên bản sao; ghi rằng P9-3 phải bật trên DB thật cùng P9-4 (bước đóng khung còn rót vé) |

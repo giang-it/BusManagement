@@ -191,6 +191,12 @@ Optional FK fields bind empty-string → `null` via `DomainClassConverter`
   `python -I -B -c "import urllib.parse;print(urllib.parse.quote('Đoàn du lịch'))"` and pass the result with
   `--data`. Browsers send UTF-8, so this is a probe artefact, not an app bug (found 2026-12-02, P9-2). The
   `mysql` client shows the stored text as mojibake too — check `HEX(col)` (`Đ` = `C490`).
+- **DevTools restarts the running app when a source file is recompiled** (`spring-boot-devtools` is on
+  the classpath; the IDE auto-builds on save). Each restart fires `ApplicationReadyEvent`, so the nightly
+  job's catch-up runs AGAIN — on the real DB that is a write. Seen 2026-12-02 (P9-3 re-test): editing
+  `BookingService` while the clone app ran restarted it twice and ran the catch-up twice; a "Chạy ngay"
+  sent meanwhile was skipped by the job's no-overlap guard. **Stop the app before editing code**, then
+  restart it on purpose.
 - **Console log is mojibake** under Git Bash (Vietnamese output) — this is the
   Windows console charset, not the app, and it was identical under the old
   `System.out`. Judge from the HTTP response and the DB, not the console text.
