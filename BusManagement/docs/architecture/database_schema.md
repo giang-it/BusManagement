@@ -23,6 +23,7 @@ This document is derived from the JPA entity definitions in `src/main/java/giang
 | *(join table)*    | `trip_co_drivers` | Many-to-many link between trips and co-drivers       |
 | `Incident`        | `incidents`       | Operational incidents reported against a vehicle     |
 | `CostParameters`  | `cost_parameters` | Single-row admin-configurable operating-cost rates (Phase 7 step 3) |
+| `Booking`         | `bookings`        | One booking attempt on a slot: booked or refused, simulated or at the counter (Phase 9) |
 
 ---
 
@@ -271,6 +272,35 @@ Operating-cost rates the Recommendation Engine and the What-if screen use to est
 
 ---
 
+### `bookings`
+
+One booking attempt on a **slot** (route + date + whole hour): who wanted to travel, when, and whether they got a seat (Phase 9, `docs/development/booking_decisions.md`). Not a shop: no payment, no seat number, no cancellation. *(Section added 2026-12-02 at P9-4; the table has existed since P9-1.)*
+
+| Column           | Java Type       | Constraints                               | Notes                                                                 |
+|------------------|-----------------|-------------------------------------------|-----------------------------------------------------------------------|
+| `id`             | `Long`          | PK, auto-increment                        |                                                                       |
+| `route_id`       | `Long`          | FK → `routes.id`, **NOT NULL**            | The slot's route — set even when refused (no trip)                    |
+| `slot_start`     | `LocalDateTime` | **NOT NULL**                              | Date + whole hour of the slot: 18:00 for both the 18:00 and the 18:30 trip |
+| `trip_id`        | `Long`          | FK → `trips.id`, nullable                 | The trip that took the whole group; `NULL` when refused               |
+| `quantity`       | `int`           | NOT NULL                                  | Tickets of the attempt: 1 for a simulated customer, the whole group at the counter |
+| `outcome`        | `String`        | Enum, native `ENUM`, NOT NULL             | See `BookingOutcome`                                                  |
+| `source`         | `String`        | Enum, native `ENUM`, NOT NULL             | See `BookingSource`                                                   |
+| `booked_at`      | `LocalDateTime` | NOT NULL                                  | Set explicitly: the nightly job's run time for simulated customers, the click time at the counter |
+| `customer_name`  | `String`        | `VARCHAR(100)`, nullable                  | Optional, counter only                                                |
+| `customer_phone` | `String`        | `VARCHAR(20)`, nullable                   | Optional, counter only                                                |
+
+Index `idx_bookings_route_slot (route_id, slot_start)`: the simulated-customer step and the forecast sum the rows per slot.
+
+**Relationships:**
+- `ManyToOne` → `routes` (mandatory), `trips` (optional). `Trip` has no collection of bookings.
+
+**Notes:**
+- **Only `BookingService` writes this table**, and a `BOOKED` row is written in the same transaction that adds its tickets to `trips.tickets_sold`. The column stays the ticket counter: the 26,670 simulated history trips have no booking row.
+- `REFUSED` rows feed the forecast: a completed slot with refusals is read as "demand ≥ tickets + refused" (D1, `ForecastService.aggregateSlots`, P9-4).
+- Since P9-4 the nightly closing step adds no ticket, so for a slot booked since P9-3 the trips' `tickets_sold` equals the sum of its `BOOKED` rows.
+
+---
+
 ## Enumerations
 
 Every enum field is `@Enumerated(EnumType.STRING)`, and Hibernate creates the column as a MySQL native `ENUM(...)` listing the constant names — checked on the real database on 2026-10-23 for `trips.status`, `buses.status`, `incidents.incident_type`, `incidents.status`, `users.role` and `routes.holiday_flow`. `ddl-auto=update` never widens an existing column, so adding a constant to any of these enums needs a manual `ALTER TABLE … MODIFY COLUMN`.
@@ -324,6 +354,22 @@ Stored by constant name in `users.role`.
 | `ROLE_DRIVER` | Driver/staff account  |
 | `ROLE_USER`   | General user account  |
 
+### `BookingOutcome`
+Stored by constant name in `bookings.outcome`.
+
+| Value      | Meaning                                                                      |
+|------------|------------------------------------------------------------------------------|
+| `BOOKED`   | The whole group got one trip; that trip's `tickets_sold` went up             |
+| `REFUSED`  | No trip of the slot had room for the whole group; `trip_id` is `NULL`        |
+
+### `BookingSource`
+Stored by constant name in `bookings.source`.
+
+| Value       | Meaning                                                                    |
+|-------------|----------------------------------------------------------------------------|
+| `SIMULATED` | A simulated customer booked by the nightly job, one ticket each            |
+| `COUNTER`   | A real sale at the "Bán vé tại quầy" form                                  |
+
 ### `HolidayFlow`
 Stored by constant name in `routes.holiday_flow`; the column is nullable, and `NULL` means "no flow" (forecast redesign GĐ1, decision QĐ-8).
 
@@ -350,6 +396,9 @@ bus_types (1) ──── (many) buses ──── (many) trips ──── (
 
 incidents (many) ──── (1) buses          cost_parameters (1 row, standalone)
     │  └── (0..1) trips, (0..1) drivers
+
+bookings (many) ──── (1) routes
+    └── (0..1) trips   (NULL when refused)
 ```
 
 ---
@@ -468,6 +517,20 @@ erDiagram
     buses ||--o{ incidents : "reported against"
     trips |o--o{ incidents : "during (optional)"
     drivers |o--o{ incidents : "involved (optional)"
+    bookings {
+        Long id PK
+        Long routeId FK
+        Datetime slotStart
+        Long tripId FK
+        int quantity
+        String outcome
+        String source
+        Datetime bookedAt
+        String customerName
+        String customerPhone
+    }
+    routes ||--o{ bookings : "slot of"
+    trips |o--o{ bookings : "took the group (null if refused)"
 ```
 
 ---

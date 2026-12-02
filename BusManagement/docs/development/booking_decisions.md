@@ -90,6 +90,10 @@ Ví dụ chung [minh hoạ]: **Miền Đông → Đà Lạt, 18 giờ ngày 10/1
 - Chỉ sửa phần gom dữ liệu (`ForecastService.aggregateSlots`, :385-405) và nhãn của màn tự chấm: "bán hết" → "bị chặn" (`ForecastService.java:639, 738-746`). Không sửa `SlotDemandModel`: mô hình đã coi khung có vé ≥ chỗ là bị chặn (`SlotDemandModel.java:194`).
 - Lịch sử cũ không có ai bị từ chối → các con số dự báo hiện nay **không đổi**.
 - D2 (dự báo theo tốc độ đặt vé) để làm hướng phát triển.
+- *Cách cài ở P9-4 (2026-12-02):* `BookingRepository.sumQuantityBySlotWithOutcome(REFUSED)` (một câu chọn cột, mọi nguồn: khách ảo lẫn quầy) → `ForecastService.aggregateSlots(chuyến, dòng từ chối, hôm nay)`. Khung đã có chuyến COMPLETED mà có người bị từ chối thành `{vé + từ chối, vé + từ chối}`; mô hình coi "số thấy được ≥ mức chặn" là bị chặn nên tự hiểu "ít nhất bằng đó". Dòng từ chối của khung chưa chạy xong bị bỏ (không tạo khung). `SlotDemandModel` không đổi một dòng code.
+  - [CODE] Mức chặn có thể **thấp hơn số ghế**: hai chuyến cùng còn 3 chỗ, đoàn 5 người bị từ chối → 74 vé / 80 ghế thành `{79, 79}`. Vẫn đúng: chắc chắn có ít nhất 79 người muốn đi.
+  - Nhãn "bán hết" → **"bị chặn"** ở màn Dự báo (cột Lịch sử, ô tổng, phần tự chấm, biểu đồ Tết, dòng mô hình); phần tự chấm so `min(dự báo; mức chặn)` với vé + số bị từ chối. Tên trường DTO (`soldOutDays`, `soldOutSlotDays`) giữ nguyên, javadoc ghi nghĩa mới.
+  - Kiểm trên bản sao (code trước và sau P9-4, cùng dữ liệu): không có dòng từ chối → Dự báo, Đề xuất, What-if, Kế hoạch cặp tuyến giống hệt từng số. DB thật lúc đó có đúng một khung bị từ chối (tuyến 2, 12:00 ngày 02/12, 22/22 + 18) → chỉ chuỗi đó tăng (có ngày 92% xe chuẩn, cần 2 chuyến); số lãi của các khung khác xê dịch vài đồng vì độ phân tán nhị thức âm là chung cho mọi chuỗi.
 
 ### ĐV-5. Bảng đo sau khi khung chạy xong
 
@@ -109,6 +113,7 @@ Ví dụ chung [minh hoạ]: **Miền Đông → Đà Lạt, 18 giờ ngày 10/1
 - Đoàn 30 người mua ở quầy → khung có 50 + 30 = **80** khách, không phải 50.
 - **Hệ quả:** lượt bán lúc demo trở thành lịch sử mà dự báo học. **Sao lưu DB trước khi demo, demo xong khôi phục.**
 - Chỉ đúng từ khi bước đóng khung thôi rót vé (bậc 2). Trước đó bước đóng khung lấy `max(vé đã có, phần rót)` [CODE `SimulatedOperations.java:182`], nên vé thật bị tính lẫn trong D.
+- *Cách cài ở P9-4 (2026-12-02):* `SimulatedOperations.close` chỉ còn cho từng chuyến đi hết FSM với đúng số vé nó có; bộ sinh không còn được dựng ở bước đóng khung. `Trip` mang `@DynamicUpdate` (P9-2), nên đổi trạng thái không ghi lại cột vé.
 
 ### ĐV-8. Khách ảo đặt dồn vào 01:00 (điểm 2)
 
@@ -132,6 +137,7 @@ Ví dụ chung [minh hoạ]: **Miền Đông → Đà Lạt, 18 giờ ngày 10/1
 - Phải đứng trước đóng khung: nếu đóng trước, khách của ngày xe chạy không còn chuyến để đặt và biến mất.
 - Cái giá: đêm N-7 chuyến của khung N chưa tồn tại lúc bước đặt vé chạy. ĐV-12 vì thế cho nhóm sớm bắt đầu từ N-6.
 - Bước đặt vé chạy cùng điều kiện với bước đóng khung (`dispatch.nightly.simulate-operations`).
+- *Hệ quả, cài ở P9-4 (2026-12-02):* **bước khách ảo lỗi thì lần đó không đóng khung.** Cùng lý do như trên: bước đóng khung không còn tự thêm vé, và chuyến COMPLETED không nhận khách nữa, nên đóng một khung mà khách ảo chưa đặt xong (một khung lỗi làm dừng các khung sau nó) sẽ để khung đó thiếu khách mãi mãi. Lần chạy sau đặt nốt rồi mới đóng, như chạy bù. Lịch thường lệ và vòng dự báo vẫn chạy. Cái giá: lần đó Bảng điều hành còn chuyến "trễ giờ" và chuyến chờ duyệt quá giờ chưa bị huỷ; trang Đề xuất hiện dòng đỏ nêu lý do.
 
 ### ĐV-12. Đường đặt vé 15/25/60 [GIẢ ĐỊNH] (T5)
 
@@ -206,3 +212,4 @@ Ví dụ chung [minh hoạ]: **Miền Đông → Đà Lạt, 18 giờ ngày 10/1
 | 2026-12-02 | Chủ dự án duyệt kế hoạch (*"duyệt kế hoạch, bắt đầu P9-1 đi"*). P9-1: ghi cách cài F-2/F-3; thêm F-4 (luật chặn xoá không khoá), xử lý ở P9-2 |
 | 2026-12-02 | P9-2: ghi cách cài F-1 (thêm `@DynamicUpdate` trên `Trip`, ngoài kế hoạch, vì gốc của F-1 rộng hơn form Sửa) và F-4 |
 | 2026-12-02 | P9-3: ghi số đo của ĐV-12 trên bản sao; ghi rằng P9-3 phải bật trên DB thật cùng P9-4 (bước đóng khung còn rót vé) |
+| 2026-12-02 | P9-4: ghi cách cài ĐV-4 (D1, mức chặn có thể dưới số ghế, nhãn "bị chặn") và ĐV-7; thêm hệ quả của ĐV-11: bước khách ảo lỗi thì lần đó không đóng khung |

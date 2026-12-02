@@ -117,6 +117,13 @@ here either — the datasource override is a JVM arg, and a typo in it would wip
 real schema. The next `mvnw test` recreates `busmanagement_test` (create-drop), so the
 dirty clone needs no cleanup — but it also means the sandbox is gone after a test run.
 
+**Old code vs new code on the same data** (a change that must leave some pages "identical"): add a
+worktree at `HEAD` (`git worktree add --detach <scratchpad>/headwt HEAD`), run it on port 8097 against the clone
+with `-Ddispatch.nightly.enabled=false`, save the pages, stop it, run the working tree on 8098 against the same
+clone (job off), save the same pages, and diff their text (strip tags; mask `HH:mm dd/MM/yyyy` stamps and fit
+times). Check `CHECKSUM TABLE` between the two runs. Remove the worktree afterwards (`git worktree remove`). Used
+for Phase 9 P9-4 (2026-12-02): without refusal rows the four forecast-driven pages matched number for number.
+
 ## Drive it
 
 Admin CRUD is Thymeleaf forms; **deletes are `GET`**. Success/failure surfaces as

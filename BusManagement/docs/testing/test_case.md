@@ -1281,7 +1281,8 @@
   - Cả hai đi `ACTIVE → DEPARTED → COMPLETED` qua `updateTripStatus`: xe `READY`, odometer cộng quãng đường tuyến
   - Khung "Job đêm" ghi số chuyến đã đóng và số vé mô phỏng
 - **Đã chạy:** 2026-11-25, bản sao `busmanagement_ct8`: lần khởi động đầu đóng 89 chuyến 20–24/11 với 2.489 vé mô phỏng; phép kiểm chuỗi vị trí và `check_maint.py` 0 vi phạm. DB thật, khi chủ dự án khởi động lại app: chuyến 20–25/11 nay có 93 hoàn thành, 14 mở bán, 1 hủy
-- **Tự động hoá:** `SimulatedOperationsTest.aFinishedSlot_isClosedWithTheSimulatedDemand_mainTripFirst_throughTheStateMachine`
+- **Tự động hoá:** `SimulatedOperationsTest.aFinishedSlot_isClosedWithTheSimulatedDemand_mainTripFirst_throughTheStateMachine` (đã thay ở P9-4, xem dưới)
+- **Sửa ở Phase 9 P9-4 (2026-12-02):** bước đóng khung **thôi rót** số khách mô phỏng. Khách ảo đã đặt dần trong 7 ngày mở bán (TC_BK_008), nên mỗi chuyến giữ đúng số vé đã đặt (khách ảo + quầy), chỉ đi hết FSM; hai gạch đầu dòng đầu của "Kết quả mong đợi" chỉ còn đúng cho lịch sử trước P9-4. Ca mới: TC_BK_010; test tự động nay là `SimulatedOperationsTest.aFinishedSlot_isClosedWithExactlyTheTicketsBooked_throughTheStateMachine`
 
 ---
 
@@ -2529,12 +2530,12 @@ Toàn bộ module chỉ đọc: không có case nào ghi dữ liệu. Trang là
 - **Điều kiện tiên quyết:** Đã chạy profile `backfill`; mỗi chuỗi (tuyến × giờ khởi hành) có ≥ 28 ngày có chuyến `COMPLETED`
 - **Các bước thực hiện:**
   1. Mở `/admin/analytics/forecast`
-  2. Với từng dòng, đối chiếu cột "Lịch sử" (số ngày, số ngày bán hết) bằng truy vấn SQL độc lập gom `COMPLETED` theo (tuyến, ngày, giờ)
+  2. Với từng dòng, đối chiếu cột "Lịch sử" (số ngày, số ngày bị chặn — trước P9-4 trang ghi "bán hết") bằng truy vấn SQL độc lập gom `COMPLETED` theo (tuyến, ngày, giờ)
   3. Nếu DB vẫn đúng như lúc xuất `src/test/resources/forecast/slot_history.csv` (ngày cuối 21/10/2026), đối chiếu số khách dự báo với `reference_forecast.csv` (ngày gốc 2026-10-21)
 - **Kết quả mong đợi:**
   - HTTP 200; tiêu đề ghi "7 ngày kể từ" ngày mai và "xem trước 35 ngày"
   - Mỗi chuỗi đủ điều kiện là **một dòng**, xếp theo mức đỉnh (nhu cầu ÷ ghế xe chuẩn) giảm dần
-  - Số ngày quan sát = số ngày có ít nhất một chuyến `COMPLETED` của khung; số ngày bán hết = số ngày có tổng vé ≥ tổng ghế
+  - Số ngày quan sát = số ngày có ít nhất một chuyến `COMPLETED` của khung; số ngày bị chặn = số ngày có tổng vé ≥ tổng ghế, hay có dòng đặt vé bị từ chối (D1, từ P9-4 — xem TC_BK_011)
   - Số khách khớp `reference_forecast.csv` tới đơn vị hiển thị (dữ liệu biểu đồ trong trang khớp tới 10⁻⁶)
 
 ### TC_FC_002 — Nhóm không đủ 28 ngày bị loại và được đếm
@@ -2986,7 +2987,7 @@ Toàn bộ module chỉ đọc. Trang là `GET /admin/analytics/recommendation`.
 - **Kết quả mong đợi:**
   - Bước 1: khung "Job đêm" ghi lần chạy gần nhất:
     - giờ và nguồn: "chạy bù khi khởi động", "hẹn giờ" hay "Admin bấm Chạy ngay";
-    - số chuyến đã đóng, vé mô phỏng, chuyến chờ duyệt đã hủy, bảo trì đã ghi nhận;
+    - số chuyến đã đóng và số vé của chúng (từ P9-4: vé đã đặt, không còn "vé mô phỏng"), chuyến chờ duyệt đã hủy, bảo trì đã ghi nhận;
     - lịch thường lệ đã thêm;
     - vòng tạo / giữ / rút kèm lý do, và lỗi nếu có;
     - nút sang Hàng chờ duyệt
@@ -3183,7 +3184,7 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
   - "Nếu chỉ chạy chuyến có lãi" đếm theo chuyến thêm: một vòng giữ có lãi góp hai chuyến
 - **Tự động hoá:** `RecommendationHoldTest.whatIf_pairsTheSameHolds_andCountsTheSameMoney_asTheCards`
 
-## MODULE 12 — ĐẶT VÉ: BÁN VÉ TẠI QUẦY VÀ KHÁCH ẢO (Phase 9 P9-1…P9-3, 2026-12-02)
+## MODULE 12 — ĐẶT VÉ: BÁN VÉ TẠI QUẦY VÀ KHÁCH ẢO (Phase 9 P9-1…P9-4, 2026-12-02)
 
 > Quyết định: `docs/development/booking_decisions.md` (ĐV-1…ĐV-15). Màn `/admin/bookings/counter`. Mọi case ghi
 > vào DB: chạy trên **bản sao** (skill `verify`). Số liệu mẫu lấy từ lần kiểm 2026-12-02 trên bản sao của DB thật.
@@ -3289,6 +3290,36 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
   - Tuyến ngoài lịch thường lệ, giờ ngoài khung (ví dụ 09:15): không có khách ảo
 - **Tự động hoá:** `SimulatedCustomersTest.aSlotWithOnlyAPendingTrip_*`, `catchUp_afterDeparture_*`, `otherRoutes_andOffSlotHours_*`
 
+### TC_BK_010 — Bước đóng khung giữ đúng số vé đã đặt; bước khách ảo lỗi thì chưa đóng (P9-4)
+
+- **Mã TC:** TC_BK_010
+- **Tên Kịch Bản:** Happy path + regression — thay luật rót vé của TC_TRIP_051 (ĐV-7)
+- **Điều kiện tiên quyết:** `dispatch.nightly.simulate-operations=true`. Khung đã chạy xong có chuyến chính và chuyến tăng cường đang bán, mỗi chuyến đã có vé (khách ảo, quầy). Chạy trên **bản sao**
+- **Các bước thực hiện:**
+  1. Khởi động app (lần chạy bù) hoặc bấm "Chạy ngay" ở `/admin/analytics/recommendation`
+- **Kết quả mong đợi:**
+  - Mỗi chuyến của khung đi `ACTIVE → DEPARTED → COMPLETED` (xe `READY`, odometer cộng quãng đường) với **đúng số vé nó đang có**: không thêm vé nào, kể cả khi khách mô phỏng của khung nhiều hơn. Người đã bị từ chối không thành vé của chuyến tăng cường duyệt muộn
+  - Màn Đề xuất ghi "đóng N chuyến (X vé)" — X là tổng vé đã đặt, không còn chữ "vé mô phỏng"
+  - Mọi khung đóng từ P9-3 trở đi: vé của chuyến = tổng các dòng BOOKED trỏ vào nó
+  - Bước khách ảo ném lỗi → bước đóng khung **không chạy** lần đó, dòng đỏ "Vận hành mô phỏng: bỏ qua — bước khách ảo lỗi…"; lịch thường lệ và vòng dự báo vẫn chạy. Lần chạy sau đặt nốt khách rồi mới đóng
+- **Đã chạy:** 2026-12-02, bản sao của DB thật, job đêm bật: chạy bù đóng 4 chuyến 18:00 (99 vé), cả 4 giữ đúng số vé = dòng BOOKED (37, 9, 11, 42); "Chạy ngay" lần nữa: +0 khách, đóng 0, `CHECKSUM TABLE` không đổi; 0 chuyến bán quá ghế
+- **Tự động hoá:** `SimulatedOperationsTest.aFinishedSlot_isClosedWithExactlyTheTicketsBooked_throughTheStateMachine`; `NightlyDispatchServiceTest` (2 ca)
+
+### TC_BK_011 — Dự báo học số người bị từ chối: khung bị chặn ở vé + số bị từ chối (P9-4, D1)
+
+- **Mã TC:** TC_BK_011
+- **Tên Kịch Bản:** Happy path + regression — ĐV-4
+- **Điều kiện tiên quyết:** Có khung đã chạy xong (`COMPLETED`) có dòng đặt vé REFUSED. Chạy trên **bản sao**
+- **Các bước thực hiện:**
+  1. Mở `/admin/analytics/forecast`, `/admin/analytics/recommendation`, `/admin/analytics/what-if`, `/admin/analytics/pair-plan`
+  2. Xoá các dòng REFUSED trên bản sao (giữ bản lưu), mở lại bốn trang; rồi trả các dòng lại
+- **Kết quả mong đợi:**
+  - Khung có người bị từ chối được hiểu là "nhu cầu ít nhất = vé + số bị từ chối": 22 vé / 22 ghế, 18 người bị từ chối → bị chặn ở 40, không phải 22. Nhóm bị từ chối khi hai chuyến cùng còn vài ghế → mức chặn có thể dưới số ghế (74 vé / 80 ghế, đoàn 5 → 79)
+  - Nhãn trên màn Dự báo: "bị chặn" thay cho "bán hết"; phần tự chấm so min(dự báo; mức chặn) với vé + số bị từ chối
+  - Không có dòng REFUSED nào: mọi con số của bốn trang **giống hệt** code trước P9-4 (chỉ khác chữ trên màn Dự báo và thời gian tính)
+- **Đã chạy:** 2026-12-02, bản sao của DB thật (một khung có người bị từ chối: tuyến 2, 12:00 hôm nay, #51579 22/22, 18 khách ảo), so code trước và sau P9-4 trên cùng bản sao, job đêm tắt: bỏ dòng REFUSED → Dự báo, Đề xuất, What-if, Kế hoạch cặp tuyến giống hệt từng số; giữ dòng REFUSED → chỉ chuỗi tuyến 2 — 12:00 tăng (có ngày lên 92% xe chuẩn, cần 2 chuyến), màn Đề xuất có thêm thẻ của khung đó, các con số lãi của khung khác xê dịch vài đồng (độ phân tán nhị thức âm là chung cho mọi chuỗi)
+- **Tự động hoá:** `ForecastServiceRulesTest.refusedPeople_censorTheirSlotAtTicketsPlusRefused`; `ForecastServiceTest.refusedBookings_censorTheirSlot_andLiftTheForecast`
+
 ## PHỤ LỤC: MA TRẬN CHUYỂN TRẠNG THÁI FSM
 
 | Từ → Đến | ACTIVE | PENDING | DEPARTED | COMPLETED | CANCELLED |
@@ -3364,8 +3395,9 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
 > `HistoricalDataBackfillGenerateTest`; **cửa sổ ngày của danh sách chuyến** (GĐ2) có cả TC_TRIP_043
 > lẫn `TripServiceTripListTest`.
 
-> **Bổ sung 2026-12-02 (Phase 9 P9-1, P9-2, P9-3):** thêm Module 12 — Đặt vé: bán vé tại quầy và khách ảo, 9 case
-> `TC_BK_001`–`TC_BK_009` (3 happy path, 6 error/edge/concurrency/regression). Ma trận xoá mềm ghi thêm việc đếm
+> **Bổ sung 2026-12-02 (Phase 9 P9-1…P9-4):** thêm Module 12 — Đặt vé: bán vé tại quầy và khách ảo, 11 case
+> `TC_BK_001`–`TC_BK_011` (5 happy path, 6 error/edge/concurrency/regression; TC_BK_010–011 của P9-4 vừa là happy path
+> vừa khoá hồi quy). TC_TRIP_051 ghi thêm rằng luật rót vé đã thay ở P9-4. Ma trận xoá mềm ghi thêm việc đếm
 > vé dưới khoá. Bảng thống kê phía trên vẫn **cố ý chưa cộng thêm**, cùng lý do ghi ở dưới.
 
 > **Viết lại 2026-10-23 (đợt thiết kế lại dự báo, GĐ6, QĐ-17):** Module 10 viết lại theo đơn vị nhu cầu:
