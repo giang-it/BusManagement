@@ -141,6 +141,7 @@ Entry points (verified against the `@RequestMapping`s, not guessed):
 | `/admin/trip-management/trips` | Trip list + `/create`, `/edit/{id}`. `trip-management` is the documented anti-pattern controller |
 | `/admin/trips/pending` | Pending-approval queue (`AdminTripController`) |
 | `/api/admin/trips/available-resources` | JSON: `{buses, drivers, assistants}` for a window. `assistants` ⊇ `drivers` (no 8h cap on that role) |
+| `/admin/bookings/counter` | Counter sale (Phase 9 P9-2). GET `?routeId=&date=`; POST `routeId`, `slotStart` (ISO, whole hour, e.g. `2026-12-06T18:00`), `quantity`, optional `customerName`/`customerPhone`. **Writes** `bookings` and `trips.tickets_sold` — drive it on a clone. Flash classes: `alert-success` / `alert-warning` (refused) / `alert-danger` |
 
 **Don't assume a controller's `@RequestMapping` base is itself a page** — all of
 these 404: `/admin/trips`, `/admin/trip-management`, `/admin/trips/create`. Only
@@ -184,6 +185,12 @@ Optional FK fields bind empty-string → `null` via `DomainClassConverter`
   the same string written **inside** the script resolves against the drive root
   and fails with `FileNotFoundError`. Pipe the file through stdin instead. Also
   set `PYTHONIOENCODING=utf-8` or printing Vietnamese dies on `cp1252`.
+- **Vietnamese form values from Git Bash `curl` are not UTF-8.** `--data-urlencode "customerName=Đoàn"`
+  sends the console code page; Tomcat answers **400** (`InvalidParameterException: Character decoding
+  failed`) and logs an `ERROR` line. Encode the bytes yourself:
+  `python -I -B -c "import urllib.parse;print(urllib.parse.quote('Đoàn du lịch'))"` and pass the result with
+  `--data`. Browsers send UTF-8, so this is a probe artefact, not an app bug (found 2026-12-02, P9-2). The
+  `mysql` client shows the stored text as mojibake too — check `HEX(col)` (`Đ` = `C490`).
 - **Console log is mojibake** under Git Bash (Vietnamese output) — this is the
   Windows console charset, not the app, and it was identical under the old
   `System.out`. Judge from the HTTP response and the DB, not the console text.

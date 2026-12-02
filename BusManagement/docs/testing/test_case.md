@@ -21,6 +21,7 @@
 9. [Module 9: Đề xuất Thay thế Phương tiện (Vehicle Replacement)](#module-9)
 10. [Module 10: Đề xuất Tăng cường (Recommendation Engine)](#module-10)
 11. [Module 11: Mô phỏng Kịch bản (What-if)](#module-11)
+12. [Module 12: Đặt vé — Bán vé tại quầy (Phase 9)](#module-12)
 
 ---
 
@@ -3182,6 +3183,86 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
   - "Nếu chỉ chạy chuyến có lãi" đếm theo chuyến thêm: một vòng giữ có lãi góp hai chuyến
 - **Tự động hoá:** `RecommendationHoldTest.whatIf_pairsTheSameHolds_andCountsTheSameMoney_asTheCards`
 
+## MODULE 12 — ĐẶT VÉ: BÁN VÉ TẠI QUẦY (Phase 9 P9-1, P9-2, 2026-12-02)
+
+> Quyết định: `docs/development/booking_decisions.md` (ĐV-1…ĐV-15). Màn `/admin/bookings/counter`. Mọi case ghi
+> vào DB: chạy trên **bản sao** (skill `verify`). Số liệu mẫu lấy từ lần kiểm 2026-12-02 trên bản sao của DB thật.
+
+### TC_BK_001 — Bán vé tại quầy: máy xếp chuyến chính trước, rồi chuyến tăng cường theo giờ đi
+
+- **Mã TC:** TC_BK_001
+- **Tên Kịch Bản:** Happy path — khách chọn khung, máy chọn chuyến (ĐV-1)
+- **Điều kiện tiên quyết:** Khung có chuyến chính 18:00 còn 1 chỗ, chuyến tăng cường 18:00 (vòng dự báo) và 18:30 (job 10 giây) đang bán
+- **Các bước thực hiện:**
+  1. Mở `/admin/bookings/counter`, chọn tuyến và ngày, bấm Xem
+  2. Ở khung 18:00, bán lần lượt 1, 2, 3 vé
+- **Kết quả mong đợi:**
+  - Bảng của khung liệt kê chuyến theo đúng thứ tự máy thử (chính → tăng cường theo giờ đi → id); chuyến hủy không hiện; chuyến chờ duyệt ghi "Chờ duyệt — chưa bán được"
+  - `flash[success]` "Đã bán n vé khung …: xếp vào chuyến #… (giờ, loại) — chuyến này giờ x/y vé"
+  - 1 vé vào chuyến chính; 2 vé vào chuyến tăng cường 18:00; 3 vé vào chuyến 18:30; mỗi lượt một dòng `bookings` (BOOKED, COUNTER)
+- **Tự động hoá:** `BookingServiceTest.counter_fillsTheMainTripFirst_thenTheExtrasByDepartureTime`, `counterSlots_listEachSlotsTripsInPlacementOrder_withWhyItCannotBeSold`
+
+### TC_BK_002 — Nhóm không vừa một chuyến nào: ghi bị từ chối, không tách nhóm
+
+- **Mã TC:** TC_BK_002
+- **Tên Kịch Bản:** Edge — ghế lẻ ở hai chuyến cộng lại đủ nhưng không chuyến nào một mình đủ
+- **Điều kiện tiên quyết:** Chuyến chính còn 1 chỗ, chuyến tăng cường còn 2 chỗ
+- **Các bước thực hiện:** Bán 3 vé vào khung
+- **Kết quả mong đợi:** `flash[warning]` "Hết chỗ: … Đã ghi 3 vé bị từ chối"; một dòng `bookings` REFUSED, `trip_id` NULL, quantity 3; số vé hai chuyến không đổi
+- **Tự động hoá:** `BookingServiceTest.counter_neverSplitsAGroup_andRefusesItWhenNoSingleTripHasRoomForAllOfIt`
+
+### TC_BK_003 — Ba trường hợp báo lỗi và KHÔNG ghi gì
+
+- **Mã TC:** TC_BK_003
+- **Tên Kịch Bản:** Error — không phải nhu cầu bị từ chối (ĐV-13, ĐV-10, ĐV-14)
+- **Các bước thực hiện / Kết quả mong đợi:**
+  - Khung chỉ có chuyến chờ duyệt → `flash[error]` "… chưa mở bán …"; trang quầy không hiện form bán, ghi "Chưa mở bán: chuyến của khung đang chờ duyệt."
+  - Mọi chuyến đang bán của khung đã tới giờ → `flash[error]` "… đã tới giờ khởi hành …"
+  - Gõ 51 vé cho khung có xe lớn nhất 50 chỗ (POST tay, vì ô số vé giới hạn `max`) → `flash[error]` "Nhóm 51 vé lớn hơn số ghế của chuyến lớn nhất trong khung (50 ghế) … Chưa ghi gì." *(đo 2026-12-02 trên bản sao)*
+  - Trong cả ba: không thêm dòng `bookings`, số vé không đổi
+- **Tự động hoá:** `BookingServiceTest.counter_recordsNothing_whenTheSlotIsNotOnSale_hasLeft_orTheGroupCannotFitAnyBus`
+
+### TC_BK_004 — Hai quầy cùng bán những chỗ cuối cùng (khoá, đề cương IV.2)
+
+- **Mã TC:** TC_BK_004
+- **Tên Kịch Bản:** Concurrency — không bán quá số ghế
+- **Điều kiện tiên quyết:** Khung còn đúng 2 chỗ, chuyến tăng cường chưa được duyệt
+- **Các bước thực hiện:** Mở hai tab quầy, cùng bấm Bán 2 vé gần như đồng thời
+- **Kết quả mong đợi:** Một tab `flash[success]` (chuyến thành 50/50), tab kia `flash[warning]` (bị từ chối); `tickets_sold` = 50, không bao giờ 52 *(đo 2026-12-02: quầy B bán, quầy A bị từ chối)*
+- **Tự động hoá:** `BookingServiceLockTest.theSecondCounter_waitsForTheFirst_thenSeesTheTripFull_andIsRefused` (lượt thứ hai phải CHỜ khoá, rồi thấy đầy)
+
+### TC_BK_005 — Bán vé kích hoạt job 10 giây
+
+- **Mã TC:** TC_BK_005
+- **Tên Kịch Bản:** Happy path — demo chính của Phase 9
+- **Điều kiện tiên quyết:** Khung còn ≥ 72 giờ tới giờ chạy, chưa có chuyến tăng cường chờ duyệt
+- **Các bước thực hiện:** Bán vé tới khi khung > 90% ghế (chuyến mới mở bán < 48 giờ thì cần ≥ 95%); chờ ≤ 10 giây; mở `/admin/trips/pending`
+- **Kết quả mong đợi:** Có chuyến tăng cường chờ duyệt lúc giờ chính + 30 phút, gốc là chuyến chính; trang quầy hiện nó trong khung, "Chờ duyệt — chưa bán được" *(đo 2026-12-02: #51673 18/50 → 48/50 sau đoàn 30 người; #51734 18:30 xuất hiện sau ~7 giây)*
+- **Tự động hoá:** cổng của job: `TripServiceScannerHotGateTest`, `TripServiceScannerSlotTest`
+
+### TC_BK_006 — Chuyến đang bán đã có vé: không Hủy, không Xoá (ĐV-3, F-4)
+
+- **Mã TC:** TC_BK_006
+- **Tên Kịch Bản:** Error + không-mời
+- **Các bước thực hiện / Kết quả mong đợi:**
+  - Danh sách chuyến và bảng điều hành: chuyến có vé **không có** nút Hủy (và không có nút Xoá); chuyến 0 vé vẫn có
+  - Form Sửa: select trạng thái không có CANCELLED
+  - POST `/admin/trip-management/trips/cancel/{id}` → `flash[error]` "Không thể hủy: Chuyến #… đang bán và đã có N vé: không hủy được, vì dự án không có hoàn vé …"
+  - POST `/admin/trip-management/trips/delete/{id}` → `flash[error]` "Chuyến #… đang bán và đã có N vé: không xóa được, và cũng không hủy được …"
+  - POST tay form Sửa với `status=CANCELLED` → câu từ chối kèm "Chưa có thay đổi nào được lưu."; giá và mọi ô khác không đổi
+  - Chuyến vẫn ACTIVE, chưa xoá
+- **Tự động hoá:** `TripServicePolicyExposureTest.cancelRefusal_*`, `TripServiceTicketGuardTest.cancelling_*`, `deleting_*` (vé bán SAU khi chuyến được nạp vẫn chặn được)
+
+### TC_BK_007 — Form Sửa đếm số vé mới nhất (F-1)
+
+- **Mã TC:** TC_BK_007
+- **Tên Kịch Bản:** Regression — không ghi đè vé vừa bán
+- **Các bước thực hiện / Kết quả mong đợi:**
+  - Chuyến 50/50: sửa "Tổng số ghế" thành 49 → `flash[error]` "Lỗi: Tổng số ghế (49) không được nhỏ hơn số vé đã bán (50)!"
+  - Sửa giá 180.000 → 185.000 → `flash[success]` "Cập nhật chuyến xe thành công"; DB: giá 185.000, vé vẫn 50
+  - Đổi trạng thái (Xuất phát ở bảng điều hành) không ghi lại số vé cũ
+- **Tự động hoá:** `TripServiceTicketGuardTest.editingTheSeats_isCheckedAgainstTheLatestCount_notTheLoadedOne`, `changingTheStatus_doesNotWriteBackTheLoadedTicketCount`
+
 ## PHỤ LỤC: MA TRẬN CHUYỂN TRẠNG THÁI FSM
 
 | Từ → Đến | ACTIVE | PENDING | DEPARTED | COMPLETED | CANCELLED |
@@ -3202,7 +3283,7 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
 |---|---|---|---|
 | DEPARTED | bất kỳ | ❌ Chặn cứng | `IllegalStateException` |
 | COMPLETED | bất kỳ | ❌ Chặn cứng | `IllegalStateException` |
-| ACTIVE | > 0 | ❌ Chặn | `IllegalStateException` |
+| ACTIVE | > 0 | ❌ Chặn (đếm dưới khoá từ Phase 9, F-4; cũng không Hủy được — ĐV-3) | `IllegalStateException` |
 | ACTIVE | = 0 | ✅ Cho phép | - |
 | PENDING_APPROVAL | bất kỳ | ✅ Cho phép | - |
 | CANCELLED | bất kỳ | ✅ Cho phép | - |
@@ -3256,6 +3337,10 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
 > lịch sử** (GĐ2–GĐ3) — `HistorySimulationTest`, `HistoricalDataBackfillPlanTest`,
 > `HistoricalDataBackfillGenerateTest`; **cửa sổ ngày của danh sách chuyến** (GĐ2) có cả TC_TRIP_043
 > lẫn `TripServiceTripListTest`.
+
+> **Bổ sung 2026-12-02 (Phase 9 P9-1, P9-2):** thêm Module 12 — Đặt vé: bán vé tại quầy, 7 case
+> `TC_BK_001`–`TC_BK_007` (2 happy path, 5 error/edge/concurrency/regression). Ma trận xoá mềm ghi thêm việc đếm
+> vé dưới khoá. Bảng thống kê phía trên vẫn **cố ý chưa cộng thêm**, cùng lý do ghi ở dưới.
 
 > **Viết lại 2026-10-23 (đợt thiết kế lại dự báo, GĐ6, QĐ-17):** Module 10 viết lại theo đơn vị nhu cầu:
 > 7 case `TC_RC_001`–`TC_RC_007` (TC_RC_003 cũ "cảnh báo trùng khung" thành "giữ chỗ" vì cảnh báo đó đã bỏ;

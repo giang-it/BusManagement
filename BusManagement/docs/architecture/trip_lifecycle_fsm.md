@@ -47,7 +47,7 @@ Every `Trip` holds a `TripStatus` field that progresses through a defined set of
 | `PENDING_APPROVAL` | Admin approves                   | `ACTIVE`    | Bus + staff validation must pass       |
 | `PENDING_APPROVAL` | Admin rejects                    | `CANCELLED` | Whitelist only                         |
 | `ACTIVE`           | Admin marks departed             | `DEPARTED`  | Whitelist only                         |
-| `ACTIVE`           | Admin cancels                    | `CANCELLED` | Whitelist only                         |
+| `ACTIVE`           | Admin cancels                    | `CANCELLED` | No ticket sold — counted under a row lock (Phase 9, ĐV-3) |
 | `DEPARTED`         | Admin marks completed            | `COMPLETED` | Whitelist only                         |
 | *(any)*            | Same state set again             | *(same)*    | Always allowed (`from == to` guard) — **no-op, no side effects** |
 
@@ -62,6 +62,15 @@ Every `Trip` holds a `TripStatus` field that progresses through a defined set of
 > same shape applies to deletion: `deleteRefusalReason(trip)` is the policy `deleteTrip()` enforces
 > and the list consults. `TripServicePolicyExposureTest` pins both against the enforcing methods on
 > every (from, to) pair and every status × ticket case.
+>
+> **Cancelling and deleting a trip that has sold tickets (Phase 9 P9-2, 2026-12-02, ĐV-3 and F-4 in
+> `docs/development/booking_decisions.md`).** The project has no refunds, so an `ACTIVE` trip with tickets
+> can be neither cancelled nor deleted: it must run, and a broken-down bus is replaced through the edit form.
+> `cancelRefusalReason(trip)` is the cancel policy the UI asks (trip list, dispatch board, edit-form select);
+> `updateTripStatus()` enforces the ticket rule for `ACTIVE → CANCELLED` and `deleteTrip()` enforces
+> `deleteRefusalReason`, both with the ticket count read under a row lock (`TripRepository.lockTicketsSold`),
+> so a ticket sold after the trip was loaded still blocks the action. `PENDING_APPROVAL` trips cannot sell
+> tickets, so the rule is not needed for them.
 
 > **Setting the same state again is a no-op, not a re-entry.** It is accepted (no
 > exception), but `updateTripStatus()` returns immediately without running any of

@@ -25,7 +25,8 @@
 - **Đã chốt:** ĐV-1…ĐV-15 (2026-12-02).
 - **Kế hoạch được duyệt** ngày 2026-12-02 (*"duyệt kế hoạch, bắt đầu P9-1 đi. trước khi làm, hãy đảm bảo nó logic, nhất quán và tối ưu với project"*), kể cả thứ tự làm (T6 lúc bàn).
 - **P9-1 xong và đã commit ngày 2026-12-02** (`1f3c09d`, chủ dự án: *"commit đi"*; chưa push): entity `Booking`, `BookingService`; `mvnw test` 344/344 (+10); thử làm hỏng 6 chỗ, mỗi chỗ đúng test của nó đỏ; app trên bản sao DB khởi động sạch, tự tạo bảng `bookings`; DB thật giống hệt. Chi tiết ở mục 3.
-- **Tiếp theo:** P9-2.
+- **P9-2 xong ngày 2026-12-02, chưa commit** (chủ dự án: *"tiếp theo làm P9-2 luôn …"*): form "Bán vé tại quầy", chặn huỷ/xoá chuyến có vé dưới khoá, form Sửa đếm vé mới nhất, `Trip` mang `@DynamicUpdate`; `mvnw test` 351/351 (+7); thử làm hỏng 6 chỗ, mỗi chỗ đúng test của nó đỏ; bản sao DB: đoàn 30 người → job 10 giây tạo chuyến tăng cường sau ~7 giây, hai quầy cùng bán 2 chỗ cuối → một bán được, một bị từ chối; DB thật giống hệt. **Bậc 1 xong.** Chi tiết ở mục 3.
+- **Tiếp theo:** P9-3 (khách ảo).
 
 ---
 
@@ -37,7 +38,7 @@ Làm theo **bậc**: xong bậc nào dùng được bậc đó; hết thời gia
 |---|---|---|---|---|
 | P9-0 | 02/12 | Chốt quyết định, sổ quyết định, kế hoạch, roadmap | — | Xong (tài liệu, chưa commit) |
 | P9-1 | 03–04/12 | Bảng đặt vé + BookingService (xếp chuyến, khoá, ghi từ chối) | 1 | Xong 02/12, commit `1f3c09d` |
-| P9-2 | 05/12 | Form quầy; chặn huỷ chuyến có vé; khoá form sửa | 1 | Chưa làm |
+| P9-2 | 05/12 | Form quầy; chặn huỷ chuyến có vé; khoá form sửa | 1 | Xong 02/12, chưa commit |
 | P9-3 | 06–07/12 | Khách ảo: bước đầu tiên của job đêm | 2 | Chưa làm |
 | P9-4 | 08/12 | Đóng khung thôi rót vé; D1 trong dự báo | 2 | Chưa làm |
 | P9-5 | 09/12 | Bảng đo ĐV-5 | 3 | Chưa làm |
@@ -78,12 +79,24 @@ Tên lớp, bảng và đường dẫn dưới đây là **dự kiến**, sẽ c
 
 ### P9-2. Form quầy, chặn huỷ, khoá form sửa (bậc 1)
 
-- [ ] Controller và template "Bán vé tại quầy" trong trang quản trị: chọn tuyến, ngày, giờ khung → bảng các chuyến của khung (giờ, xe, vé/ghế, trạng thái; chuyến chờ duyệt ghi "chưa bán được") → số vé, tên, SĐT → kết quả "Đã xếp n vé vào chuyến …" hoặc "Hết chỗ, đã ghi từ chối". Có link từ dashboard Admin.
-- [ ] Chặn huỷ (ĐV-3): huỷ một chuyến đang bán có vé > 0 bị từ chối. Khoá dòng chuyến rồi mới kiểm số vé. Ẩn nút Hủy ở danh sách chuyến theo cùng một hàm lý do, giống `deleteRefusalReason` (`TripService.java:1894`) đang làm với nút Xoá (`AdminTripManagementController.java:104-110`).
-- [ ] Chặn xoá cũng khoá dòng chuyến rồi mới kiểm (F-4), và viết lại câu từ chối nhánh ACTIVE có vé (đang khuyên "Hủy chuyến … hoàn vé", sẽ sai).
-- [ ] Khoá form sửa (F-1): `updateManualTrip` khoá dòng chuyến, đọc lại số vé dưới khoá, kiểm "ghế ≥ vé" với số mới, rồi mới lưu.
-- [ ] Test: huỷ bị chặn / vẫn huỷ được khi 0 vé; sửa chuyến không làm mất vé vừa bán.
-- [ ] Kiểm trên app thật (bản sao DB): kịch bản đoàn 30 người → job 10 giây tạo chuyến thêm trong 10 giây; hai tab cùng bán vào khung còn 2 chỗ.
+- [x] **Form quầy** `/admin/bookings/counter` (`controller/admin/BookingCounterController`, chỉ gọi service; `templates/admin/counter-sale.html`; ô "Bán Vé Tại Quầy" trên dashboard). Chọn tuyến và ngày (nút ‹ › đổi ngày) → mỗi khung trong ngày một thẻ: các chuyến chưa hủy theo đúng thứ tự máy thử (thứ tự, chuyến, giờ, chính/tăng cường, xe, vé/ghế, còn trống, trạng thái — chuyến chờ duyệt ghi "chưa bán được"), tỉ lệ vé/ghế của các chuyến đang bán (cùng tỉ lệ job 10 giây xét), lý do khi chưa bán được. Form bán: số vé (`max` = ghế chuyến lớn nhất), tên, SĐT không bắt buộc. Kết quả qua flash: success (chuyến đã nhận), warning (bị từ chối, đã ghi), error (ba lỗi không ghi gì). Số liệu do `BookingService.counterSlots` tính sẵn (`dto/CounterSlotDto`); template không tự chép luật. *(2026-12-02)*
+- [x] **Chặn huỷ** (ĐV-3): `TripService.cancelRefusalReason(trip)` là chính sách huỷ (đã hủy; FSM không cho; ACTIVE đã có vé), cùng khuôn `deleteRefusalReason`. Lớp mời hỏi nó: danh sách chuyến (`populateTripList`), **bảng điều hành** (`DispatchController.viewBoard` + `dispatch-board.html` — hai nút Hủy), select trạng thái và kiểm trước của form Sửa (chặn trước khi lưu gì). Lớp chặn: `updateTripStatus` với ACTIVE → CANCELLED đếm vé bằng `TripRepository.lockTicketsSold` (`SELECT tickets_sold … FOR UPDATE`).
+- [x] **Chặn xoá** (F-4): `deleteTrip` đếm vé dưới khoá; câu từ chối nhánh ACTIVE có vé viết lại (không còn khuyên "Hủy … hoàn vé": chuyến đã có vé phải chạy, hỏng xe thì đổi xe ở form Sửa).
+- [x] **Form Sửa** (F-1): `updateManualTrip` lấy số vé dưới khoá trước mọi kiểm tra. **Thêm so với kế hoạch: `@DynamicUpdate` trên `Trip`.** Gốc của F-1 rộng hơn form Sửa: mọi lối nạp chuyến → đổi một trường → lưu đều ghi lại cả dòng, kể cả số vé cũ (ví dụ bấm "Xuất phát" đúng lúc quầy vừa bán). `@DynamicUpdate` làm câu UPDATE chỉ ghi cột thật sự đổi. Test làm hỏng cho thấy nó cũng cần cho chính cổng Sửa: Hibernate flush phiên ngay trước câu khoá SQL thuần, và không có `@DynamicUpdate` thì lần flush đó chép lại số vé cũ rồi câu khoá đọc lại đúng số cũ ấy.
+- [x] **Tài liệu hành vi:** `architecture/trip_lifecycle_fsm.md` (dòng ACTIVE → CANCELLED, đoạn chính sách huỷ/xoá), `current_functional_spec.md` (luật huỷ/xoá chuyến có vé, mục "Counter sale"), `testing/test_case.md` (Module 12, `TC_BK_001`…`TC_BK_007`; ma trận xoá), skill `verify` (đường vào màn quầy; `curl` trong Git Bash không gửi tiếng Việt bằng UTF-8).
+- [x] **Test** (+7): `BookingServiceTest.counterSlots_…` (thứ tự xếp, lý do chưa bán, số liệu); `TripServicePolicyExposureTest` +2 (chính sách huỷ; tương đương với `updateTripStatus(CANCELLED)` trên mọi trạng thái × có/không vé, cùng câu từ chối); `TripServiceTicketGuardTest` 4 ca, hai giao dịch thật, không `@Transactional`: nạp chuyến → quầy khác bán 1 vé và commit → huỷ bị chặn, xoá bị chặn, hạ ghế xuống dưới số vé mới bị chặn, "Xuất phát" không ghi lại số vé cũ.
+- [x] **Thử làm hỏng 6 chỗ**, khôi phục khớp md5: T1 bỏ `@DynamicUpdate` → 2 ca đỏ (Xuất phát; **và** sửa ghế — xem trên); T2 huỷ đếm vé từ bản đã nạp → ca huỷ; T3 xoá đếm từ bản đã nạp → ca xoá; T4 bỏ đọc lại số vé ở form Sửa → ca sửa ghế; T5 bỏ luật vé trong chính sách huỷ → ca chính sách huỷ; T6 bỏ sắp thứ tự ở màn quầy → ca `counterSlots` (đã sửa ca này cho chuyến tăng cường cùng giờ 18:00 và tạo trước chuyến chính, để thứ tự chỉ đúng nhờ phép sắp).
+- [x] `mvnw test` **351/351** (344 + 7).
+- [x] **Kiểm trên app thật, bản sao DB thật** (`busmanagement_test`, cổng 8098, job đêm tắt, job 10 giây chạy), khung #51673 (tuyến 5, 18:00 06/12, xe 50 chỗ, mở bán ~1 giờ):
+  - bán 18 rồi đoàn 30 người ("Đoàn du lịch A", 0901234567) → 48/50 = 96% → **~7 giây sau job 10 giây tạo #51734 lúc 18:30, chờ duyệt**, gốc #51673 (chưa có xe/tài xế đứng đúng bến — hành vi cũ của job);
+  - hai POST song song 2 vé vào khung còn 2 chỗ → quầy B "Đã bán 2 vé … 50/50", quầy A "Hết chỗ … đã ghi 2 vé bị từ chối"; DB 50/50, dòng BOOKED + REFUSED;
+  - 51 vé → "Nhóm 51 vé lớn hơn số ghế của chuyến lớn nhất trong khung (50 ghế) … Chưa ghi gì.", không thêm dòng;
+  - Hủy, Xoá #51673 → câu từ chối mới, chuyến vẫn ACTIVE; danh sách chuyến: #51673 không có nút Hủy/Xoá, chuyến 0 vé vẫn có;
+  - form Sửa #51673: select chỉ ACTIVE, DEPARTED (chuyến 0 vé có thêm CANCELLED); POST tay `status=CANCELLED` → từ chối "… Chưa có thay đổi nào được lưu." (giá không đổi); ghế 49 → "Tổng số ghế (49) không được nhỏ hơn số vé đã bán (50)!"; giá 185.000 → lưu, vé vẫn 50;
+  - bảng điều hành: bán 1 vé vào #51585 (18:00 hôm nay) → #51585 mất nút Hủy, các chuyến 0 vé vẫn có;
+  - 13 trang 200 (gồm trang quầy, form Sửa); log chỉ có 2 dòng ERROR, đúng là hai POST mà `curl` gửi tên tiếng Việt sai bảng mã (400 của Tomcat, không phải lỗi app — đã ghi vào skill `verify`); tên lưu đúng UTF-8 (`HEX` = `C490…`).
+  - DB thật: CHECKSUM TABLE 12 bảng giống hệt trước và sau.
+- **Bậc 1 xong:** demo được job 10 giây và khoá ghế trên giao diện, không cần SQL.
 
 ### P9-3. Khách ảo (bậc 2)
 
@@ -140,3 +153,4 @@ Tên lớp, bảng và đường dẫn dưới đây là **dự kiến**, sẽ c
 | 2026-12-02 | `bd1a1200` | *"tôi chốt A2, B3, D1, F2"* + 5 điểm; *"hãy nhớ những cái này là chốt thôi, chưa code"*; rồi chốt T1–T5, T7–T10 | Nêu 10 mục còn thiếu (T1–T10) kèm đề xuất. Đọc code: thứ tự job đêm, luật huỷ/xoá, chuyến chờ duyệt của lịch, D ổn định theo ngày dựng bộ sinh. Phát hiện F-1…F-3. Viết `booking_decisions.md`, file này, cập nhật roadmap §5/§7/§8. Chưa commit |
 | 2026-12-02 (P9-1) | `bd1a1200` | *"duyệt kế hoạch, bắt đầu P9-1 đi. trước khi làm, hãy đảm bảo nó logic, nhất quán và tối ưu với project"* | Đọc lại quy ước entity, `findPlanTrips`, job 10 giây, cấu hình test. P9-1: `Booking` + 2 enum, `BookingRepository`, `BookingService`; 10 test mới; thử làm hỏng 6 chỗ; 344/344; bản sao DB: bảng `bookings` đúng, 10 trang 200, log sạch; DB thật giống hệt. Ghi F-4 (luật chặn xoá không khoá; câu từ chối khuyên "Hủy … hoàn vé" sẽ sai), đưa vào P9-2. Chưa commit |
 | 2026-12-02 (commit P9-1) | `bd1a1200` | *"commit đi. tiếp theo làm P9-2 luôn …"* | `verify` trên bản sao mới ngay trước commit; thấy DB thật đã có bảng `bookings` và một lần chạy job lúc 16:22 (app chạy ngoài phiên này). Commit `1f3c09d` (code + test) và commit `docs:` ngay sau đó; chưa push |
+| 2026-12-02 (P9-2) | `bd1a1200` | *"tiếp theo làm P9-2 luôn. hãy đảm bảo mọi thứ đều logic, nhất quán và phú hợp với project. đồng thời cũng test sau khi làm xong"* | Đọc luồng huỷ/xoá/sửa, FSM, bảng điều hành, test chính sách. P9-2: form quầy, `cancelRefusalReason`, khoá ở ba cổng, `@DynamicUpdate` trên `Trip` (gốc của F-1), câu từ chối xoá viết lại; 7 test mới; thử làm hỏng 6 chỗ; 351/351; bản sao DB: đoàn 30 người → chuyến tăng cường sau ~7 giây, hai quầy cùng bán, Hủy/Xoá/Sửa, bảng điều hành; DB thật giống hệt. Tài liệu hành vi: FSM, đặc tả, test case, skill `verify`. Chưa commit |
