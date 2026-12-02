@@ -98,7 +98,8 @@ public class BookingService {
      * chỗ cho cả nhóm: ghi một dòng bị từ chối. Ba trường hợp KHÔNG ghi gì mà báo lỗi, vì đó không phải nhu cầu
      * bị từ chối:
      * <ul>
-     * <li>khung không có chuyến đang bán — chưa mở bán, hay chuyến còn chờ duyệt (ĐV-13): IllegalStateException;</li>
+     * <li>khung không có chuyến đang bán — chưa mở bán, chuyến còn chờ duyệt (ĐV-13), hay khung đã chạy:
+     * IllegalStateException;</li>
      * <li>mọi chuyến đang bán của khung đã tới giờ chạy (ĐV-10): IllegalStateException;</li>
      * <li>nhóm lớn hơn số ghế của chuyến lớn nhất trong khung — gần như chắc là gõ nhầm, và nếu ghi thành "từ
      * chối" thì dự báo sẽ học một nhu cầu ảo (ĐV-14): IllegalArgumentException.</li>
@@ -124,8 +125,8 @@ public class BookingService {
 
         List<Trip> active = lockSlot(routeId, slotStart, COUNTER_STATUSES);
         if (active.isEmpty()) {
-            throw new IllegalStateException("Khung " + describe(routeId, slotStart) + " chưa mở bán: không có chuyến"
-                    + " nào đang bán (chuyến chờ duyệt chưa bán được). Chưa ghi gì.");
+            throw new IllegalStateException("Khung " + describe(routeId, slotStart) + " không có chuyến nào đang bán"
+                    + " (chưa mở bán, chuyến còn chờ duyệt, hoặc khung đã chạy). Chưa ghi gì.");
         }
         List<Trip> onSale = active.stream().filter(trip -> trip.getDepartureTime().isAfter(now)).toList();
         if (onSale.isEmpty()) {
