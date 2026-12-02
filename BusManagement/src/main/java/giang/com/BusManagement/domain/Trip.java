@@ -5,6 +5,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 import java.math.BigDecimal;
@@ -16,7 +17,15 @@ import java.time.LocalDateTime;
  *                  thay vì DELETE vật lý, bảo toàn toàn vẹn FK và lịch sử giao dịch.
  *   - @SQLRestriction: Hibernate tự động thêm WHERE is_deleted=false vào MỌI câu
  *                  SELECT, khiến các chuyến đã xóa vô hình với toàn bộ query layer.
+ *
+ * @DynamicUpdate (Phase 9 P9-2, F-1 trong docs/development/booking_decisions.md): câu UPDATE chỉ ghi những cột
+ * thật sự đổi. Từ khi có đặt vé, tickets_sold là bộ đếm do BookingService tăng dưới khoá (ĐV-3); một lối khác
+ * nạp chuyến, đổi một trường (trạng thái ở bảng điều hành, giá ở form Sửa…) rồi lưu sẽ không còn ghi lại số
+ * vé cũ mà nó đọc trước đó, nên không xoá mất vé vừa bán giữa hai bước. Lối nào cố ý đổi số vé thì vẫn ghi.
+ * Cổng Sửa cũng cần nó: Hibernate flush phiên trước câu khoá TripRepository.lockTicketsSold, và lần flush đó
+ * không được chép lại số vé cũ (xem javadoc của câu đó).
  */
+@DynamicUpdate
 @SQLDelete(sql = "UPDATE trips SET is_deleted = true WHERE id = ?")
 @SQLRestriction("is_deleted = false")
 @Entity

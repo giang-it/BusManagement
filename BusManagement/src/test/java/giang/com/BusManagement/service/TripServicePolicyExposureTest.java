@@ -85,9 +85,54 @@ class TripServicePolicyExposureTest {
         assertFalse(tripService.allowedTransitionsFrom(TripStatus.DEPARTED).contains(TripStatus.CANCELLED));
         assertFalse(tripService.allowedTransitionsFrom(TripStatus.COMPLETED).contains(TripStatus.CANCELLED));
         // CANCELLED chứa chính nó (same-state luôn hợp lệ) — nhưng "hủy một chuyến đã
-        // hủy" là no-op, nên populateTripList() loại thêm same-state trước khi mời.
-        // Chốt ở đây để biết hai lớp cố ý khác nhau đúng một điều kiện đó.
+        // hủy" là no-op, nên cancelRefusalReason() (nút Hủy hỏi nó từ Phase 9) loại thêm
+        // same-state trước khi mời. Chốt ở đây để biết hai lớp cố ý khác nhau đúng điều
+        // kiện đó (cộng luật vé của ĐV-3, xem phần cancelRefusalReason bên dưới).
         assertTrue(tripService.allowedTransitionsFrom(TripStatus.CANCELLED).contains(TripStatus.CANCELLED));
+    }
+
+    // =====================================================================
+    // cancelRefusalReason (Phase 9, ĐV-3) — bảng, và tương đương với updateTripStatus(CANCELLED)
+    // =====================================================================
+
+    @Test
+    void cancelRefusal_followsThePolicy_activeWithTicketsCannotBeCancelled() {
+        assertNull(tripService.cancelRefusalReason(saveTrip(TripStatus.PENDING_APPROVAL, 0)));
+        assertNull(tripService.cancelRefusalReason(saveTrip(TripStatus.PENDING_APPROVAL, 7)),
+                "chờ duyệt không bán được vé; số vé lịch sử không chặn");
+        assertNull(tripService.cancelRefusalReason(saveTrip(TripStatus.ACTIVE, 0)), "đang bán, chưa có vé → hủy được");
+        assertNotNull(tripService.cancelRefusalReason(saveTrip(TripStatus.ACTIVE, 5)), "đang bán, đã có vé → không");
+        assertNotNull(tripService.cancelRefusalReason(saveTrip(TripStatus.DEPARTED, 0)));
+        assertNotNull(tripService.cancelRefusalReason(saveTrip(TripStatus.COMPLETED, 0)));
+        assertNotNull(tripService.cancelRefusalReason(saveTrip(TripStatus.CANCELLED, 0)), "đã hủy: không mời");
+    }
+
+    /**
+     * Cái nút "Hủy" được mời phải đúng bằng cái updateTripStatus(CANCELLED) nhận, trên mọi trạng thái × có/không
+     * vé — và cùng một câu từ chối. Riêng CANCELLED: FSM nhận như một no-op nhưng UI không mời (xem ca trên).
+     */
+    @Test
+    void cancelRefusal_isExactlyWhatUpdateTripStatusEnforces_onAllStatusesWithAndWithoutTickets() {
+        for (TripStatus status : TripStatus.values()) {
+            if (status == TripStatus.CANCELLED) {
+                continue;
+            }
+            for (int sold : new int[] { 0, 3 }) {
+                Trip t = saveTrip(status, sold);
+                String reason = tripService.cancelRefusalReason(t);
+                if (reason == null) {
+                    tripService.updateTripStatus(t.getId(), TripStatus.CANCELLED); // không được ném
+                    assertEquals(TripStatus.CANCELLED, tripRepository.findById(t.getId()).orElseThrow().getStatus(),
+                            status + "/" + sold + " vé");
+                } else {
+                    IllegalStateException ex = assertThrows(IllegalStateException.class,
+                            () -> tripService.updateTripStatus(t.getId(), TripStatus.CANCELLED), status + "/" + sold);
+                    if (status == TripStatus.ACTIVE) {
+                        assertEquals(reason, ex.getMessage(), "luật vé: cùng một câu từ chối ở cả hai nơi");
+                    }
+                }
+            }
+        }
     }
 
     // =====================================================================
@@ -98,7 +143,7 @@ class TripServicePolicyExposureTest {
     void deleteRefusal_followsThePerStatusPolicy() {
         assertNotNull(tripService.deleteRefusalReason(saveTrip(TripStatus.DEPARTED, 0)));
         assertNotNull(tripService.deleteRefusalReason(saveTrip(TripStatus.COMPLETED, 0)));
-        assertNotNull(tripService.deleteRefusalReason(saveTrip(TripStatus.ACTIVE, 5)), "ACTIVE có vé → phải đi luồng Hủy");
+        assertNotNull(tripService.deleteRefusalReason(saveTrip(TripStatus.ACTIVE, 5)), "ACTIVE có vé → không xóa (và từ Phase 9 cũng không hủy)");
         assertNull(tripService.deleteRefusalReason(saveTrip(TripStatus.ACTIVE, 0)), "ACTIVE chưa bán vé → xóa được");
         assertNull(tripService.deleteRefusalReason(saveTrip(TripStatus.PENDING_APPROVAL, 7)), "PENDING xóa được kể cả có vé");
         assertNull(tripService.deleteRefusalReason(saveTrip(TripStatus.CANCELLED, 21)), "CANCELLED xóa được kể cả có vé");

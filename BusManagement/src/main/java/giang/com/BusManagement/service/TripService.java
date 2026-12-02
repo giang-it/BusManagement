@@ -617,6 +617,53 @@ public class TripService {
     }
 
     /**
+     * Chính sách HỦY một chuyến, phát biểu thành dữ liệu như {@link #deleteRefusalReason}: câu từ chối, hoặc
+     * {@code null} nếu chuyến hủy được. Tầng UI HỎI hàm này để mời nút "Hủy" (danh sách chuyến, bảng điều hành)
+     * và lựa chọn CANCELLED ở form Sửa; {@link #updateTripStatus} THỰC THI cùng chính sách với số vé đọc dưới
+     * khoá. Gồm:
+     * <ul>
+     * <li>chuyến đã hủy — một nút "Hủy" trên nó là nút vô nghĩa (FSM vẫn cho CANCELLED → CANCELLED qua như
+     * một lần không làm gì);</li>
+     * <li>FSM không cho trạng thái này sang CANCELLED (DEPARTED, COMPLETED);</li>
+     * <li>Phase 9, ĐV-3: chuyến đang bán (ACTIVE) đã có vé. Dự án không có hoàn vé, nên hủy thì các vé sẽ trỏ
+     * vào một chuyến không chạy. Chuyến chờ duyệt không bán được vé, nên luật này chỉ cần cho ACTIVE.</li>
+     * </ul>
+     */
+    public String cancelRefusalReason(Trip trip) {
+        return cancelRefusal(trip, trip.getTicketsSold());
+    }
+
+    private String cancelRefusal(Trip trip, int ticketsSold) {
+        if (trip.getStatus() == TripStatus.CANCELLED) {
+            return "Chuyến #" + trip.getId() + " đã bị hủy.";
+        }
+        if (!canTransition(trip.getStatus(), TripStatus.CANCELLED)) {
+            return "Chuyến #" + trip.getId() + " đang ở trạng thái [" + trip.getStatus()
+                    + "]: luồng vận hành không cho hủy.";
+        }
+        if (trip.getStatus() == TripStatus.ACTIVE && ticketsSold > 0) {
+            return String.format("Chuyến #%d đang bán và đã có %d vé: không hủy được, vì dự án không có hoàn vé — "
+                    + "%d vé đó sẽ trỏ vào một chuyến không chạy. Chuyến đã có vé thì phải chạy; xe hỏng thì đổi "
+                    + "xe ở form Sửa (xe mới phải đủ ghế cho số vé đã bán).", trip.getId(), ticketsSold, ticketsSold);
+        }
+        return null;
+    }
+
+    /**
+     * Phase 9 (ĐV-3) — khoá dòng chuyến và trả số vé mới nhất đã commit ({@link TripRepository#lockTicketsSold}).
+     * Ba cổng dùng: hủy ({@link #updateTripStatus}), xoá ({@link #deleteTrip}), sửa ({@link #updateManualTrip}).
+     * Cùng một khoá dòng với BookingService, nên cổng chờ lượt đặt vé đang chạy xong rồi mới đếm, và giữ khoá tới
+     * hết giao dịch của mình.
+     */
+    private int lockedTicketsSold(Long tripId) {
+        Integer sold = tripRepository.lockTicketsSold(tripId);
+        if (sold == null) {
+            throw new EntityNotFoundException("Không tìm thấy chuyến đi với ID: " + tripId);
+        }
+        return sold;
+    }
+
+    /**
      * Thực thi MỘT chuyển trạng thái theo whitelist FSM, kèm đồng bộ BusStatus.
      *
      * ⚠️ METHOD NÀY KHÔNG KIỂM TRA RÀNG BUỘC NGHIỆP VỤ. Nó chỉ trả lời "transition
@@ -641,6 +688,12 @@ public class TripService {
      * </ul>
      * Chỉ hai lối đầu mới truyền được newStatus tùy ý; hai lối sau được liệt kê để
      * lần kiểm sau đếm đủ bốn call site và không tưởng danh sách này đã lạc hậu.
+     * (Đính chính 2026-12-02: từ route pairs CT8 có thêm SimulatedOperations — hằng số
+     * DEPARTED, COMPLETED, CANCELLED — và cancelLoopPartners() — hằng số CANCELLED; cả
+     * hai đều không truyền ACTIVE, nên kết luận "chỉ hai lối truyền tùy ý" vẫn đúng.)
+     *
+     * Ràng buộc DUY NHẤT method này tự kiểm ngoài FSM (Phase 9, ĐV-3): ACTIVE →
+     * CANCELLED bị từ chối khi chuyến đã có vé, đếm dưới khoá — xem cancelRefusalReason().
      * Nếu bạn thêm lối gọi mới có thể truyền ACTIVE, PHẢI validate trước — đây
      * chính là lỗ hổng #10 trong docs/todo/current_bugs_found.md.
      */
@@ -673,6 +726,16 @@ public class TripService {
         // docs/todo/current_bugs_found.md mục #6.
         if (trip.getStatus() == newStatus) {
             return;
+        }
+
+        // Phase 9 (ĐV-3): chuyến đang bán đã có vé không hủy được — cùng chính sách với cancelRefusalReason(), nhưng
+        // đếm vé bằng câu đọc có khoá chứ không tin bản vừa nạp: một lượt đặt vé commit sau khi chuyến được nạp
+        // vẫn phải chặn được lệnh hủy.
+        if (newStatus == TripStatus.CANCELLED && trip.getStatus() == TripStatus.ACTIVE) {
+            String refusal = cancelRefusal(trip, lockedTicketsSold(tripId));
+            if (refusal != null) {
+                throw new IllegalStateException(refusal);
+            }
         }
 
         if (newStatus == TripStatus.ACTIVE) {
@@ -1075,6 +1138,11 @@ public class TripService {
      */
     @Transactional
     public String updateManualTrip(Trip existingTrip) {
+        // Phase 9 (F-1): form Sửa nạp chuyến NGOÀI giao dịch rồi mới gọi vào đây, nên số vé nó mang có thể cũ hơn
+        // một lượt đặt vé vừa commit. Khoá dòng chuyến và lấy số vé mới nhất TRƯỚC mọi kiểm tra: "ghế ≥ vé" và
+        // "xe đủ chỗ" bên dưới so với đúng số đó, và không lượt đặt nào chen vào cho tới khi lưu xong.
+        existingTrip.setTicketsSold(lockedTicketsSold(existingTrip.getId()));
+
         if (existingTrip.getArrivalTimeExpected() != null
                 && existingTrip.getArrivalTimeExpected().isBefore(existingTrip.getDepartureTime())) {
             throw new IllegalArgumentException("Thời gian đến dự kiến phải sau thời gian khởi hành!");
@@ -1863,7 +1931,9 @@ public class TripService {
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy chuyến xe #" + tripId));
 
-        String refusal = deleteRefusalReason(trip);
+        // Phase 9 (F-4): đếm vé bằng câu đọc có khoá, không tin bản vừa nạp — một lượt đặt vé commit giữa lúc
+        // nạp và lúc xoá thì vẫn phải bị chặn. Khoá giữ tới hết giao dịch, nên không lượt nào chen vào sau đó.
+        String refusal = deleteRefusal(trip, lockedTicketsSold(tripId));
         if (refusal != null) {
             throw new IllegalStateException(refusal);
         }
@@ -1890,8 +1960,15 @@ public class TripService {
      *
      * Switch cố ý KHÔNG có default: thêm một TripStatus mới thì vỡ biên dịch, buộc
      * người thêm phải quyết định chính sách xóa cho nó.
+     *
+     * Hàm này đọc số vé của chính bản {@code trip} được đưa vào — đủ cho tầng UI MỜI.
+     * deleteTrip() THỰC THI cùng chính sách với số vé đọc dưới khoá (Phase 9, F-4).
      */
     public String deleteRefusalReason(Trip trip) {
+        return deleteRefusal(trip, trip.getTicketsSold());
+    }
+
+    private String deleteRefusal(Trip trip, int ticketsSold) {
         Long tripId = trip.getId();
         return switch (trip.getStatus()) {
             case DEPARTED -> "Chuyến #" + tripId + " đang trên đường (DEPARTED). "
@@ -1900,14 +1977,14 @@ public class TripService {
             case COMPLETED -> "Chuyến #" + tripId + " đã hoàn thành (COMPLETED). "
                     + "Dữ liệu lịch sử và báo cáo tài chính phải được giữ nguyên, không thể xóa.";
 
-            // ACTIVE nhưng chưa bán vé nào → an toàn để xóa mềm; đã có vé → phải đi
-            // luồng Hủy chuyến.
-            case ACTIVE -> trip.getTicketsSold() > 0
+            // ACTIVE nhưng chưa bán vé nào → an toàn để xóa mềm. Đã có vé → không xoá, và từ Phase 9
+            // (ĐV-3) cũng không huỷ được: dự án không có hoàn vé, nên câu này không còn mời sang "Hủy chuyến".
+            case ACTIVE -> ticketsSold > 0
                     ? String.format(
-                            "Chuyến #%d đang ACTIVE và đã có %d vé bán ra. "
-                                    + "Vui lòng dùng chức năng 'Hủy chuyến' thay vì xóa "
-                                    + "để hệ thống xử lý hoàn vé và thông báo cho hành khách.",
-                            tripId, trip.getTicketsSold())
+                            "Chuyến #%d đang bán và đã có %d vé: không xóa được, và cũng không hủy được vì "
+                                    + "dự án không có hoàn vé. Chuyến đã có vé thì phải chạy; xe hỏng thì đổi "
+                                    + "xe ở form Sửa (xe mới phải đủ ghế cho số vé đã bán).",
+                            tripId, ticketsSold)
                     : null;
 
             // PENDING_APPROVAL và CANCELLED: cho phép xóa không điều kiện

@@ -731,4 +731,18 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
 
        /** CT8b (CM-27): mọi lượt chưa xoá của một vòng dự báo, theo giờ khởi hành. */
        List<Trip> findByForecastLoopIdOrderByDepartureTimeAsc(Long forecastLoopId);
+
+       /**
+        * Phase 9 P9-2 (ĐV-3, F-1, F-4) — khoá dòng chuyến theo khoá chính và trả số vé mới nhất đã commit; null nếu
+        * không có dòng. Là một lần đọc có khoá ({@code FOR UPDATE}): một lượt đặt vé đang giữ khoá thì câu này
+        * chờ, rồi đọc số vé sau khi lượt đó xong; giữ khoá tới hết giao dịch của người gọi. Trả số chứ không trả
+        * entity, nên bản Trip đang nằm trong phiên (có thể đã mang các ô của form Sửa) được giữ nguyên. Dùng cho
+        * ba cổng của TripService: huỷ, xoá, sửa chuyến.
+        *
+        * <p>Lưu ý (đo được bằng test ở P9-2): Hibernate flush phiên ngay TRƯỚC câu SQL thuần này. Nhờ Trip mang
+        * {@code @DynamicUpdate}, lần flush đó chỉ ghi các cột vừa đổi (các ô của form Sửa), không ghi lại số vé cũ
+        * mà bản trong phiên đang mang — nếu ghi, câu này sẽ đọc lại đúng số cũ vừa ghi.
+        */
+       @Query(value = "SELECT tickets_sold FROM trips WHERE id = :id FOR UPDATE", nativeQuery = true)
+       Integer lockTicketsSold(@Param("id") Long id);
 }

@@ -83,9 +83,19 @@ public class DispatchController {
                 .sorted(Comparator.comparing(Trip::getDepartureTime))
                 .toList();
 
+        // Nút "Hủy" chỉ MỜI khi TripService sẽ nhận — Phase 9 (ĐV-3): chuyến đang bán đã có vé không hủy được.
+        // Lớp chặn thật vẫn ở updateTripStatus(); đây là lớp không-mời, cùng khuôn với danh sách chuyến.
+        java.util.Set<Long> cancellableIds = new java.util.HashSet<>();
+        for (Trip trip : boardTrips) {
+            if (tripService.cancelRefusalReason(trip) == null) {
+                cancellableIds.add(trip.getId());
+            }
+        }
+
         model.addAttribute("inProgressTrips", inProgress);
         model.addAttribute("overdueTrips", overdue);
         model.addAttribute("upcomingTrips", upcoming);
+        model.addAttribute("cancellableIds", cancellableIds);
         model.addAttribute("windowHours", UPCOMING_WINDOW_HOURS);
         model.addAttribute("now", now);
         return "admin/dispatch-board";

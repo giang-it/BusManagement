@@ -7,6 +7,7 @@ import giang.com.BusManagement.domain.BusType;
 import giang.com.BusManagement.domain.Route;
 import giang.com.BusManagement.domain.Trip;
 import giang.com.BusManagement.domain.TripStatus;
+import giang.com.BusManagement.dto.CounterSlotDto;
 import giang.com.BusManagement.repository.BookingRepository;
 import giang.com.BusManagement.repository.BusTypeRepository;
 import giang.com.BusManagement.repository.RouteRepository;
@@ -24,6 +25,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -227,6 +229,46 @@ class BookingServiceTest {
 
         assertEquals(new BookingService.SimulatedOutcome(false, 0, 0), outcome);
         assertTrue(bookingsOf(route).isEmpty());
+    }
+
+    /**
+     * Màn quầy (P9-2): các khung của ngày theo giờ; mỗi khung liệt kê chuyến chưa hủy theo đúng thứ tự máy xếp, kèm
+     * lý do khi chưa bán được — cùng các trường hợp bookAtCounter từ chối. Lúc 09:00: khung 06:00 đã tới giờ, khung
+     * 12:00 chỉ có chuyến chờ duyệt, khung 18:00 đang bán (chuyến hủy không hiện).
+     */
+    @Test
+    void counterSlots_listEachSlotsTripsInPlacementOrder_withWhyItCannotBeSold() {
+        LocalDate day = slot.toLocalDate();
+        trip(route, day.atTime(6, 0), 40, 12, false, TripStatus.ACTIVE);
+        trip(route, day.atTime(12, 0), 40, 0, false, TripStatus.PENDING_APPROVAL);
+        // chuyến thêm cùng giờ 18:00 (kiểu vòng dự báo) và tạo TRƯỚC chuyến chính: chỉ phép sắp theo thứ tự xếp mới
+        // đưa chuyến chính lên đầu (câu đọc trả theo giờ đi rồi id)
+        Trip extra = trip(route, slot, 22, 2, true, TripStatus.ACTIVE);
+        Trip main = trip(route, slot, 40, 30, false, TripStatus.ACTIVE);
+        trip(route, slot.plusMinutes(40), 40, 0, true, TripStatus.CANCELLED);
+        trip(route(), slot, 40, 0, false, TripStatus.ACTIVE); // tuyến khác
+        LocalDateTime nineAm = day.atTime(9, 0);
+
+        List<CounterSlotDto> slots = bookingService.counterSlots(route.getId(), day, nineAm);
+
+        assertEquals(List.of(day.atTime(6, 0), day.atTime(12, 0), slot),
+                slots.stream().map(CounterSlotDto::getSlotStart).toList());
+        CounterSlotDto morning = slots.get(0);
+        CounterSlotDto noon = slots.get(1);
+        CounterSlotDto evening = slots.get(2);
+        assertFalse(morning.isOnSale());
+        assertTrue(morning.getNote().contains("giờ khởi hành"), morning.getNote());
+        assertFalse(noon.isOnSale());
+        assertTrue(noon.getNote().contains("chờ duyệt"), noon.getNote());
+        assertTrue(evening.isOnSale());
+        assertNull(evening.getNote());
+        assertEquals(List.of(main.getId(), extra.getId()), evening.getTrips().stream().map(Trip::getId).toList(),
+                "chính trước, chuyến hủy không hiện");
+        assertEquals(32, evening.getSoldActive());
+        assertEquals(62, evening.getSeatsActive());
+        assertEquals(20, evening.getLargestRoom(), "chuyến thêm còn 20, chuyến chính còn 10");
+        assertEquals(40, evening.getMaxGroup());
+        assertTrue(bookingService.counterSlots(null, day, nineAm).isEmpty());
     }
 
     // ── fixture ─────────────────────────────────────────────────────────────

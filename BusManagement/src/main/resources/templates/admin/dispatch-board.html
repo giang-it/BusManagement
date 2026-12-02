@@ -82,7 +82,8 @@
                                         <button type="submit" class="btn btn-sm btn-success"><i
                                                 class="bi bi-play-fill"></i> Xuất phát</button>
                                     </form>
-                                    <form th:action="@{/admin/dispatch/status}" method="post" class="d-inline"
+                                    <form th:if="${cancellableIds.contains(trip.id)}"
+                                        th:action="@{/admin/dispatch/status}" method="post" class="d-inline"
                                         onsubmit="return confirm('Hủy chuyến này?');">
                                         <input type="hidden" name="tripId" th:value="${trip.id}">
                                         <input type="hidden" name="newStatus" value="CANCELLED">
@@ -202,7 +203,8 @@
                                         <button type="submit" class="btn btn-sm btn-outline-success"><i
                                                 class="bi bi-play-fill"></i> Xuất phát</button>
                                     </form>
-                                    <form th:action="@{/admin/dispatch/status}" method="post" class="d-inline"
+                                    <form th:if="${cancellableIds.contains(trip.id)}"
+                                        th:action="@{/admin/dispatch/status}" method="post" class="d-inline"
                                         onsubmit="return confirm('Hủy chuyến này?');">
                                         <input type="hidden" name="tripId" th:value="${trip.id}">
                                         <input type="hidden" name="newStatus" value="CANCELLED">

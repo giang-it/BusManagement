@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Bán Vé Tại Quầy</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+</head>
+
+<body class="bg-light">
+    <div class="container py-4">
+
+        <div class="d-flex align-items-center justify-content-between mb-3">
+            <div>
+                <h2 class="mb-0"><i class="bi bi-ticket-perforated"></i> Bán vé tại quầy</h2>
+                <small class="text-muted">Khách chọn khung (tuyến, ngày, giờ); máy chọn chuyến. Mỗi lượt bán được ghi
+                    lại làm nhu cầu thật cho dự báo và điều chuyến.</small>
+            </div>
+            <div>
+                <a th:href="@{/admin/trips/pending}" class="btn btn-outline-warning me-2">Chuyến chờ phê duyệt</a>
+                <a th:href="@{/admin/dashboard}" class="btn btn-outline-secondary">← Bảng điều khiển</a>
+            </div>
+        </div>
+
+        <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
+            <span th:text="${success}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        <div th:if="${warning}" class="alert alert-warning alert-dismissible fade show">
+            <span th:text="${warning}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        <div th:if="${error}" class="alert alert-danger alert-dismissible fade show">
+            <span th:text="${error}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+
+        <!-- ── Chọn tuyến và ngày ─────────────────────────────────────────── -->
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-body">
+                <form th:action="@{/admin/bookings/counter}" method="get" class="row g-2 align-items-end">
+                    <div class="col-md-6">
+                        <label class="form-label small text-muted mb-1">Tuyến</label>
+                        <select name="routeId" class="form-select" required>
+                            <option value="">— Chọn tuyến —</option>
+                            <option th:each="route : ${routes}" th:value="${route.id}"
+                                th:selected="${routeId != null and routeId == route.id}"
+                                th:text="${'#' + route.id + ' · ' + route.departurePointDisplay + ' → ' + route.destinationPointDisplay}">
+                            </option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small text-muted mb-1">Ngày đi</label>
+                        <input type="date" name="date" class="form-control" th:value="${date}">
+                    </div>
+                    <div class="col-md-3 d-flex gap-2">
+                        <button type="submit" class="btn btn-primary flex-grow-1"><i class="bi bi-search"></i> Xem</button>
+                        <a th:if="${routeId != null}" class="btn btn-outline-secondary" title="Ngày trước"
+                            th:href="@{/admin/bookings/counter(routeId=${routeId},date=${date.minusDays(1)})}">‹</a>
+                        <a th:if="${routeId != null}" class="btn btn-outline-secondary" title="Ngày sau"
+                            th:href="@{/admin/bookings/counter(routeId=${routeId},date=${date.plusDays(1)})}">›</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div th:if="${routeId == null}" class="alert alert-info">
+            Chọn tuyến và ngày để xem các khung giờ đang bán.
+        </div>
+        <div th:if="${routeId != null and #lists.isEmpty(slots)}" class="alert alert-secondary">
+            Ngày <strong th:text="${#temporals.format(date, 'dd/MM/yyyy')}"></strong> tuyến này không có chuyến nào.
+        </div>
+
+        <!-- ── Các khung trong ngày ───────────────────────────────────────── -->
+        <div th:each="slot : ${slots}" class="card shadow-sm border-0 mb-3">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">
+                    Khung <span th:text="${#temporals.format(slot.slotStart, 'HH:mm dd/MM/yyyy')}"></span>
+                    <span th:if="${slot.seatsActive > 0}" class="badge bg-secondary ms-2"
+                        th:text="${slot.soldActive + '/' + slot.seatsActive + ' vé đang bán ('
+                                 + #numbers.formatDecimal(slot.soldActive * 100.0 / slot.seatsActive, 1, 1) + '%)'}"></span>
+                </h5>
+                <span th:if="${slot.note != null}" class="badge bg-light text-dark border" th:text="${slot.note}"></span>
+            </div>
+            <div class="card-body">
+                <table class="table table-sm align-middle mb-3">
+                    <thead class="table-light">
+                        <tr>
+                            <th title="Thứ tự máy thử khi xếp">Thứ tự</th>
+                            <th>Chuyến</th>
+                            <th>Giờ đi</th>
+                            <th>Loại</th>
+                            <th>Xe</th>
+                            <th>Vé / Ghế</th>
+                            <th>Còn trống</th>
+                            <th>Trạng thái</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="trip, it : ${slot.trips}">
+                            <td th:text="${it.count}"></td>
+                            <td th:text="${'#' + trip.id}"></td>
+                            <td th:text="${#temporals.format(trip.departureTime, 'HH:mm')}"></td>
+                            <td th:text="${trip.extraTrip ? 'Tăng cường' : 'Chính'}"></td>
+                            <td th:text="${trip.bus != null ? trip.bus.licensePlate : '(chưa gán)'}"></td>
+                            <td th:text="${trip.ticketsSold + '/' + trip.totalSeats}"></td>
+                            <td th:text="${trip.totalSeats - trip.ticketsSold}"></td>
+                            <td th:switch="${trip.status.name()}">
+                                <span th:case="'ACTIVE'" class="badge bg-success">Đang bán</span>
+                                <span th:case="'PENDING_APPROVAL'" class="badge bg-warning text-dark">Chờ duyệt — chưa
+                                    bán được</span>
+                                <span th:case="'DEPARTED'" class="badge bg-info text-dark">Đã khởi hành</span>
+                                <span th:case="'COMPLETED'" class="badge bg-secondary">Đã chạy xong</span>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <form th:if="${slot.onSale}" th:action="@{/admin/bookings/counter}" method="post"
+                    class="row g-2 align-items-end">
+                    <input type="hidden" name="routeId" th:value="${routeId}">
+                    <input type="hidden" name="slotStart" th:value="${slot.slotStart}">
+                    <div class="col-md-2">
+                        <label class="form-label small text-muted mb-1">Số vé</label>
+                        <input type="number" name="quantity" class="form-control" value="1" min="1"
+                            th:max="${slot.maxGroup}" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small text-muted mb-1">Tên khách (không bắt buộc)</label>
+                        <input type="text" name="customerName" class="form-control" maxlength="100">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small text-muted mb-1">SĐT (không bắt buộc)</label>
+                        <input type="tel" name="customerPhone" class="form-control" maxlength="20">
+                    </div>
+                    <div class="col-md-3">
+                        <button type="submit" class="btn btn-success w-100"><i class="bi bi-cart-check"></i>
+                            Bán</button>
+                    </div>
+                    <div class="col-12 small text-muted">
+                        Nhóm lớn nhất còn xếp được ngay: <strong th:text="${slot.largestRoom}"></strong> vé.
+                        Máy xếp cả nhóm vào chuyến đầu tiên trong bảng còn đủ chỗ; không chuyến nào đủ thì lượt bán
+                        được ghi là bị từ chối.
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <p th:if="${routeId != null}" class="small text-muted">
+            Job 10 giây đề xuất một chuyến tăng cường khi khung có tổng vé trên 90% ghế, còn ít nhất 72 giờ tới giờ
+            chạy, chuyến chính đã mở bán ít nhất 48 giờ (hoặc khung đã đầy từ 95%) và khung chưa có chuyến tăng cường
+            chờ duyệt. Chuyến đó nằm ở màn Chuyến chờ phê duyệt và chỉ bán được sau khi được duyệt.
+        </p>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+
+</html>

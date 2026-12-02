@@ -5,6 +5,7 @@ import giang.com.BusManagement.domain.BookingOutcome;
 import giang.com.BusManagement.domain.BookingSource;
 import giang.com.BusManagement.domain.Trip;
 import giang.com.BusManagement.domain.TripStatus;
+import giang.com.BusManagement.dto.CounterSlotDto;
 import giang.com.BusManagement.repository.BookingRepository;
 import giang.com.BusManagement.repository.TripRepository;
 import jakarta.persistence.EntityManager;
@@ -14,12 +15,15 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Phase 9 (P9-1) — đặt vé vào một KHUNG (tuyến + ngày + giờ tròn). Đây là lối duy nhất cộng vé cho một chuyến
@@ -69,6 +73,9 @@ public class BookingService {
 
     private static final List<TripStatus> COUNTER_STATUSES = List.of(TripStatus.ACTIVE);
     private static final List<TripStatus> SIMULATED_STATUSES = List.of(TripStatus.ACTIVE, TripStatus.DEPARTED);
+    /** Màn quầy hiện mọi chuyến chưa hủy của khung, để nhân viên thấy cả chuyến chờ duyệt (chưa bán được). */
+    private static final List<TripStatus> COUNTER_VIEW_STATUSES = List.of(TripStatus.PENDING_APPROVAL,
+            TripStatus.ACTIVE, TripStatus.DEPARTED, TripStatus.COMPLETED);
     private static final DateTimeFormatter SLOT_FORMAT = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
 
     private final TripRepository tripRepository;
@@ -180,6 +187,52 @@ public class BookingService {
         log.debug("🎫 Khách ảo khung {}: {} có chỗ, {} bị từ chối", describe(routeId, slotStart), booked,
                 customers - booked);
         return new SimulatedOutcome(true, booked, customers - booked);
+    }
+
+    /**
+     * Các khung của một tuyến trong một ngày, cho màn "Bán vé tại quầy" (P9-2). Chỉ đọc, không khoá: con số ở đây
+     * là để nhân viên xem; lúc bấm Bán, {@link #bookAtCounter} khoá và đọc lại. Mỗi khung liệt kê các chuyến chưa
+     * hủy theo đúng thứ tự máy sẽ thử, kèm lý do khi chưa bán được (cùng các trường hợp bookAtCounter từ chối).
+     *
+     * @param now giờ hiện tại — chuyến đã tới giờ này thì không còn bán ở quầy
+     * @return các khung theo giờ; rỗng nếu chưa chọn tuyến hay ngày, hoặc ngày đó tuyến không có chuyến
+     */
+    @Transactional(readOnly = true)
+    public List<CounterSlotDto> counterSlots(Long routeId, LocalDate date, LocalDateTime now) {
+        if (routeId == null || date == null) {
+            return List.of();
+        }
+        Map<LocalDateTime, List<Trip>> bySlot = new TreeMap<>();
+        for (Trip trip : tripRepository.findPlanTrips(List.of(routeId), COUNTER_VIEW_STATUSES, date.atStartOfDay(),
+                date.plusDays(1).atStartOfDay())) {
+            bySlot.computeIfAbsent(trip.getDepartureTime().truncatedTo(ChronoUnit.HOURS), key -> new ArrayList<>())
+                    .add(trip);
+        }
+        List<CounterSlotDto> slots = new ArrayList<>(bySlot.size());
+        for (Map.Entry<LocalDateTime, List<Trip>> entry : bySlot.entrySet()) {
+            List<Trip> trips = new ArrayList<>(entry.getValue());
+            trips.sort(PLACEMENT_ORDER);
+            List<Trip> active = trips.stream().filter(t -> t.getStatus() == TripStatus.ACTIVE).toList();
+            List<Trip> onSale = active.stream().filter(t -> t.getDepartureTime().isAfter(now)).toList();
+            String note = null;
+            if (onSale.isEmpty()) {
+                if (!active.isEmpty()) {
+                    note = "Đã tới giờ khởi hành: không bán thêm được.";
+                } else if (trips.stream().anyMatch(t -> t.getStatus() == TripStatus.PENDING_APPROVAL)) {
+                    note = "Chưa mở bán: chuyến của khung đang chờ duyệt.";
+                } else {
+                    note = "Khung đã chạy.";
+                }
+            }
+            slots.add(new CounterSlotDto(entry.getKey(), trips,
+                    active.stream().mapToInt(Trip::getTicketsSold).sum(),
+                    active.stream().mapToInt(Trip::getTotalSeats).sum(),
+                    !onSale.isEmpty(),
+                    onSale.stream().mapToInt(t -> t.getTotalSeats() - t.getTicketsSold()).max().orElse(0),
+                    onSale.stream().mapToInt(Trip::getTotalSeats).max().orElse(0),
+                    note));
+        }
+        return slots;
     }
 
     /**

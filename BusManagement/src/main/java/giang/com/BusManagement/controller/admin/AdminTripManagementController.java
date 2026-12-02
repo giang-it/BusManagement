@@ -78,10 +78,10 @@ public class AdminTripManagementController {
      * Mỗi tập được suy từ đúng chính sách mà tầng chấp nhận sẽ áp:
      * <ul>
      * <li>sửa — {@link #editRefusalReason} (lỗi #18), cùng method mà GET/POST sửa dùng;</li>
-     * <li>hủy — {@code TripService.allowedTransitionsFrom(status)} chứa CANCELLED
-     * VÀ chuyến chưa ở CANCELLED: whitelist FSM cho same-state qua như một no-op,
-     * nhưng một nút "Hủy" trên chuyến đã hủy là nút vô nghĩa, không phải một thao
-     * tác được mời;</li>
+     * <li>hủy — {@code TripService.cancelRefusalReason(trip)} == null: FSM cho sang
+     * CANCELLED, chuyến chưa ở CANCELLED (FSM cho same-state qua như một no-op, nhưng
+     * nút "Hủy" trên chuyến đã hủy là nút vô nghĩa), và từ Phase 9 (ĐV-3) chuyến đang
+     * bán chưa có vé — đúng chính sách mà updateTripStatus() sẽ thực thi;</li>
      * <li>xóa — {@code TripService.deleteRefusalReason(trip)} == null, tức đúng
      * chính sách mà deleteTrip() sẽ thực thi.</li>
      * </ul>
@@ -101,8 +101,7 @@ public class AdminTripManagementController {
             if (editRefusalReason(trip) == null) {
                 editableIds.add(trip.getId());
             }
-            if (trip.getStatus() != TripStatus.CANCELLED
-                    && tripService.allowedTransitionsFrom(trip.getStatus()).contains(TripStatus.CANCELLED)) {
+            if (tripService.cancelRefusalReason(trip) == null) {
                 cancellableIds.add(trip.getId());
             }
             if (tripService.deleteRefusalReason(trip) == null) {
@@ -299,7 +298,13 @@ public class AdminTripManagementController {
         // hiện tại). Trước đây liệt kê đủ TripStatus.values() nên một chuyến ACTIVE
         // được mời cả COMPLETED/PENDING_APPROVAL rồi bị canTransition() từ chối
         // sau khi các trường khác đã lưu — lỗi #24. Lớp chặn thật nằm ở updateTrip().
-        model.addAttribute("statuses", tripService.allowedTransitionsFrom(trip.getStatus()));
+        // Phase 9 (ĐV-3): chuyến đang bán đã có vé không hủy được, nên không mời CANCELLED (trừ khi chuyến đã ở
+        // CANCELLED — đó là giá trị hiện tại của select).
+        List<TripStatus> statuses = new java.util.ArrayList<>(tripService.allowedTransitionsFrom(trip.getStatus()));
+        if (trip.getStatus() != TripStatus.CANCELLED && tripService.cancelRefusalReason(trip) != null) {
+            statuses.remove(TripStatus.CANCELLED);
+        }
+        model.addAttribute("statuses", statuses);
 
         List<Map<String, Object>> driversForJs = drivers.stream().map(d -> {
             Map<String, Object> map = new HashMap<>();
@@ -398,6 +403,15 @@ public class AdminTripManagementController {
                         existingTrip.getId(), existingTrip.getStatus(), newStatus,
                         tripService.allowedTransitionsFrom(existingTrip.getStatus())));
                 return "redirect:/admin/trip-management/trips/edit/" + trip.getId();
+            }
+            // Phase 9 (ĐV-3): cùng lý do — hủy một chuyến đang bán đã có vé bị từ chối ở bước 2, nên chặn TRƯỚC khi
+            // bước 1 lưu các ô khác. Đây là lớp hỏi trước; lớp chặn thật (đếm vé dưới khoá) vẫn ở updateTripStatus().
+            if (newStatus == TripStatus.CANCELLED && existingTrip.getStatus() != TripStatus.CANCELLED) {
+                String cancelRefusal = tripService.cancelRefusalReason(existingTrip);
+                if (cancelRefusal != null) {
+                    redirectAttributes.addFlashAttribute("error", cancelRefusal + " Chưa có thay đổi nào được lưu.");
+                    return "redirect:/admin/trip-management/trips/edit/" + trip.getId();
+                }
             }
 
             // Cập nhật các trường thông tin (KHÔNG setStatus)
