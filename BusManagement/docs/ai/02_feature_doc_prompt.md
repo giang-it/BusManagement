@@ -40,8 +40,11 @@ không tự bịa tên mới, vì tên bịa sẽ dẫn tới việc AI gom nh�
 - What-if Simulation
 - Historical Data Backfill
 
-**Pillar 3 — Customer Portal:** chưa triển khai (Phase 9, NOT STARTED). Không có tính năng
-nào ở đây để giải thích.
+**Pillar 3 — Customer Portal:** không làm. Phase 9 (2026-12-02/03) được đổi hướng thành **đặt vé làm đầu vào cho
+dự báo và điều chuyến**: Bán vé tại quầy (`BookingCounterController` — `/admin/bookings/counter`), khách ảo trong
+job đêm (`SimulatedCustomers`), bước đóng khung giữ đúng vé đã đặt, dự báo đọc số bị từ chối (D1), màn Khung đã
+chạy (`SlotOutcomeController` — `/admin/analytics/slot-outcomes`). Nguồn: `docs/development/booking_decisions.md`,
+`booking_progress.md`. Danh sách tính năng trên chưa có các phần này (cũng chưa có phần route pairs).
 
 ---
 
@@ -180,9 +183,9 @@ Tóm tắt ngắn gọn 3–5 dòng: những điều quan trọng nhất mình c
 
 ## Ghi chú bảo trì cho file này
 
-- Danh sách tính năng ở trên phản ánh trạng thái Phase 0→8. **Khi Phase 9 (Customer Portal)
-  hoàn thành, phải bổ sung các tính năng mới vào danh sách** — nếu không, người dùng prompt
-  sẽ tự bịa tên.
+- Danh sách tính năng ở trên phản ánh trạng thái Phase 0→8. **Phase 9 đã hoàn thành (2026-12-03) theo hướng
+  đặt vé cho dự báo — xem Pillar 3 ở trên; phải bổ sung các tính năng đó (và route pairs) vào danh sách trước khi
+  dùng prompt cho chúng** — nếu không, người dùng prompt sẽ tự bịa tên.
 - Các số liệu trích trong mục C (số dòng `TripService.java`, dải defect `#1–#19`, danh sách
   defect còn mở) là ảnh chụp tại 2026-08-11. Chúng chỉ dùng để định hướng, không phải hằng
   số nghiệp vụ — nếu lệch thì đọc file gốc, đừng tin con số ở đây.

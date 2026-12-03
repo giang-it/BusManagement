@@ -69,7 +69,10 @@ Mỗi bài học gồm **hai file cùng tên** trong `docs/study/`:
 | 17 ⭐🧮 | Recommendation Engine + Cost/Revenue Estimation | `RecommendationController`, `CostParameterController` | `17-recommendation-engine.md` |
 | 18 ⭐🧮 | What-if Simulation | `WhatIfController` — `/admin/analytics/what-if` | `18-what-if-simulation.md` |
 
-Customer Portal (Phase 9) **chưa triển khai** — không có gì để học; không được đưa vào.
+Customer Portal **không làm**. Phase 9 (2026-12-02/03) được đổi hướng thành đặt vé làm đầu vào cho dự báo và điều
+chuyến (Bán vé tại quầy, khách ảo trong job đêm, D1, màn Khung đã chạy — `docs/development/booking_decisions.md`,
+`booking_progress.md`, `booking_demo_script.md`). Bảng trên chưa có các chức năng đó, cũng chưa có phần route pairs;
+muốn học thì thêm dòng trước, đừng tự đặt tên.
 
 **Tách file:** chức năng nào có quá nhiều endpoint hoặc JavaScript dài (chắc chắn là **07**; có thể
 là 09) được tách thành hai file `a`/`b` theo nhóm luồng có nghĩa — ví dụ 07a = danh sách + tạo

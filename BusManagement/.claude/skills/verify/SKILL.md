@@ -124,6 +124,20 @@ clone (job off), save the same pages, and diff their text (strip tags; mask `HH:
 times). Check `CHECKSUM TABLE` between the two runs. Remove the worktree afterwards (`git worktree remove`). Used
 for Phase 9 P9-4 (2026-12-02): without refusal rows the four forecast-driven pages matched number for number.
 
+**Several nights in a few minutes** (Phase 9 P9-6): with a fresh clone in `busmanagement_test` and no app running on
+it, `./mvnw -o test -Dtest=NightRehearsalTest -Drehearsal=true` shifts the clock — four nights from tomorrow, three
+nights off, a catch-up, one more night — calling the nightly job's customer, closing and timetable steps, and checks
+every slot after each night (prints `REHEARSAL` lines; 0 violations expected). It writes to the clone, so re-clone
+before each run. The 10-second job still runs on the real clock meanwhile and may add a few crew-less pending extras:
+an artefact of the shifted clock. The forecast loops are not part of it.
+
+**Reading `docs/development/route_pairs_research/ct3_check_new_history.sql` on live data:** it was written for the
+generated history. Since the regular timetable (CT6) a driver also rides as assistant or co-driver, so its
+`driver_location_violations` (driver role only) counts valid chains — follow every role instead (union of
+`driver_id`, `assistant_id`, `trip_co_drivers`; 0 breaks on 2026-12-03). Its eight-hour column groups trips without a
+driver under NULL, and `extra_on_cancelled_slot` counts expired pending extras that closing cancels. `status_violations`
+counts every future trip. The bus columns apply as they are.
+
 ## Drive it
 
 Admin CRUD is Thymeleaf forms; **deletes are `GET`**. Success/failure surfaces as

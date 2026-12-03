@@ -3184,7 +3184,7 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
   - "Nếu chỉ chạy chuyến có lãi" đếm theo chuyến thêm: một vòng giữ có lãi góp hai chuyến
 - **Tự động hoá:** `RecommendationHoldTest.whatIf_pairsTheSameHolds_andCountsTheSameMoney_asTheCards`
 
-## MODULE 12 — ĐẶT VÉ: BÁN VÉ TẠI QUẦY VÀ KHÁCH ẢO (Phase 9 P9-1…P9-5, 2026-12-02/03)
+## MODULE 12 — ĐẶT VÉ: BÁN VÉ TẠI QUẦY VÀ KHÁCH ẢO (Phase 9 P9-1…P9-6, 2026-12-02/03)
 
 > Quyết định: `docs/development/booking_decisions.md` (ĐV-1…ĐV-15). Màn `/admin/bookings/counter`. Mọi case ghi
 > vào DB: chạy trên **bản sao** (skill `verify`). Số liệu mẫu lấy từ lần kiểm 2026-12-02 trên bản sao của DB thật.
@@ -3337,6 +3337,39 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
 - **Đã chạy:** 2026-12-03, bản sao của DB thật, job đêm tắt: 7 ngày — 106 khung, 108 chuyến, 2.892 / 3.798 (76,1%), 906 ghế trống, phục vụ 89,1% trên 6 khung có dữ liệu đặt vé, 9 khung dưới xe chuẩn với cả 18 người bị từ chối (tuyến 2, 12:00 ngày 02/12, xe 22 chỗ / xe chuẩn 40); 30 ngày — 433 khung. 106 và 433 dòng khớp từng ô với SQL độc lập
 - **Tự động hoá:** `SlotOutcomeServiceRulesTest` (3), `SlotOutcomeServiceTest` (1)
 
+### TC_BK_013 — Luồng demo: đoàn khách đánh thức job 10 giây, hai tab, duyệt, khách sang chuyến tăng cường (P9-6)
+
+- **Mã TC:** TC_BK_013
+- **Tên Kịch Bản:** Happy path đầu-cuối — đúng `docs/development/booking_demo_script.md`
+- **Điều kiện tiên quyết:** Bản sao DB thật (hay DB thật đã sao lưu), app mở với job đêm bật. Một khung cách hôm nay ≥ 4 ngày có đúng một chuyến đang bán
+- **Các bước thực hiện:**
+  1. Sao lưu DB (`mysqldump --result-file=…`), ghi `CHECKSUM TABLE trips, bookings`
+  2. Ở màn quầy, bán đoàn 30 và nhóm còn thiếu để khung ≥ 95%, chừa 2 chỗ
+  3. Chờ ~10 giây, mở `/admin/trips/pending`
+  4. Mở màn quầy của khung ở hai tab; tab A bán 2 vé, rồi tab B bán 2 vé
+  5. Bấm "✅ Xác nhận" chuyến tăng cường; ở màn quầy bán một nhóm 6
+  6. Tắt app, khôi phục bản sao lưu, so checksum
+- **Kết quả mong đợi:**
+  - Bước 2: hai thông báo xanh, cùng chuyến chính; bước 3: một chuyến tăng cường chờ duyệt lúc giờ khung + 30 phút, đã có xe và tài xế
+  - Bước 4: tab A xanh (đầy); tab B vàng "Hết chỗ … Đã ghi 2 vé bị từ chối"; không chuyến nào quá ghế
+  - Bước 5: chuyến tăng cường thành "Đang bán"; nhóm 6 được xếp vào nó vì chuyến chính đã đầy
+  - Bước 6: checksum giống hệt bước 1
+- **Đã chạy:** 2026-12-03, bản sao DB thật: #51713 (tuyến 13, 18:00 ngày 08/12) 5/50 → đoàn 30 + 13 = 48/50 → #51753 lúc 18:30 sau 12 giây → tab A 50/50, tab B bị từ chối → Xác nhận → nhóm 6 vào #51753 (6/22) → khôi phục giống hệt
+- **Tự động hoá:** từng phần ở `BookingServiceTest`, `BookingServiceLockTest`, `TripServiceTicketGuardTest`; luồng đầy đủ chạy tay theo kịch bản demo
+
+### TC_BK_014 — Tổng duyệt nhiều đêm: bốn đêm liên tiếp, tắt máy ba đêm, chạy bù (P9-6)
+
+- **Mã TC:** TC_BK_014
+- **Tên Kịch Bản:** Regression — job đêm qua nhiều ngày trên dữ liệu thật
+- **Điều kiện tiên quyết:** Bản sao DB thật nạp vào `busmanagement_test` (skill `verify`); không app nào chạy trên bản sao
+- **Các bước thực hiện:**
+  1. `./mvnw -o test -Dtest=NightRehearsalTest -Drehearsal=true`
+- **Kết quả mong đợi:**
+  - Mỗi đêm in một dòng `REHEARSAL` (khách, đóng khung, lịch) và **0 vi phạm**: khách ảo đã ghi = số tới hạn (khung có chuyến bán được từ trước lần chạy), vé = dòng BOOKED, từ chối chỉ khi khung đầy, không chuyến nào quá ghế hay đã tới nơi mà chưa đóng
+  - Đêm chạy bù đặt dồn khách của mọi ngày lỡ và đóng đủ chuyến của các ngày đó
+- **Đã chạy:** 2026-12-03, bản sao DB thật: 04–07/12, chạy bù 11/12, 12/12 — 0 vi phạm; chạy bù +1.868 khách, đóng 72 chuyến. Làm hỏng bước đóng khung (+1 vé) → 15 vi phạm đêm đầu
+- **Tự động hoá:** `NightRehearsalTest` (chỉ chạy khi có `-Drehearsal=true`; bộ test thường bỏ qua)
+
 ## PHỤ LỤC: MA TRẬN CHUYỂN TRẠNG THÁI FSM
 
 | Từ → Đến | ACTIVE | PENDING | DEPARTED | COMPLETED | CANCELLED |
@@ -3412,9 +3445,10 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
 > `HistoricalDataBackfillGenerateTest`; **cửa sổ ngày của danh sách chuyến** (GĐ2) có cả TC_TRIP_043
 > lẫn `TripServiceTripListTest`.
 
-> **Bổ sung 2026-12-02/03 (Phase 9 P9-1…P9-5):** thêm Module 12 — Đặt vé: bán vé tại quầy và khách ảo, 12 case
-> `TC_BK_001`–`TC_BK_012` (6 happy path, 6 error/edge/concurrency/regression; TC_BK_010–011 của P9-4 vừa là happy path
-> vừa khoá hồi quy; TC_BK_012 là màn "Khung đã chạy" của P9-5). TC_TRIP_051 ghi thêm rằng luật rót vé đã thay ở P9-4. Ma trận xoá mềm ghi thêm việc đếm
+> **Bổ sung 2026-12-02/03 (Phase 9 P9-1…P9-6):** thêm Module 12 — Đặt vé: bán vé tại quầy và khách ảo, 14 case
+> `TC_BK_001`–`TC_BK_014` (7 happy path, 7 error/edge/concurrency/regression; TC_BK_010–011 của P9-4 vừa là happy path
+> vừa khoá hồi quy; TC_BK_012 là màn "Khung đã chạy" của P9-5; TC_BK_013 là luồng demo, TC_BK_014 là tổng duyệt nhiều
+> đêm của P9-6). TC_TRIP_051 ghi thêm rằng luật rót vé đã thay ở P9-4. Ma trận xoá mềm ghi thêm việc đếm
 > vé dưới khoá. Bảng thống kê phía trên vẫn **cố ý chưa cộng thêm**, cùng lý do ghi ở dưới.
 
 > **Viết lại 2026-10-23 (đợt thiết kế lại dự báo, GĐ6, QĐ-17):** Module 10 viết lại theo đơn vị nhu cầu:

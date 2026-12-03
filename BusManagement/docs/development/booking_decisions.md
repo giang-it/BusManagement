@@ -140,6 +140,7 @@ Ví dụ chung [minh hoạ]: **Miền Đông → Đà Lạt, 18 giờ ngày 10/1
 - Phải đứng trước đóng khung: nếu đóng trước, khách của ngày xe chạy không còn chuyến để đặt và biến mất.
 - Cái giá: đêm N-7 chuyến của khung N chưa tồn tại lúc bước đặt vé chạy. ĐV-12 vì thế cho nhóm sớm bắt đầu từ N-6.
 - Bước đặt vé chạy cùng điều kiện với bước đóng khung (`dispatch.nightly.simulate-operations`).
+- *Đo ở P9-6 (2026-12-03, tổng duyệt nhiều đêm):* khung mà chuyến của nó được lịch thường lệ tạo **trong chính lần chạy** nhận khách ảo vào **đêm sau**, vì bước đặt vé chạy trước bước lịch. Ngày thường không thấy: lịch tạo chuyến của ngày N từ đêm N-7, khách bắt đầu đặt từ N-6. Chỉ lộ khi lịch bị chậm vì lỡ đêm — ví dụ lỡ 01:00 ngày 03/12 thì đêm 04/12 tạo chuyến 10/12 sau bước đặt vé, phần N-6 của khung 10/12 được đặt đêm 05/12. Không khách nào mất: đêm sau đặt đủ số tới hạn.
 - *Hệ quả, cài ở P9-4 (2026-12-02):* **bước khách ảo lỗi thì lần đó không đóng khung.** Cùng lý do như trên: bước đóng khung không còn tự thêm vé, và chuyến COMPLETED không nhận khách nữa, nên đóng một khung mà khách ảo chưa đặt xong (một khung lỗi làm dừng các khung sau nó) sẽ để khung đó thiếu khách mãi mãi. Lần chạy sau đặt nốt rồi mới đóng, như chạy bù. Lịch thường lệ và vòng dự báo vẫn chạy. Cái giá: lần đó Bảng điều hành còn chuyến "trễ giờ" và chuyến chờ duyệt quá giờ chưa bị huỷ; trang Đề xuất hiện dòng đỏ nêu lý do.
 
 ### ĐV-12. Đường đặt vé 15/25/60 [GIẢ ĐỊNH] (T5)
@@ -196,7 +197,7 @@ Ví dụ chung [minh hoạ]: **Miền Đông → Đà Lạt, 18 giờ ngày 10/1
 1. Khách ảo là mô phỏng: tổng khách lấy từ bộ sinh lịch sử; tỉ lệ đặt sớm/muộn là giả định (ĐV-12).
 2. Giờ đặt trong ngày của khách ảo là giả, dồn vào 01:00 (ĐV-8).
 3. Khách ảo không đi theo nhóm (ĐV-9).
-4. Tắt máy thì khách của các ngày bị lỡ đặt dồn một lần; job 10 giây có thể phản ứng muộn (ĐV-10).
+4. Tắt máy thì khách của các ngày bị lỡ đặt dồn một lần; job 10 giây có thể phản ứng muộn (ĐV-10). Khung có chuyến được lịch tạo trong chính lần chạy bù thì nhận khách vào đêm sau (ĐV-11). Tổng duyệt P9-6: tắt máy 3 đêm, lần chạy bù đặt 1.868 khách và đóng đủ 72 chuyến, không khách nào mất.
 5. "Nhu cầu ≥ vé + số bị từ chối" chỉ chính xác trong mô phỏng: người thật bấm thử lại 3 lần bị đếm 3 lượt từ chối.
 6. Nhóm có thể bị từ chối dù ghế lẻ ở hai chuyến cộng lại đủ, vì nhóm không bị tách (ĐV-1).
 7. Không huỷ vé, không trang cho khách (ĐV-6, ĐV-14).
@@ -217,4 +218,5 @@ Ví dụ chung [minh hoạ]: **Miền Đông → Đà Lạt, 18 giờ ngày 10/1
 | 2026-12-02 | P9-2: ghi cách cài F-1 (thêm `@DynamicUpdate` trên `Trip`, ngoài kế hoạch, vì gốc của F-1 rộng hơn form Sửa) và F-4 |
 | 2026-12-02 | P9-3: ghi số đo của ĐV-12 trên bản sao; ghi rằng P9-3 phải bật trên DB thật cùng P9-4 (bước đóng khung còn rót vé) |
 | 2026-12-02 | P9-4: ghi cách cài ĐV-4 (D1, mức chặn có thể dưới số ghế, nhãn "bị chặn") và ĐV-7; thêm hệ quả của ĐV-11: bước khách ảo lỗi thì lần đó không đóng khung |
+| 2026-12-03 | P9-6: ghi điều tổng duyệt nhiều đêm đo được ở ĐV-11 (khung có chuyến vừa tạo trong lần chạy nhận khách đêm sau khi lịch bị chậm) và bổ sung giới hạn 4 |
 | 2026-12-03 | P9-5: ghi cách cài ĐV-5 (khung không có dữ liệu đặt vé hiện "—", không vào tỉ lệ phục vụ; cột xe chuẩn); thêm giới hạn 10 = mục 4A, có ví dụ trên dữ liệu thật |

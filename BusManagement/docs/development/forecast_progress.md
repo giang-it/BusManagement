@@ -56,7 +56,7 @@
   - phụ lục so với LightGBM và Prophet bằng Python (`forecast_discussion.md` §17, `forecast_research/gd7/`);
   - bài học 14 (Demand Forecast), build HTML; bài 00a sửa một bài tập.
   - Javadoc: `c04a216`; phụ lục: `159aa7b`; bài học: `e9096d1`; tài liệu: commit `docs:` ngay sau đó.
-- **Việc tiếp theo:** đợt thiết kế lại dự báo đã xong cả 7 giai đoạn. Còn: Phase 9 (M-12), hoặc các mục còn mở (M-11, M-16, G3-7).
+- **Việc tiếp theo:** đợt thiết kế lại dự báo đã xong cả 7 giai đoạn. Còn: Phase 9 (M-12), hoặc các mục còn mở (M-11, M-16, G3-7). *(2026-12-03: Phase 9 đã xong theo hướng đặt vé làm đầu vào cho dự báo — `booking_progress.md`; dữ liệu của M-11 nay có ở `Booking.bookedAt`.)*
 - **Code app:** đã đổi ở GĐ1, GĐ2 và GĐ3, đều đã commit; GĐ4 thêm hai lớp mới (commit `c5a830c`); GĐ5 viết lại `ForecastService` để dùng chúng (commit `b6dced9`); GĐ6 chuyển Recommendation và What-if sang đơn vị nhu cầu (commit `81b94af`); GĐ7 chỉ sửa comment (commit `c04a216`). **DB thật:** đã mang dữ liệu của bộ sinh mới từ ngày 2026-10-22. Bản sao `busmanagement_gd2` giống DB thật, giữ tới hết GĐ5 để thử thao tác ghi.
 - **Commit:** mọi commit của đợt này đã push lên `origin/temp`:
   - `2eebc25` (tài liệu 14/10 → 21/10) push ngày 2026-10-21;
