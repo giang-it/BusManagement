@@ -29,10 +29,7 @@
                     <a th:href="@{/admin/analytics/slot-outcomes(days=30)}" class="btn btn-outline-primary"
                         th:classappend="${view.days == 30} ? 'active' : ''">30 ngày</a>
                 </div>
-                <a th:href="@{/admin/analytics/forecast}" class="btn btn-outline-info me-2">
-                    <i class="bi bi-graph-up-arrow"></i> Dự báo nhu cầu
-                </a>
-                <a th:href="@{/admin/dashboard}" class="btn btn-outline-secondary">← Bảng điều khiển</a>
+                <a th:href="@{/admin/analytics/forecast}" class="btn btn-outline-secondary">← Dự báo nhu cầu</a>
             </div>
         </div>
 

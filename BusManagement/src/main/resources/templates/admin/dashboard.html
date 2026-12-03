@@ -14,9 +14,9 @@
     <nav class="navbar navbar-dark bg-dark mb-4">
         <div class="container-fluid">
             <span class="navbar-brand mb-0 h1">🚌 BusManager Admin</span>
+            <a th:href="@{/admin/users/new}" class="btn btn-outline-light btn-sm"><i class="bi bi-person-plus"></i> Tạo Người Dùng</a>
         </div>
     </nav>
-
     <div class="container">
         <div th:if="${param.success}" class="alert alert-success alert-dismissible fade show">
             Thao tác thành công!
@@ -24,7 +24,7 @@
         </div>
 
         <div class="row mb-4">
-            <div class="col-md-3">
+            <div class="col-md-4">
                 <div class="card bg-primary text-white shadow">
                     <div class="card-body">
                         <h5><i class="bi bi-people"></i> Người dùng</h5>
@@ -32,7 +32,7 @@
                     </div>
                 </div>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-4">
                 <div class="card bg-success text-white shadow">
                     <div class="card-body">
                         <h5><i class="bi bi-bus-front"></i> Tổng số xe</h5>
@@ -40,153 +40,117 @@
                     </div>
                 </div>
             </div>
-            <div class="col-md-3">
-                <div class="card bg-warning text-dark shadow">
+            <!-- Việc Admin phải làm: máy không tự mở bán chuyến tăng cường, và chuyến thường lệ
+                 chưa xếp được xe cũng nằm ở hàng chờ này, nên thẻ dẫn thẳng tới đó. -->
+            <div class="col-md-4">
+                <a th:href="@{/admin/trips/pending}" class="card bg-warning text-dark shadow text-decoration-none">
                     <div class="card-body">
-                        <h5><i class="bi bi-exclamation-triangle"></i> Đề xuất AI</h5>
+                        <h5><i class="bi bi-check-circle"></i> Chuyến chờ duyệt <i class="bi bi-arrow-right-circle float-end"></i></h5>
                         <h2 th:text="${pendingTrips}">0</h2>
+                    </div>
+                </a>
+            </div>
+        </div>
+
+        <!-- Dashboard chỉ giữ chức năng chính, chia theo nhóm. Chức năng phụ (thêm/sửa/xóa, màn hỗ trợ)
+             nằm trong trang chính của nó; dòng chữ nhỏ dưới mỗi ô liệt kê chúng. -->
+
+        <!-- Nhóm 1: Danh mục -->
+        <div class="card shadow border-0 mb-4">
+            <div class="card-header bg-white py-3">
+                <h5 class="mb-0 text-secondary"><i class="bi bi-folder2-open"></i> Danh Mục
+                    <small class="text-muted fw-normal">— khai báo một lần</small></h5>
+            </div>
+            <div class="card-body">
+                <div class="row text-center">
+                    <div class="col-md-3 mb-3">
+                        <a th:href="@{/admin/buses}" class="btn btn-outline-secondary btn-lg w-100 h-100 py-4 shadow-sm">
+                            <i class="bi bi-bus-front fs-1"></i><span class="mt-2 d-block">Quản Lý Xe</span>
+                            <small class="d-block opacity-75">Thêm · sửa · xóa · đề xuất thay xe</small>
+                        </a>
+                    </div>
+                    <div class="col-md-3 mb-3">
+                        <a th:href="@{/admin/drivers}" class="btn btn-outline-secondary btn-lg w-100 h-100 py-4 shadow-sm">
+                            <i class="bi bi-person-badge fs-1"></i><span class="mt-2 d-block">Quản Lý Tài Xế</span>
+                            <small class="d-block opacity-75">Thêm · sửa · xóa · đề xuất tài xế khả dụng</small>
+                        </a>
+                    </div>
+                    <div class="col-md-3 mb-3">
+                        <a th:href="@{/admin/stations}" class="btn btn-outline-secondary btn-lg w-100 h-100 py-4 shadow-sm">
+                            <i class="bi bi-geo-alt fs-1"></i><span class="mt-2 d-block">Quản Lý Trạm/Bến Xe</span>
+                            <small class="d-block opacity-75">Thêm · sửa · xóa</small>
+                        </a>
+                    </div>
+                    <div class="col-md-3 mb-3">
+                        <a th:href="@{/admin/routes}" class="btn btn-outline-secondary btn-lg w-100 h-100 py-4 shadow-sm">
+                            <i class="bi bi-signpost-split fs-1"></i><span class="mt-2 d-block">Quản Lý Tuyến Đường</span>
+                            <small class="d-block opacity-75">Thêm · sửa · xóa</small>
+                        </a>
                     </div>
                 </div>
             </div>
         </div>
 
-        <div class="card shadow border-0">
+        <!-- Nhóm 2: Vận hành -->
+        <div class="card shadow border-0 mb-4">
             <div class="card-header bg-white py-3">
-                <h5 class="mb-0 text-primary font-weight-bold"><i class="bi bi-grid-3x3-gap"></i> Bảng Điều Khiển Chức
-                    Năng</h5>
+                <h5 class="mb-0 text-primary"><i class="bi bi-gear-wide-connected"></i> Vận Hành
+                    <small class="text-muted fw-normal">— hằng ngày</small></h5>
             </div>
             <div class="card-body">
                 <div class="row text-center">
-                    <!-- Hàng 1 -->
-                    <div class="col-md-4 mb-4">
-                        <a th:href="@{/admin/trip-management/trips}"
-                            class="btn btn-outline-primary btn-lg w-100 py-4 shadow-sm">
-                            <i class="bi bi-calendar-event fs-1"></i><br><span class="mt-2 d-block">Quản Lý Chuyến
-                                Xe</span>
+                    <div class="col-md-3 mb-3">
+                        <a th:href="@{/admin/trip-management/trips}" class="btn btn-outline-primary btn-lg w-100 h-100 py-4 shadow-sm">
+                            <i class="bi bi-calendar-event fs-1"></i><span class="mt-2 d-block">Quản Lý Chuyến Xe</span>
+                            <small class="d-block opacity-75">Tạo · sửa · hủy · lịch thường lệ · chờ duyệt</small>
                         </a>
                     </div>
-                    <div class="col-md-4 mb-4">
-                        <a th:href="@{/admin/trips/pending}"
-                            class="btn btn-outline-warning btn-lg w-100 py-4 shadow-sm">
-                            <i class="bi bi-check-circle fs-1"></i><br><span class="mt-2 d-block">Phê Duyệt Chuyến Tăng
-                                Cường</span>
+                    <div class="col-md-3 mb-3">
+                        <a th:href="@{/admin/dispatch}" class="btn btn-outline-primary btn-lg w-100 h-100 py-4 shadow-sm">
+                            <i class="bi bi-broadcast-pin fs-1"></i><span class="mt-2 d-block">Bảng Điều Hành</span>
+                            <small class="d-block opacity-75">Xuất phát · hoàn thành · hủy</small>
                         </a>
                     </div>
-                    <div class="col-md-4 mb-4">
-                        <a th:href="@{/admin/stations}" class="btn btn-outline-info btn-lg w-100 py-4 shadow-sm">
-                            <i class="bi bi-geo-alt fs-1"></i><br><span class="mt-2 d-block">Quản Lý Trạm/Bến Xe</span>
+                    <div class="col-md-3 mb-3">
+                        <a th:href="@{/admin/incidents}" class="btn btn-outline-primary btn-lg w-100 h-100 py-4 shadow-sm">
+                            <i class="bi bi-cone-striped fs-1"></i><span class="mt-2 d-block">Quản Lý Sự Cố</span>
+                            <small class="d-block opacity-75">Ghi · sửa · xóa sự cố</small>
                         </a>
                     </div>
+                    <div class="col-md-3 mb-3">
+                        <a th:href="@{/admin/bookings/counter}" class="btn btn-outline-primary btn-lg w-100 h-100 py-4 shadow-sm">
+                            <i class="bi bi-ticket-perforated fs-1"></i><span class="mt-2 d-block">Bán Vé Tại Quầy</span>
+                            <small class="d-block opacity-75">Bán vé theo khung giờ</small>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
 
-                    <!-- Hàng 2 -->
+        <!-- Nhóm 3: Hỗ trợ quyết định & báo cáo -->
+        <div class="card shadow border-0 mb-4">
+            <div class="card-header bg-white py-3">
+                <h5 class="mb-0 text-success"><i class="bi bi-lightbulb"></i> Hỗ Trợ Quyết Định &amp; Báo Cáo
+                    <small class="text-muted fw-normal">— chỉ đọc, trừ job đêm và tham số chi phí</small></h5>
+            </div>
+            <div class="card-body">
+                <div class="row text-center">
                     <div class="col-md-4 mb-3">
-                        <a th:href="@{/admin/buses}" class="btn btn-outline-secondary btn-lg w-100 py-4 shadow-sm">
-                            <i class="bi bi-tags fs-1"></i><br><span class="mt-2 d-block">Quản Lý Loại Xe</span>
+                        <a th:href="@{/admin/analytics/forecast}" class="btn btn-outline-success btn-lg w-100 h-100 py-4 shadow-sm">
+                            <i class="bi bi-graph-up-arrow fs-1"></i><span class="mt-2 d-block">Dự Báo Nhu Cầu</span>
+                            <small class="d-block opacity-75">Khung đã chạy</small>
                         </a>
                     </div>
                     <div class="col-md-4 mb-3">
-                        <a th:href="@{/admin/buses/create}" class="btn btn-outline-success btn-lg w-100 py-4 shadow-sm">
-                            <i class="bi bi-truck fs-1"></i><br><span class="mt-2 d-block">Thêm Xe Mới</span>
+                        <a th:href="@{/admin/analytics/recommendation}" class="btn btn-outline-success btn-lg w-100 h-100 py-4 shadow-sm">
+                            <i class="bi bi-lightbulb fs-1"></i><span class="mt-2 d-block">Đề Xuất Tăng Cường</span>
+                            <small class="d-block opacity-75">Job đêm · cặp tuyến · what-if · tham số chi phí</small>
                         </a>
                     </div>
                     <div class="col-md-4 mb-3">
-                        <a th:href="@{/admin/users/new}" class="btn btn-outline-dark btn-lg w-100 py-4 shadow-sm">
-                            <i class="bi bi-person-plus fs-1"></i><br><span class="mt-2 d-block">Tạo Người Dùng</span>
-                        </a>
-                    </div>
-
-                    <!-- Hàng 3 -->
-                    <div class="col-md-4 mb-3">
-                        <a th:href="@{/admin/analytics}" class="btn btn-outline-primary btn-lg w-100 py-4 shadow-sm">
-                            <i class="bi bi-graph-up fs-1"></i><br><span class="mt-2 d-block">Dashboard & Analytics</span>
-                        </a>
-                    </div>
-                    <div class="col-md-4 mb-3">
-                        <a th:href="@{/admin/dispatch}" class="btn btn-outline-danger btn-lg w-100 py-4 shadow-sm">
-                            <i class="bi bi-broadcast-pin fs-1"></i><br><span class="mt-2 d-block">Bảng Điều Hành</span>
-                        </a>
-                    </div>
-                    <div class="col-md-4 mb-3">
-                        <a th:href="@{/admin/drivers}" class="btn btn-outline-info btn-lg w-100 py-4 shadow-sm">
-                            <i class="bi bi-person-badge fs-1"></i><br><span class="mt-2 d-block">Quản Lý Tài Xế</span>
-                        </a>
-                    </div>
-
-                    <!-- Hàng 4 -->
-                    <div class="col-md-4 mb-3">
-                        <a th:href="@{/admin/routes}" class="btn btn-outline-success btn-lg w-100 py-4 shadow-sm">
-                            <i class="bi bi-signpost-split fs-1"></i><br><span class="mt-2 d-block">Quản Lý Tuyến
-                                Đường</span>
-                        </a>
-                    </div>
-                    <div class="col-md-4 mb-3">
-                        <a th:href="@{/admin/incidents}" class="btn btn-outline-warning btn-lg w-100 py-4 shadow-sm">
-                            <i class="bi bi-cone-striped fs-1"></i><br><span class="mt-2 d-block">Quản Lý Sự Cố</span>
-                        </a>
-                    </div>
-                    <div class="col-md-4 mb-3">
-                        <a th:href="@{/admin/analytics/driver-recommendation}"
-                            class="btn btn-outline-primary btn-lg w-100 py-4 shadow-sm">
-                            <i class="bi bi-person-check fs-1"></i><br><span class="mt-2 d-block">Đề Xuất Tài
-                                Xế</span>
-                        </a>
-                    </div>
-
-                    <!-- Hàng 5 -->
-                    <div class="col-md-4 mb-3">
-                        <a th:href="@{/admin/analytics/forecast}"
-                            class="btn btn-outline-info btn-lg w-100 py-4 shadow-sm">
-                            <i class="bi bi-graph-up-arrow fs-1"></i><br><span class="mt-2 d-block">Dự Báo Nhu
-                                Cầu</span>
-                        </a>
-                    </div>
-                    <div class="col-md-4 mb-3">
-                        <a th:href="@{/admin/analytics/vehicle-replacement}"
-                            class="btn btn-outline-dark btn-lg w-100 py-4 shadow-sm">
-                            <i class="bi bi-bus-front fs-1"></i><br><span class="mt-2 d-block">Đề Xuất Thay
-                                Xe</span>
-                        </a>
-                    </div>
-                    <div class="col-md-4 mb-3">
-                        <a th:href="@{/admin/analytics/recommendation}"
-                            class="btn btn-outline-primary btn-lg w-100 py-4 shadow-sm">
-                            <i class="bi bi-lightbulb fs-1"></i><br><span class="mt-2 d-block">Đề Xuất Tăng
-                                Cường</span>
-                        </a>
-                    </div>
-                    <div class="col-md-4 mb-3">
-                        <a th:href="@{/admin/analytics/what-if}"
-                            class="btn btn-outline-secondary btn-lg w-100 py-4 shadow-sm">
-                            <i class="bi bi-sliders fs-1"></i><br><span class="mt-2 d-block">Mô Phỏng Kịch
-                                Bản</span>
-                        </a>
-                    </div>
-                    <div class="col-md-4 mb-3">
-                        <a th:href="@{/admin/timetable}"
-                            class="btn btn-outline-success btn-lg w-100 py-4 shadow-sm">
-                            <i class="bi bi-calendar-week fs-1"></i><br><span class="mt-2 d-block">Lịch Thường
-                                Lệ</span>
-                        </a>
-                    </div>
-                    <div class="col-md-4 mb-3">
-                        <a th:href="@{/admin/analytics/pair-plan}"
-                            class="btn btn-outline-warning btn-lg w-100 py-4 shadow-sm">
-                            <i class="bi bi-arrow-left-right fs-1"></i><br><span class="mt-2 d-block">Kế Hoạch Cặp
-                                Tuyến</span>
-                        </a>
-                    </div>
-                    <div class="col-md-4 mb-3">
-                        <a th:href="@{/admin/bookings/counter}"
-                            class="btn btn-outline-success btn-lg w-100 py-4 shadow-sm">
-                            <i class="bi bi-ticket-perforated fs-1"></i><br><span class="mt-2 d-block">Bán Vé Tại
-                                Quầy</span>
-                        </a>
-                    </div>
-                    <div class="col-md-4 mb-3">
-                        <a th:href="@{/admin/analytics/slot-outcomes}"
-                            class="btn btn-outline-dark btn-lg w-100 py-4 shadow-sm">
-                            <i class="bi bi-clipboard-data fs-1"></i><br><span class="mt-2 d-block">Khung Đã
-                                Chạy</span>
+                        <a th:href="@{/admin/analytics}" class="btn btn-outline-success btn-lg w-100 h-100 py-4 shadow-sm">
+                            <i class="bi bi-graph-up fs-1"></i><span class="mt-2 d-block">Dashboard &amp; Analytics</span>
+                            <small class="d-block opacity-75">Đội xe · chuyến · tuyến · tài xế · lấp đầy · AI</small>
                         </a>
                     </div>
                 </div>

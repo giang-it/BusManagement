@@ -19,9 +19,9 @@
                 </small>
             </div>
             <div>
-                <a th:href="@{/admin/dashboard}" class="btn btn-secondary">
-                    <i class="bi bi-arrow-left"></i> Quay lại Dashboard
-                </a>
+                <a th:href="@{/admin/dashboard}" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Quay lại Dashboard</a>
+                <!-- Chức năng liên quan: sự cố của một chuyến được ghi ở Quản lý sự cố -->
+                <a th:href="@{/admin/incidents/create}" class="btn btn-outline-warning"><i class="bi bi-cone-striped"></i> Ghi Nhận Sự Cố</a>
                 <a th:href="@{/admin/dispatch}" class="btn btn-outline-primary">
                     <i class="bi bi-arrow-clockwise"></i> Làm mới
                 </a>

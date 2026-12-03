@@ -294,13 +294,13 @@
                 <i class="bi bi-rocket-takeoff text-primary fs-4"></i>
                 Hệ Thống Điều Hành Chuyến
             </span>
-            <div class="d-flex gap-3">
-                <a href="/admin/trip-management/trips/create" class="btn btn-premium d-flex align-items-center gap-2">
-                    <i class="bi bi-plus-lg"></i> Thêm Chuyến Mới
-                </a>
-                <a href="/admin/dashboard" class="btn btn-outline-premium d-flex align-items-center gap-2">
-                    <i class="bi bi-box-arrow-left"></i> Dashboard
-                </a>
+            <div class="d-flex flex-wrap gap-3">
+                <a href="/admin/trip-management/trips/create" class="btn btn-premium d-flex align-items-center gap-2"><i class="bi bi-plus-lg"></i> Thêm Chuyến Mới</a>
+                <!-- Chức năng phụ (Lịch thường lệ, Chờ duyệt) và liên quan (Bảng điều hành) của Quản lý chuyến -->
+                <a th:href="@{/admin/timetable}" class="btn btn-outline-premium d-flex align-items-center gap-2"><i class="bi bi-calendar-week"></i> Lịch Thường Lệ</a>
+                <a th:href="@{/admin/trips/pending}" class="btn btn-outline-premium d-flex align-items-center gap-2"><i class="bi bi-check-circle"></i> Chờ Duyệt</a>
+                <a th:href="@{/admin/dispatch}" class="btn btn-outline-premium d-flex align-items-center gap-2"><i class="bi bi-broadcast-pin"></i> Bảng Điều Hành</a>
+                <a href="/admin/dashboard" class="btn btn-outline-premium d-flex align-items-center gap-2"><i class="bi bi-box-arrow-left"></i> Dashboard</a>
             </div>
         </div>
     </nav>
