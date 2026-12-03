@@ -191,7 +191,7 @@ của một số tuyến đường hiện hành!&quot;</em>.</p>
 </tr>
 <tr>
 <td>Template (lối vào)</td>
-<td><code>tpl/admin/dashboard.html:76</code></td>
+<td><code>tpl/admin/dashboard.html:79</code></td>
 <td>Nút &quot;Quản lý bến xe&quot; trên Dashboard</td>
 </tr>
 <tr>
@@ -250,7 +250,7 @@ của một số tuyến đường hiện hành!&quot;</em>.</p>
 <td>GET</td>
 <td><code>/admin/stations</code></td>
 <td><code>listStations()</code> <code>:18-22</code></td>
-<td>nút <code>dashboard.html:76</code>; mọi redirect của màn này</td>
+<td>nút <code>dashboard.html:79</code>; mọi redirect của màn này</td>
 <td><code>findAll()</code></td>
 <td>view <code>admin/station/station-list</code></td>
 </tr>
@@ -835,7 +835,7 @@ tuyến 1 thành NULL (lỗi #21).</p>
 <hr>
 <h2 id="5-cac-luong-con-lai-trace-rut-gon">§5. Các luồng còn lại — trace rút gọn</h2>
 <ul>
-<li><strong>Xem danh sách</strong> — <code>[dashboard.html:76]</code> → <code>listStations()</code> <code>:18-22</code> →
+<li><strong>Xem danh sách</strong> — <code>[dashboard.html:79]</code> → <code>listStations()</code> <code>:18-22</code> →
 <code>StationService.findAll()</code> <code>:18-20</code> → <code>JpaRepository.findAll()</code> → view <code>station-list</code>. Template
 chỉ in <code>id</code>, <code>stationName</code>, <code>address</code> (<code>station-list.html:47-50</code>) nên <strong>không</strong> chạm
 <code>routeStations</code> ⇒ không có truy vấn phụ, không cần <code>JOIN FETCH</code>. Bảng rỗng có dòng nhắc <code>:60-64</code>.</li>

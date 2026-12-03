@@ -305,7 +305,7 @@ Hai hàm `...Assistants...` áp **ba** điều kiện đầu trừ trần 8h —
 
 | Template | Chức năng |
 |---|---|
-| `admin/dashboard.html` | Trang tổng quan: tổng users, tổng buses, số trip pending |
+| `admin/dashboard.html` | Trang chủ admin: 3 thẻ số (tổng users, tổng xe, số chuyến chờ duyệt — thẻ này bấm vào mở `/admin/trips/pending`); 11 ô chức năng chính chia 3 nhóm (Danh mục, Vận hành, Hỗ trợ quyết định & báo cáo), mỗi ô ghi chức năng phụ nằm bên trong; nút "Tạo Người Dùng" trên thanh tiêu đề. Chức năng phụ mở từ header trang chính của nó (sắp lại 2026-12-03, không đổi URL nào) |
 | `admin/bus/bus-list.html`, `admin/bus/bus-form.html` | CRUD xe |
 | `admin/station/station-list.html`, `admin/station/station-form.html` | CRUD bến xe |
 | `admin/route/route-list.html`, `admin/route/route-form.html` | CRUD tuyến: lộ trình nhiều điểm dừng, loại xe phù hợp, hướng dòng khách dịp lễ |
@@ -440,7 +440,7 @@ Deliverable **trụ cột 2 (Hỗ trợ ra quyết định)** đầu tiên của
 Toàn bộ module **chỉ đọc**: không tạo chuyến, không gán ai vào đâu. Đây là ĐỀ XUẤT để Admin tự quyết, không phải phân công tự động.
 
 ### 15.1. Cấu trúc
-- **Controller:** `DriverRecommendationController` — 1 `GET` duy nhất, nhận tham số tùy chọn `?date=yyyy-MM-dd` (bỏ trống thì mặc định hôm nay, để link từ Dashboard không cần mang sẵn tham số). Chỉ inject Service, theo mẫu `AdminBusController`.
+- **Controller:** `DriverRecommendationController` — 1 `GET` duy nhất, nhận tham số tùy chọn `?date=yyyy-MM-dd` (bỏ trống thì mặc định hôm nay, để link từ trang Quản lý tài xế và Dashboard & Analytics không cần mang sẵn tham số). Chỉ inject Service, theo mẫu `AdminBusController`.
 - **Service:** `DriverRecommendationService` — `@Transactional(readOnly = true)`, inject `DriverRepository` và `TripService`.
 - **DTO:** `DriverRecommendationDto` (một tài xế được đề xuất) và `DriverRecommendationViewDto` (toàn bộ màn hình).
 - **Template:** `admin/driver-recommendation.html`.
@@ -721,7 +721,7 @@ Quyết định: QĐ-20, QĐ-22, CM-4, CM-6, CM-14, CM-17…CM-22 (`route_pairs_
 - `dto/MaintenancePlanDto` (CT7d): một ngày bảo trì dự kiến của một xe, cho kết quả lần bấm và danh sách trên trang.
 - `TripRepository.findMainTripDeparturesBetween(routeIds, from, to)`: (tuyến, giờ đi) của mọi chuyến **không** tăng cường, mọi trạng thái.
 - `RecommendationService.loadLatestPrices()` mở từ `private` thành package-private để lịch dùng **cùng** giá với màn Đề xuất (CM-20).
-- `dto/RegularTimetableViewDto`, `dto/RegularTimetableRunDto`; `templates/admin/timetable.html`; ô "Lịch Thường Lệ" trên `dashboard.html`.
+- `dto/RegularTimetableViewDto`, `dto/RegularTimetableRunDto`; `templates/admin/timetable.html`; nút "Lịch Thường Lệ" trên trang Quản lý chuyến (`trip-list.html`; trước 2026-12-03 là một ô trên `dashboard.html`).
 
 ### 20.2. Chọn tuyến (`plan()`)
 - Lượt 1, từng tuyến trong cấu hình: có trong DB; có `estimatedDuration`; có **đúng một** tuyến chiều ngược; tuyến đó cũng trong cấu hình.
@@ -769,7 +769,7 @@ Quyết định: QĐ-22 (mức M2), CM-9 (trang mới trong nhóm phân tích) �
 - `PairPlanController` — 1 `GET`, tham số `date` (ISO, tùy chọn; ngoài chân trời thì về ngày đầu). Chỉ inject Service.
 - `PairPlanService` — `build(date)`: gọi `RecommendationService.buildRecommendations()` **một lần** (cùng thẻ, cùng xe, cùng lượt đi kèm đã giữ chỗ), `ForecastService.buildForecast()` (có cache) và `TripRepository.findPlanTrips(...)` (chuyến chưa hủy của các tuyến có lịch trong ngày, kèm xe). `forecastByPair(series)`: nhóm bảng 7 ngày của màn Dự báo.
 - Cặp: các tuyến của `RegularTimetable` (cùng khoá cấu hình với lịch thường lệ và bộ sinh), ghép bằng đảo bến (CM-6); chiều "đi" là chiều rời bến nhà của đội xe.
-- `dto/PairPlanViewDto` (tổng quan, bảng từng cặp, khung, hàng xe, ô giờ, lượt), `dto/ForecastPairGroupDto`; `templates/admin/pair-plan.html`; ô "Kế Hoạch Cặp Tuyến" ở cuối lưới `dashboard.html`, nút ở màn Đề xuất, liên kết dưới bảng Dự báo.
+- `dto/PairPlanViewDto` (tổng quan, bảng từng cặp, khung, hàng xe, ô giờ, lượt), `dto/ForecastPairGroupDto`; `templates/admin/pair-plan.html`; nút ở màn Đề xuất (trước 2026-12-03 còn một ô trên `dashboard.html`), liên kết dưới bảng Dự báo.
 
 ### 21.2. Trang
 - **Tổng quan 7 ngày:** mỗi cặp, mỗi ngày — số chuyến thêm ★ đủ điều kiện, số chuyến thêm chưa xếp được, tổng lãi cả vòng; bấm ngày để xem chi tiết.

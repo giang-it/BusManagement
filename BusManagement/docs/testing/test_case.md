@@ -3326,7 +3326,7 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
 - **Tên Kịch Bản:** Happy path — số trên trang phải khớp với DB
 - **Điều kiện tiên quyết:** Có khung đã chạy xong (chuyến `COMPLETED`) trong 30 ngày, trong đó có khung có dòng đặt vé (từ 02/12/2026) và khung lịch sử không có dòng nào
 - **Các bước thực hiện:**
-  1. Mở `/admin/analytics/slot-outcomes` (hoặc ô "Khung Đã Chạy" trên Bảng điều khiển, nút "Khung đã chạy" trên màn Dự báo); bấm "30 ngày"
+  1. Mở `/admin/analytics/slot-outcomes` (hoặc nút "Khung đã chạy" trên màn Dự báo); bấm "30 ngày"
   2. Đối chiếu từng dòng bằng một câu SQL độc lập gom chuyến `COMPLETED` theo (tuyến, ngày, giờ) trong cửa sổ, cộng dòng đặt vé REFUSED của đúng khung
 - **Kết quả mong đợi:**
   - HTTP 200; cửa sổ 7 ngày tính cả hôm nay (ví dụ 27/11–03/12); `?days=5` → 7 ngày

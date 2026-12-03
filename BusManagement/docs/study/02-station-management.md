@@ -51,7 +51,7 @@ của một số tuyến đường hiện hành!"*.
 |---|---|---|
 | Template | `tpl/admin/station/station-list.html` | Bảng bến xe, flash, nút Sửa/Xóa (có `confirm()` báo trước luật chặn) |
 | Template + JS | `tpl/admin/station/station-form.html` | Form Thêm/Sửa 2 ô; khối `<script>` `:47-58` chặn submit khi ô trống |
-| Template (lối vào) | `tpl/admin/dashboard.html:76` | Nút "Quản lý bến xe" trên Dashboard |
+| Template (lối vào) | `tpl/admin/dashboard.html:79` | Nút "Quản lý bến xe" trên Dashboard |
 | Controller | `…/controller/admin/AdminStationController.java` | 6 endpoint `/admin/stations/*`; chỉ inject `StationService` |
 | Service | `…/service/StationService.java` | Tạo (tripwire id), sửa (chép 2 field), xóa (guard lộ trình) |
 | Repository | `…/repository/StationRepository.java` | `JpaRepository` + một derived query **chưa ai gọi** |
@@ -68,7 +68,7 @@ Không có `@Scheduled`, REST/`fetch()` hay `CommandLineRunner` riêng. Số dò
 
 | HTTP | URL | Controller method | Được gọi từ đâu | Service chính | Kết quả |
 |---|---|---|---|---|---|
-| GET | `/admin/stations` | `listStations()` `:18-22` | nút `dashboard.html:76`; mọi redirect của màn này | `findAll()` | view `admin/station/station-list` |
+| GET | `/admin/stations` | `listStations()` `:18-22` | nút `dashboard.html:79`; mọi redirect của màn này | `findAll()` | view `admin/station/station-list` |
 | GET | `/admin/stations/create` | `showCreateForm()` `:24-28` | nút "Thêm Bến Xe Mới" `station-list.html:20-21` | — | view `station-form` với `new Station()` |
 | POST | `/admin/stations/create` | `createStation()` `:30-39` | nút "Lưu Lại" khi `station.id == null` (`station-form.html:22`) | `createStation()` | redirect `/admin/stations` + flash |
 | GET | `/admin/stations/edit/{id}` | `showEditForm()` `:41-52` | nút "Sửa" `station-list.html:52-53` | `findById()` | view `station-form`, hoặc redirect + flash `error` |
@@ -345,7 +345,7 @@ Kịch bản này có trong test tay chính thức `docs/testing/test_case.md` T
 
 ## §5. Các luồng còn lại — trace rút gọn
 
-- **Xem danh sách** — `[dashboard.html:76]` → `listStations()` `:18-22` →
+- **Xem danh sách** — `[dashboard.html:79]` → `listStations()` `:18-22` →
   `StationService.findAll()` `:18-20` → `JpaRepository.findAll()` → view `station-list`. Template
   chỉ in `id`, `stationName`, `address` (`station-list.html:47-50`) nên **không** chạm
   `routeStations` ⇒ không có truy vấn phụ, không cần `JOIN FETCH`. Bảng rỗng có dòng nhắc `:60-64`.

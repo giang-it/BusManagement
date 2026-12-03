@@ -77,7 +77,7 @@ không đổi"*. Anh chuyển sang màn Đề xuất tăng cường: thẻ của
 
 | HTTP / trigger | URL | Controller method | Được gọi từ đâu | Service chính | Kết quả |
 |---|---|---|---|---|---|
-| GET | `/admin/analytics/forecast` | `ForecastController.viewForecast()` `:46-49` | nút "Dự báo nhu cầu" ở tab Lấp đầy (`tpl/admin/dashboard-analytics.html:409`); ô "Dự Báo Nhu Cầu" ở trang chủ admin (`tpl/admin/dashboard.html:137`) | `buildForecastPage()` `FS:218-221` | view `admin/demand-forecast` |
+| GET | `/admin/analytics/forecast` | `ForecastController.viewForecast()` `:46-49` | nút "Dự báo nhu cầu" ở tab Lấp đầy (`tpl/admin/dashboard-analytics.html:409`); ô "Dự Báo Nhu Cầu" ở trang chủ admin (`tpl/admin/dashboard.html:139`) | `buildForecastPage()` `FS:218-221` | view `admin/demand-forecast` |
 | (gọi trong Java) | — | — | `RecommendationService.buildRecommendations()` `:134` (Bài 17) | `buildForecast()` `FS:212-215` | `DemandForecastViewDto` không có phần tự chấm điểm |
 | (gọi trong Java) | — | — | `WhatIfSimulationService.simulate()` `:159` (Bài 18) | `buildForecast()` | như trên |
 | sự kiện `change` (JS) | — | — | ô chọn chuỗi `#previewSeries`, `#tetSeries` | không gọi server | biểu đồ vẽ lại chuỗi khác |
@@ -401,7 +401,7 @@ màn hình báo khi 35 ngày xem trước chạm mốc ấy (`tpl/admin/demand-f
 - **What-if (Bài 18):** `WhatIfController` → `WhatIfSimulationService.simulate()` → `buildForecast()`
   (`:159`) → nhân hệ số kịch bản vào nhu cầu → `ForecastService.tripsNeeded(nhu cầu × hệ số, ghế)`
   (`:254`). Ở 100% nhu cầu, số chuyến thêm bằng số thẻ Đề xuất vì cùng một hàm.
-- **Trang chủ admin:** `tpl/admin/dashboard.html:137` chỉ là một link tới cùng `GET`.
+- **Trang chủ admin:** `tpl/admin/dashboard.html:139` chỉ là một link tới cùng `GET`.
 - **Ô chọn chuỗi của khối Tết** `#tetSeries` (`tpl/admin/demand-forecast.html:532-539`): JS đổi dữ liệu
   bốn đường của biểu đồ Tết (vé thật, ghế đã chạy, mô hình, SN4), không gọi server.
 

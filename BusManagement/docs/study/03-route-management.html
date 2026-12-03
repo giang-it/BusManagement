@@ -187,7 +187,7 @@ sử vận hành và doanh thu phải được giữ nguyên)!&quot;</em>.</p>
 </tr>
 </thead><tbody><tr>
 <td>Template (lối vào)</td>
-<td><code>tpl/admin/dashboard.html:117</code></td>
+<td><code>tpl/admin/dashboard.html:85</code></td>
 <td>Nút &quot;Quản Lý Tuyến Đường&quot; trên Dashboard</td>
 </tr>
 <tr>
@@ -267,7 +267,7 @@ sử vận hành và doanh thu phải được giữ nguyên)!&quot;</em>.</p>
 <td>GET</td>
 <td><code>/admin/routes</code></td>
 <td><code>listRoutes()</code> <code>:22-26</code></td>
-<td>nút <code>dashboard.html:117</code>; nút &quot;Hủy Bỏ&quot; <code>route-form.html:87</code>; mọi redirect thành công</td>
+<td>nút <code>dashboard.html:85</code>; nút &quot;Hủy Bỏ&quot; <code>route-form.html:87</code>; mọi redirect thành công</td>
 <td><code>findAllWithStations()</code></td>
 <td>view <code>admin/route/route-list</code></td>
 </tr>
@@ -1290,7 +1290,7 @@ các thay đổi chưa lưu cũng mất. Flash chỉ mang câu báo lỗi, khôn
 <hr>
 <h2 id="5-cac-luong-con-lai-trace-rut-gon">§5. Các luồng còn lại — trace rút gọn</h2>
 <ul>
-<li><strong>Xem danh sách</strong> — <code>[dashboard.html:117]</code> → <code>listRoutes()</code> <code>:22-26</code> →
+<li><strong>Xem danh sách</strong> — <code>[dashboard.html:85]</code> → <code>listRoutes()</code> <code>:22-26</code> →
 <code>RouteService.findAllWithStations()</code> <code>:42-44</code> → <code>RouteRepository.findAllWithStations()</code> <code>:22-26</code>
 (JPQL <code>SELECT DISTINCT r … LEFT JOIN FETCH r.routeStations rs LEFT JOIN FETCH rs.station LEFT JOIN FETCH r.suitableBusType</code>) → view <code>route-list</code>. Template gọi nhiều hàm trên mỗi tuyến
 (<code>getDeparturePointDisplay()</code>, <code>getOrderedRouteStations()</code>, <code>suitableBusType.typeName</code>) nhưng tất

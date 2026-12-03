@@ -272,7 +272,7 @@ không đổi&quot;</em>. Anh chuyển sang màn Đề xuất tăng cường: th
 <td>GET</td>
 <td><code>/admin/analytics/forecast</code></td>
 <td><code>ForecastController.viewForecast()</code> <code>:46-49</code></td>
-<td>nút &quot;Dự báo nhu cầu&quot; ở tab Lấp đầy (<code>tpl/admin/dashboard-analytics.html:409</code>); ô &quot;Dự Báo Nhu Cầu&quot; ở trang chủ admin (<code>tpl/admin/dashboard.html:137</code>)</td>
+<td>nút &quot;Dự báo nhu cầu&quot; ở tab Lấp đầy (<code>tpl/admin/dashboard-analytics.html:409</code>); ô &quot;Dự Báo Nhu Cầu&quot; ở trang chủ admin (<code>tpl/admin/dashboard.html:139</code>)</td>
 <td><code>buildForecastPage()</code> <code>FS:218-221</code></td>
 <td>view <code>admin/demand-forecast</code></td>
 </tr>
@@ -836,7 +836,7 @@ màn hình báo khi 35 ngày xem trước chạm mốc ấy (<code>tpl/admin/dem
 <li><strong>What-if (Bài 18):</strong> <code>WhatIfController</code> → <code>WhatIfSimulationService.simulate()</code> → <code>buildForecast()</code>
 (<code>:159</code>) → nhân hệ số kịch bản vào nhu cầu → <code>ForecastService.tripsNeeded(nhu cầu × hệ số, ghế)</code>
 (<code>:254</code>). Ở 100% nhu cầu, số chuyến thêm bằng số thẻ Đề xuất vì cùng một hàm.</li>
-<li><strong>Trang chủ admin:</strong> <code>tpl/admin/dashboard.html:137</code> chỉ là một link tới cùng <code>GET</code>.</li>
+<li><strong>Trang chủ admin:</strong> <code>tpl/admin/dashboard.html:139</code> chỉ là một link tới cùng <code>GET</code>.</li>
 <li><strong>Ô chọn chuỗi của khối Tết</strong> <code>#tetSeries</code> (<code>tpl/admin/demand-forecast.html:532-539</code>): JS đổi dữ liệu
 bốn đường của biểu đồ Tết (vé thật, ghế đã chạy, mô hình, SN4), không gọi server.</li>
 </ul>

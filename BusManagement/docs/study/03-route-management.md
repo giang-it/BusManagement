@@ -54,7 +54,7 @@ sử vận hành và doanh thu phải được giữ nguyên)!"*.
 
 | Loại | File | Trách nhiệm (1 dòng) |
 |---|---|---|
-| Template (lối vào) | `tpl/admin/dashboard.html:117` | Nút "Quản Lý Tuyến Đường" trên Dashboard |
+| Template (lối vào) | `tpl/admin/dashboard.html:85` | Nút "Quản Lý Tuyến Đường" trên Dashboard |
 | Template | `tpl/admin/route/route-list.html` | Bảng tuyến: nhãn điểm đi → điểm đến, lộ trình đầy đủ, km, phút, loại xe; flash `success`/`error`/`warning` |
 | Template + JS | `tpl/admin/route/route-form.html` | Form Thêm/Sửa; khối `<script>` `:111-169` là trình sửa nhiều điểm dừng (thêm/xoá dòng, đánh số, chặn trùng bến) |
 | Controller | `…/controller/admin/AdminRouteController.java` | 6 endpoint `/admin/routes/*`; inject `RouteService` và `BusService` (chỉ để lấy danh sách loại xe) |
@@ -76,7 +76,7 @@ Không có `@Scheduled`, `fetch()`/REST hay `CommandLineRunner` riêng cho màn 
 
 | HTTP | URL | Controller method | Được gọi từ đâu | Service chính | Kết quả |
 |---|---|---|---|---|---|
-| GET | `/admin/routes` | `listRoutes()` `:22-26` | nút `dashboard.html:117`; nút "Hủy Bỏ" `route-form.html:87`; mọi redirect thành công | `findAllWithStations()` | view `admin/route/route-list` |
+| GET | `/admin/routes` | `listRoutes()` `:22-26` | nút `dashboard.html:85`; nút "Hủy Bỏ" `route-form.html:87`; mọi redirect thành công | `findAllWithStations()` | view `admin/route/route-list` |
 | GET | `/admin/routes/create` | `showCreateForm()` `:28-34` | nút "Thêm Tuyến Mới" `route-list.html:20`; redirect khi tạo lỗi | — (chỉ `addFormOptions`) | view `route-form`, `new Route()`, `selectedStationIds` rỗng |
 | POST | `/admin/routes/create` | `createRoute()` `:41-53` | nút "Lưu Tuyến" khi `route.id == null` (`route-form.html:29`, `:88`) | `createRoute(route, stationIds)` | thành công: redirect `/admin/routes` + `success`; lỗi: redirect `/admin/routes/create` + `error` |
 | GET | `/admin/routes/edit/{id}` | `showEditForm()` `:55-75` | nút "Sửa" `route-list.html:86-87`; redirect khi sửa lỗi | `findByIdWithStations(id)` | view `route-form` điền sẵn; không thấy: redirect `/admin/routes` + `error` |
@@ -523,7 +523,7 @@ các thay đổi chưa lưu cũng mất. Flash chỉ mang câu báo lỗi, khôn
 
 ## §5. Các luồng còn lại — trace rút gọn
 
-- **Xem danh sách** — `[dashboard.html:117]` → `listRoutes()` `:22-26` →
+- **Xem danh sách** — `[dashboard.html:85]` → `listRoutes()` `:22-26` →
   `RouteService.findAllWithStations()` `:42-44` → `RouteRepository.findAllWithStations()` `:22-26`
   (JPQL `SELECT DISTINCT r … LEFT JOIN FETCH r.routeStations rs LEFT JOIN FETCH rs.station LEFT JOIN
   FETCH r.suitableBusType`) → view `route-list`. Template gọi nhiều hàm trên mỗi tuyến

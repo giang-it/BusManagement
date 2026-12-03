@@ -53,7 +53,7 @@ sang bảo trì thay vì xóa.
 |---|---|---|
 | Template | `tpl/admin/bus/bus-list.html` | Bảng danh sách xe, flash message, nút Sửa/Xóa |
 | Template + JS | `tpl/admin/bus/bus-form.html` | Form dùng chung cho Thêm và Sửa; khối `<script>` `:104-115` chặn submit khi ô `required` trống |
-| Template (lối vào) | `tpl/admin/dashboard.html:83, :88` | Hai nút "Quản lý xe" và "Thêm xe" trên Dashboard |
+| Template (lối vào) | `tpl/admin/dashboard.html:67` | Ô "Quản Lý Xe" (nhóm Danh mục) trên Dashboard; nút "Thêm Xe Mới" chỉ còn trong `bus-list.html:20` |
 | Controller | `…/controller/admin/AdminBusController.java` | 6 endpoint `/admin/buses/*`; **chỉ inject Service** (mẫu chuẩn của dự án): `BusService`, và `StationService` cho ô "Bến nhà" qua một `@ModelAttribute("stations")` ở cuối lớp (CT5a) |
 | Service | `…/service/BusService.java` | Tạo / sửa / xóa có kiểm tra; là **lối ghi `buses` duy nhất từ giao diện** |
 | Repository | `…/repository/BusRepository.java` | Đọc/ghi `buses`; `findAllWithBusType()` có `JOIN FETCH` |
@@ -77,8 +77,8 @@ riêng. Chỉ có 6 endpoint HTTP.
 
 | HTTP | URL | Controller method | Được gọi từ đâu | Service chính | Kết quả |
 |---|---|---|---|---|---|
-| GET | `/admin/buses` | `listBuses()` `:19-23` | nút "Quản lý xe" `dashboard.html:83`; link "Xem tất cả" `dashboard-analytics.html:177`; link trong `incident-form.html:109`, `incident-list.html:149`; mọi redirect của màn này | `findAllWithBusType()` | view `admin/bus/bus-list` |
-| GET | `/admin/buses/create` | `showCreateForm()` `:25-31` | nút "Thêm Xe Mới" `bus-list.html:20`; nút trên `dashboard.html:88` | `findAllBusTypes()` | view `admin/bus/bus-form` với `new Bus()` |
+| GET | `/admin/buses` | `listBuses()` `:19-23` | nút "Quản lý xe" `dashboard.html:67`; link "Xem tất cả" `dashboard-analytics.html:177`; link trong `incident-form.html:109`, `incident-list.html:149`; mọi redirect của màn này | `findAllWithBusType()` | view `admin/bus/bus-list` |
+| GET | `/admin/buses/create` | `showCreateForm()` `:25-31` | nút "Thêm Xe Mới" `bus-list.html:20` | `findAllBusTypes()` | view `admin/bus/bus-form` với `new Bus()` |
 | POST | `/admin/buses/create` | `createBus()` `:33-42` | nút "Lưu Xe" khi `bus.id == null` (`bus-form.html:22`) | `saveBus()` | redirect `/admin/buses` + flash |
 | GET | `/admin/buses/edit/{id}` | `showEditForm()` `:44-57` | nút "Sửa" `bus-list.html:86-87` | `findById()`, `findAllBusTypes()` | view `bus-form`, hoặc redirect + flash `error` nếu không thấy xe |
 | POST | `/admin/buses/edit/{id}` | `updateBus()` `:59-70` | nút "Lưu Xe" khi `bus.id != null` (`bus-form.html:22`) | `updateBus(id, form)` | redirect `/admin/buses` + flash |

@@ -196,8 +196,8 @@ sang bảo trì thay vì xóa.</p>
 </tr>
 <tr>
 <td>Template (lối vào)</td>
-<td><code>tpl/admin/dashboard.html:83, :88</code></td>
-<td>Hai nút &quot;Quản lý xe&quot; và &quot;Thêm xe&quot; trên Dashboard</td>
+<td><code>tpl/admin/dashboard.html:67</code></td>
+<td>Ô &quot;Quản Lý Xe&quot; (nhóm Danh mục) trên Dashboard; nút &quot;Thêm Xe Mới&quot; chỉ còn trong <code>bus-list.html:20</code></td>
 </tr>
 <tr>
 <td>Controller</td>
@@ -281,7 +281,7 @@ riêng. Chỉ có 6 endpoint HTTP.</p>
 <td>GET</td>
 <td><code>/admin/buses</code></td>
 <td><code>listBuses()</code> <code>:19-23</code></td>
-<td>nút &quot;Quản lý xe&quot; <code>dashboard.html:83</code>; link &quot;Xem tất cả&quot; <code>dashboard-analytics.html:177</code>; link trong <code>incident-form.html:109</code>, <code>incident-list.html:149</code>; mọi redirect của màn này</td>
+<td>nút &quot;Quản lý xe&quot; <code>dashboard.html:67</code>; link &quot;Xem tất cả&quot; <code>dashboard-analytics.html:177</code>; link trong <code>incident-form.html:109</code>, <code>incident-list.html:149</code>; mọi redirect của màn này</td>
 <td><code>findAllWithBusType()</code></td>
 <td>view <code>admin/bus/bus-list</code></td>
 </tr>
@@ -289,7 +289,7 @@ riêng. Chỉ có 6 endpoint HTTP.</p>
 <td>GET</td>
 <td><code>/admin/buses/create</code></td>
 <td><code>showCreateForm()</code> <code>:25-31</code></td>
-<td>nút &quot;Thêm Xe Mới&quot; <code>bus-list.html:20</code>; nút trên <code>dashboard.html:88</code></td>
+<td>nút &quot;Thêm Xe Mới&quot; <code>bus-list.html:20</code></td>
 <td><code>findAllBusTypes()</code></td>
 <td>view <code>admin/bus/bus-form</code> với <code>new Bus()</code></td>
 </tr>

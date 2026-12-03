@@ -2101,6 +2101,27 @@ The project is evolving from a simple Bus Management System into a **thesis-leve
 - **Docs:** this roadmap §1/§2/§5/§6/§7/§8, functional spec (Scheduler: both jobs), test cases `TC_BK_013`/`014`, verify skill, `booking_decisions.md`, M-11, the two `docs/ai` prompts. `mvnw test` 370 (369 passed, 1 skipped).
 - **Phase 9 complete.** Left outside code: open the app daily until the demo (ĐV-15), the demo itself, the report.
 
+### 2026-12-03 — Admin dashboard regrouped into main functions and sub-functions (templates only) — REAL DB UNTOUCHED, COMMITTED `a0ad0ea` (docs in the commit that follows), NOT PUSHED
+- **Ask:** the dashboard had 20 flat tiles, added one per phase. The owner asked to sort them first, then implement: the dashboard keeps only the main functions; CRUD and helper screens live inside their main page, with buttons to related functions. The owner approved the proposal as given: stations and incidents stay main functions, the "Đề xuất AI" card becomes a clickable "Chuyến chờ duyệt", and the change is limited to the dashboard plus header buttons, with no shared menu fragment.
+- **Built (14 templates, no Java, no URL changed):** `dashboard.html` now shows 11 main tiles in three groups: Danh mục, Vận hành, Hỗ trợ quyết định & báo cáo. Each tile names its sub-functions. The pending card links to `/admin/trips/pending`, and "Tạo Người Dùng" moved to the top bar.
+  - **Sub-functions moved to their main page's header:**
+    - vehicle replacement → buses;
+    - driver recommendation → drivers;
+    - regular timetable and the approval queue → trip list;
+    - What-if and cost parameters → recommendation (with the existing pair-plan button);
+    - slot outcomes → forecast (button already there).
+  - **Related links added:** stations ↔ routes, trip list → dispatch board, dispatch board → "Ghi Nhận Sự Cố", forecast → recommendation.
+  - **Back buttons:** each sub page's back button returns to its main page. Vehicle replacement, driver recommendation, What-if, pair plan, slot outcomes and timetable used to go back to Analytics or the dashboard.
+  - **Label fixed:** the bus tile said "Quản Lý Loại Xe" but opens the bus list; no bus-type page exists. It now says "Quản Lý Xe". The duplicate "Thêm Xe Mới" tile was dropped (the button stays on `bus-list.html:20`).
+- **Line numbers kept:** study lessons cite the list, trip, dispatch, forecast and recommendation templates by line. Each header edit therefore keeps the file's line count: the back link went onto one line, and a comment line names the sub-functions. Every existing citation still points at the same code. The `dashboard.html` citations (lessons 01–04, 14) were renumbered. The lessons' HTML was rebuilt; the build differs from the old pages only on those lines.
+- **Verified (port 8099, real DB, nightly job off, GET only):**
+  - all 22 admin pages and one link of each of the 12 linked page patterns return 200;
+  - the expected links are present and the moved ones are gone on 15 pages;
+  - the pending card shows 2, matching the 2 non-deleted `PENDING_APPROVAL` trips (11 more are soft-deleted);
+  - headless Edge screenshots of the dashboard, trip list and bus list look right;
+  - 0 template errors in the log, and `CHECKSUM TABLE` of six tables is identical before and after.
+- **Docs:** functional spec §3 (admin home paragraph; timetable, slot outcomes and pair plan entry points), `Proj_functions_summary.md` (§11 row, §15, §20, §21), `test_case.md` (slot outcomes step), study lessons 00–04 and 14 (`00` is still untracked).
+
 ---
 
 ## 9. Developer Notes

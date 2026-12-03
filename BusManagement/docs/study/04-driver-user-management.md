@@ -52,7 +52,7 @@ vì anh A đã từng lái chuyến: *"…Hãy khóa hồ sơ (bỏ tick 'Đang 
 
 | Loại | File | Trách nhiệm (1 dòng) |
 |---|---|---|
-| Template (lối vào) | `tpl/admin/dashboard.html:110`, `:93` | Nút "Quản lý tài xế" và nút tạo tài khoản trên Dashboard |
+| Template (lối vào) | `tpl/admin/dashboard.html:73`, `:17` | Ô "Quản Lý Tài Xế" (nhóm Danh mục) và nút "Tạo Người Dùng" trên thanh tiêu đề của Dashboard |
 | Template | `tpl/admin/driver/driver-list.html` | Bảng tài xế: họ tên, username, liên hệ, bằng lái + nhãn "Hết hạn", trạng thái; nút Sửa/Xóa |
 | Template + JS | `tpl/admin/driver/driver-form.html` | Form gộp hai phần User + Driver; ô mật khẩu đổi tên giữa Thêm/Sửa; marker `_isActive`; JS `:129-140` chặn submit khi ô bắt buộc trống |
 | Template | `tpl/admin/user-form.html` | Form tạo tài khoản (username, mật khẩu, họ tên, điện thoại, vai trò) |
@@ -77,13 +77,13 @@ phía trình duyệt, không gọi server. `ADC` = `AdminDriverController.java`,
 
 | HTTP | URL | Controller method | Được gọi từ đâu | Service chính | Kết quả |
 |---|---|---|---|---|---|
-| GET | `/admin/drivers` | `ADC.listDrivers()` `:19-23` | nút `dashboard.html:110`; "Hủy Bỏ" `driver-form.html:119`; mọi redirect thành công | `findAllWithUser()` | view `admin/driver/driver-list` |
+| GET | `/admin/drivers` | `ADC.listDrivers()` `:19-23` | nút `dashboard.html:73`; "Hủy Bỏ" `driver-form.html:119`; mọi redirect thành công | `findAllWithUser()` | view `admin/driver/driver-list` |
 | GET | `/admin/drivers/create` | `ADC.showCreateForm()` `:25-30` | "Thêm Tài Xế Mới" `driver-list.html:20`; redirect khi tạo lỗi | — | view `driver-form` với `new Driver()` + `new User()` |
 | POST | `/admin/drivers/create` | `ADC.createDriver()` `:39-51` | "Lưu Tài Xế" khi `driver.userId == null` (`driver-form.html:29`) | `createDriver(user, driver)` | redirect `/admin/drivers` + `success`; lỗi: redirect `/admin/drivers/create` + `error` |
 | GET | `/admin/drivers/edit/{id}` | `ADC.showEditForm()` `:53-65` | "Sửa" `driver-list.html:84-85`; redirect khi sửa lỗi | `findById(id)` | view `driver-form` điền sẵn; không thấy: redirect `/admin/drivers` + `error` |
 | POST | `/admin/drivers/edit/{id}` | `ADC.updateDriver()` `:67-81` | "Lưu Tài Xế" khi `driver.userId != null` | `updateDriver(id, user, driver, rawPassword)` | redirect `/admin/drivers` + `success`; lỗi: redirect `/admin/drivers/edit/{id}` + `error` |
 | GET | `/admin/drivers/delete/{id}` | `ADC.deleteDriver()` `:83-92` | "Xóa" + `confirm()` `driver-list.html:86-89` | `deleteDriver(id)` | redirect `/admin/drivers` + `success`/`error` |
-| GET | `/admin/users/new` | `AC.showUserForm()` `:42-52` | nút `dashboard.html:93`; redirect khi lưu lỗi | — | view `admin/user-form`, `roles` = mọi vai trò **trừ** `ROLE_DRIVER` |
+| GET | `/admin/users/new` | `AC.showUserForm()` `:42-52` | nút `dashboard.html:17`; redirect khi lưu lỗi | — | view `admin/user-form`, `roles` = mọi vai trò **trừ** `ROLE_DRIVER` |
 | POST | `/admin/users/save` | `AC.saveUser()` `:60-69` | "Tạo tài khoản" `user-form.html:22`, `:54` | `AdminService.createNewUser(user)` | redirect `/admin/dashboard?success=user`; lỗi: redirect `/admin/users/new` + `error` |
 
 ### 2.3. Sơ đồ toàn cảnh
@@ -451,13 +451,13 @@ liệu Admin vừa gõ mất (`AdminDriverController.java:46-48`, `:76-78`).
 
 ## §5. Các luồng còn lại — trace rút gọn
 
-- **Xem danh sách tài xế** — `[dashboard.html:110]` → `listDrivers()` `:19-23` →
+- **Xem danh sách tài xế** — `[dashboard.html:73]` → `listDrivers()` `:19-23` →
   `DriverService.findAllWithUser()` `:45-47` → `DriverRepository.findAllWithUser()` `:17-18` (JPQL
   `JOIN FETCH d.user`) → `driver-list`. Nhãn "Hết hạn" dùng `driver.isLicenseValid()` **không tham số**
   = so với hôm nay (`driver-list.html:73`, `Driver.java:59-61`); `licenseExpiryDate` `null` cũng hiện
   "Hết hạn" vì `isLicenseValid` trả `false` khi ngày `null` (`Driver.java:48`).
 - **Mở form Thêm tài xế** — `[Thêm Tài Xế Mới]` → `showCreateForm()` `:25-30` → view. Không gọi service.
-- **Mở form tạo tài khoản** — `[dashboard.html:93]` → `AdminController.showUserForm()` `:42-52` →
+- **Mở form tạo tài khoản** — `[dashboard.html:17]` → `AdminController.showUserForm()` `:42-52` →
   `new User()` + `roles` = `Role.values()` lọc bỏ `ROLE_DRIVER` bằng Stream (`:48-50`) → `user-form`.
   Comment `:45-47` gọi đây là **lớp không-mời**; lớp chặn thật ở `AdminService.createNewUser()`.
 - **Lưu tài khoản** — `[user-form.html:54]` → `AdminController.saveUser()` `:60-69` →

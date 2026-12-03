@@ -184,8 +184,8 @@ vì anh A đã từng lái chuyến: <em>&quot;…Hãy khóa hồ sơ (bỏ tick
 </tr>
 </thead><tbody><tr>
 <td>Template (lối vào)</td>
-<td><code>tpl/admin/dashboard.html:110</code>, <code>:93</code></td>
-<td>Nút &quot;Quản lý tài xế&quot; và nút tạo tài khoản trên Dashboard</td>
+<td><code>tpl/admin/dashboard.html:73</code>, <code>:17</code></td>
+<td>Ô &quot;Quản Lý Tài Xế&quot; (nhóm Danh mục) và nút &quot;Tạo Người Dùng&quot; trên thanh tiêu đề của Dashboard</td>
 </tr>
 <tr>
 <td>Template</td>
@@ -283,7 +283,7 @@ phía trình duyệt, không gọi server. <code>ADC</code> = <code>AdminDriverC
 <td>GET</td>
 <td><code>/admin/drivers</code></td>
 <td><code>ADC.listDrivers()</code> <code>:19-23</code></td>
-<td>nút <code>dashboard.html:110</code>; &quot;Hủy Bỏ&quot; <code>driver-form.html:119</code>; mọi redirect thành công</td>
+<td>nút <code>dashboard.html:73</code>; &quot;Hủy Bỏ&quot; <code>driver-form.html:119</code>; mọi redirect thành công</td>
 <td><code>findAllWithUser()</code></td>
 <td>view <code>admin/driver/driver-list</code></td>
 </tr>
@@ -331,7 +331,7 @@ phía trình duyệt, không gọi server. <code>ADC</code> = <code>AdminDriverC
 <td>GET</td>
 <td><code>/admin/users/new</code></td>
 <td><code>AC.showUserForm()</code> <code>:42-52</code></td>
-<td>nút <code>dashboard.html:93</code>; redirect khi lưu lỗi</td>
+<td>nút <code>dashboard.html:17</code>; redirect khi lưu lỗi</td>
 <td>—</td>
 <td>view <code>admin/user-form</code>, <code>roles</code> = mọi vai trò <strong>trừ</strong> <code>ROLE_DRIVER</code></td>
 </tr>
@@ -1135,13 +1135,13 @@ liệu Admin vừa gõ mất (<code>AdminDriverController.java:46-48</code>, <co
 <hr>
 <h2 id="5-cac-luong-con-lai-trace-rut-gon">§5. Các luồng còn lại — trace rút gọn</h2>
 <ul>
-<li><strong>Xem danh sách tài xế</strong> — <code>[dashboard.html:110]</code> → <code>listDrivers()</code> <code>:19-23</code> →
+<li><strong>Xem danh sách tài xế</strong> — <code>[dashboard.html:73]</code> → <code>listDrivers()</code> <code>:19-23</code> →
 <code>DriverService.findAllWithUser()</code> <code>:45-47</code> → <code>DriverRepository.findAllWithUser()</code> <code>:17-18</code> (JPQL
 <code>JOIN FETCH d.user</code>) → <code>driver-list</code>. Nhãn &quot;Hết hạn&quot; dùng <code>driver.isLicenseValid()</code> <strong>không tham số</strong>
 = so với hôm nay (<code>driver-list.html:73</code>, <code>Driver.java:59-61</code>); <code>licenseExpiryDate</code> <code>null</code> cũng hiện
 &quot;Hết hạn&quot; vì <code>isLicenseValid</code> trả <code>false</code> khi ngày <code>null</code> (<code>Driver.java:48</code>).</li>
 <li><strong>Mở form Thêm tài xế</strong> — <code>[Thêm Tài Xế Mới]</code> → <code>showCreateForm()</code> <code>:25-30</code> → view. Không gọi service.</li>
-<li><strong>Mở form tạo tài khoản</strong> — <code>[dashboard.html:93]</code> → <code>AdminController.showUserForm()</code> <code>:42-52</code> →
+<li><strong>Mở form tạo tài khoản</strong> — <code>[dashboard.html:17]</code> → <code>AdminController.showUserForm()</code> <code>:42-52</code> →
 <code>new User()</code> + <code>roles</code> = <code>Role.values()</code> lọc bỏ <code>ROLE_DRIVER</code> bằng Stream (<code>:48-50</code>) → <code>user-form</code>.
 Comment <code>:45-47</code> gọi đây là <strong>lớp không-mời</strong>; lớp chặn thật ở <code>AdminService.createNewUser()</code>.</li>
 <li><strong>Lưu tài khoản</strong> — <code>[user-form.html:54]</code> → <code>AdminController.saveUser()</code> <code>:60-69</code> →
