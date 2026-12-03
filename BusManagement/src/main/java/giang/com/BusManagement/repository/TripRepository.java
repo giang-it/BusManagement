@@ -480,6 +480,17 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
        List<Object[]> findDemandHistoryByStatus(@Param("status") TripStatus status);
 
        /**
+        * Phase 9 P9-5 (ĐV-5) — như findDemandHistoryByStatus, nhưng chỉ các chuyến khởi hành trong [from, to):
+        * (routeId, departureTime, ticketsSold, totalSeats). Màn "Khung đã chạy" gom chúng theo khung đúng như
+        * dự báo. Chỉ scalar, không nạp entity (Hidden Cost #4); chuyến xóa mềm tự bị loại nhờ @SQLRestriction.
+        */
+       @Query("SELECT t.route.id, t.departureTime, t.ticketsSold, t.totalSeats FROM Trip t " +
+                     "WHERE t.status = :status AND t.totalSeats > 0 " +
+                     "AND t.departureTime >= :from AND t.departureTime < :to ORDER BY t.departureTime")
+       List<Object[]> findDemandHistoryByStatusBetween(@Param("status") TripStatus status,
+                     @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+       /**
         * PHASE 7 (bước 2) — giá vé lịch sử theo (tuyến, khung giờ) cho ước tính
         * doanh thu của Recommendation Engine.
         *

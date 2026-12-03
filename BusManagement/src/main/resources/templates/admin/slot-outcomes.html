@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Khung Đã Chạy</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+</head>
+
+<body class="bg-light">
+    <div class="container py-4">
+
+        <div class="d-flex align-items-center justify-content-between mb-3">
+            <div>
+                <h2 class="mb-0"><i class="bi bi-clipboard-data"></i> Khung đã chạy</h2>
+                <small class="text-muted">
+                    Mỗi khung đã chạy xong từ
+                    <span class="fw-semibold" th:text="${#temporals.format(view.from, 'dd/MM/yyyy')}"></span> tới
+                    <span class="fw-semibold" th:text="${#temporals.format(view.to, 'dd/MM/yyyy')}"></span>:
+                    ghế, vé, người bị từ chối, ghế trống — dự báo và điều chuyến phục vụ được bao nhiêu phần nhu cầu.
+                </small>
+            </div>
+            <div class="text-nowrap">
+                <div class="btn-group me-2">
+                    <a th:href="@{/admin/analytics/slot-outcomes(days=7)}" class="btn btn-outline-primary"
+                        th:classappend="${view.days == 7} ? 'active' : ''">7 ngày</a>
+                    <a th:href="@{/admin/analytics/slot-outcomes(days=30)}" class="btn btn-outline-primary"
+                        th:classappend="${view.days == 30} ? 'active' : ''">30 ngày</a>
+                </div>
+                <a th:href="@{/admin/analytics/forecast}" class="btn btn-outline-info me-2">
+                    <i class="bi bi-graph-up-arrow"></i> Dự báo nhu cầu
+                </a>
+                <a th:href="@{/admin/dashboard}" class="btn btn-outline-secondary">← Bảng điều khiển</a>
+            </div>
+        </div>
+
+        <!-- ── Tổng ─────────────────────────────────────────────────────────── -->
+        <div class="row g-3 mb-3" th:with="t=${view.totals}">
+            <div class="col-md-3">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-body">
+                        <div class="small text-muted">Khung đã chạy</div>
+                        <div class="fs-3 fw-bold" th:text="${t.slots}">0</div>
+                        <div class="small text-muted"><span th:text="${t.trips}">0</span> chuyến</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-body">
+                        <div class="small text-muted">Vé / ghế</div>
+                        <div class="fs-3 fw-bold">
+                            <span th:text="${t.tickets}">0</span> / <span th:text="${t.seats}">0</span>
+                        </div>
+                        <div class="small text-muted">
+                            lấp đầy <span th:text="${t.loadFactor != null} ? ${#numbers.formatDecimal(t.loadFactor, 1, 1)} + '%' : '—'">—</span>
+                            · <span th:text="${t.emptySeats}">0</span> ghế trống
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-body">
+                        <div class="small text-muted">Phục vụ được</div>
+                        <div class="fs-3 fw-bold"
+                            th:text="${t.servedShare != null} ? ${#numbers.formatDecimal(t.servedShare, 1, 1)} + '%' : '—'">—</div>
+                        <div class="small text-muted">
+                            <span th:text="${t.refused}">0</span> người bị từ chối ở
+                            <span th:text="${t.slotsWithRefusals}">0</span> khung — trên
+                            <span th:text="${t.slotsWithBookings}">0</span> khung có dữ liệu đặt vé
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-body">
+                        <div class="small text-muted">Chạy dưới một xe chuẩn</div>
+                        <div class="fs-3 fw-bold" th:text="${t.slotsBelowStandard}">0</div>
+                        <div class="small text-muted">
+                            khung · <span th:text="${t.refusedBelowStandard}">0</span> người bị từ chối ở đó
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <p class="small text-muted mb-3">
+            Khung = các chuyến đã hoàn thành cùng tuyến, ngày, giờ — cách dự báo gom; chuyến tăng cường 18:30 nằm trong
+            khung 18:00. <strong>Phục vụ được</strong> = vé ÷ (vé + người bị từ chối), chỉ trên các khung có dữ liệu đặt
+            vé. Khung hiện "—" ở cột bị từ chối là khung không có dòng đặt vé nào (lịch sử mô phỏng, khung chạy trước khi
+            có đặt vé ngày 02/12/2026): không biết có ai bị từ chối hay không, nên không tính vào tỉ lệ. Khung
+            <span class="badge text-bg-secondary">dưới xe chuẩn</span> chạy ít ghế hơn một xe chuẩn của tuyến, trong khi
+            dự báo và đề xuất đo "khung đông" theo xe chuẩn. Số khách là mô phỏng (khách ảo), cộng vé bán ở quầy.
+        </p>
+
+        <!-- ── Bảng ─────────────────────────────────────────────────────────── -->
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-0">
+                <div th:if="${#lists.isEmpty(view.rows)}" class="p-4 text-center text-muted">
+                    Chưa có khung nào chạy xong trong <span th:text="${view.days}">7</span> ngày gần nhất.
+                </div>
+                <div class="table-responsive" th:unless="${#lists.isEmpty(view.rows)}">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Ngày</th>
+                                <th>Giờ</th>
+                                <th>Tuyến</th>
+                                <th class="text-end">Chuyến</th>
+                                <th class="text-end">Ghế</th>
+                                <th class="text-end">Xe chuẩn</th>
+                                <th class="text-end">Vé</th>
+                                <th class="text-end">Bị từ chối</th>
+                                <th class="text-end">Ghế trống</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="r : ${view.rows}"
+                                th:classappend="${r.refused != null and r.refused > 0} ? 'table-warning' : ''">
+                                <td th:text="${#temporals.format(r.slotStart, 'dd/MM/yyyy')}"></td>
+                                <td th:text="${#temporals.format(r.slotStart, 'HH:mm')}"></td>
+                                <td th:text="${r.routeLabel}"></td>
+                                <td class="text-end" th:text="${r.trips}"></td>
+                                <td class="text-end">
+                                    <span th:if="${r.belowStandard}" class="badge text-bg-secondary me-1">dưới xe chuẩn</span>
+                                    <span th:text="${r.seats}"></span>
+                                </td>
+                                <td class="text-end text-muted" th:text="${r.standardSeats != null} ? ${r.standardSeats} : '—'"></td>
+                                <td class="text-end fw-semibold" th:text="${r.tickets}"></td>
+                                <td class="text-end" th:text="${r.refused != null} ? ${r.refused} : '—'"></td>
+                                <td class="text-end" th:text="${r.emptySeats}"></td>
+                            </tr>
+                        </tbody>
+                        <tfoot class="table-light fw-semibold" th:with="t=${view.totals}">
+                            <tr>
+                                <td colspan="3">Tổng: <span th:text="${t.slots}">0</span> khung</td>
+                                <td class="text-end" th:text="${t.trips}"></td>
+                                <td class="text-end" th:text="${t.seats}"></td>
+                                <td></td>
+                                <td class="text-end" th:text="${t.tickets}"></td>
+                                <td class="text-end" th:text="${t.refused}"></td>
+                                <td class="text-end" th:text="${t.emptySeats}"></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+
+</html>
