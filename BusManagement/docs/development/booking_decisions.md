@@ -101,6 +101,9 @@ Ví dụ chung [minh hoạ]: **Miền Đông → Đà Lạt, 18 giờ ngày 10/1
 - Ví dụ: khung 10/12, dự báo trượt (1 xe): 40 / 40 / 10 / 0. Dự báo trúng (2 xe): 80 / 50 / 0 / 30.
 - Trả lời câu "dự báo và điều chuyến phục vụ được bao nhiêu phần nhu cầu" cho chương đánh giá. Làm lộ ra mục 4A (khung chạy xe nhỏ hơn xe chuẩn của tuyến).
 - Chủ dự án chốt **có làm** (2026-12-02); làm sau cùng vì cần dữ liệu từ chối của ĐV-2 và ĐV-4.
+- *Cách cài ở P9-5 (2026-12-03):* màn **"Khung đã chạy"** (`/admin/analytics/slot-outcomes`, 7 hay 30 ngày), `SlotOutcomeService`. Khung = các chuyến COMPLETED cùng tuyến, ngày, giờ, như dự báo gom. Ngoài bốn cột của ĐV-5 có thêm số chuyến và **ghế xe chuẩn** của tuyến; khung có tổng ghế < một xe chuẩn mang nhãn "dưới xe chuẩn" (mục 4A). Dòng tổng: lấp đầy, **phục vụ được = vé ÷ (vé + bị từ chối)**.
+  - [CODE] Khung không có dòng đặt vé nào (lịch sử mô phỏng, khung chạy trước 02/12) hiện "—" ở cột bị từ chối và không vào tỉ lệ phục vụ: lịch sử chỉ ghi `min(khách, ghế)`, người dư không được ghi, nên coi là 0 sẽ thổi phồng tỉ lệ.
+  - Số đo trên bản sao DB thật (03/12, 7 ngày): 106 khung, lấp đầy 76,1%; 6 khung có dữ liệu đặt vé, phục vụ 89,1% (147 ÷ 165); 9 khung chạy dưới một xe chuẩn, và cả 18 người bị từ chối nằm ở một khung như vậy (tuyến 2, 12:00 ngày 02/12, xe 22 chỗ, xe chuẩn 40 chỗ).
 
 ### ĐV-6. Form quầy (F2), không làm trang khách (F3)
 
@@ -199,6 +202,7 @@ Ví dụ chung [minh hoạ]: **Miền Đông → Đà Lạt, 18 giờ ngày 10/1
 7. Không huỷ vé, không trang cho khách (ĐV-6, ĐV-14).
 8. Job 10 giây hầu như chỉ được kích hoạt bởi vé người thật (hệ quả ĐV-12).
 9. Dự báo trúng mà thẻ đề xuất bị lỗ thì vòng dự báo không được tạo, nên vẫn có người bị từ chối (lần đo GĐ6: 37/41 thẻ lỗ).
+10. **"Khung đông" đo theo ghế của xe chuẩn của tuyến, không theo xe thật chạy khung** (mục 4A, phát hiện phiên 26/11, `RecommendationService` bỏ qua khung không đông theo xe chuẩn). Khung chạy xe nhỏ hơn có thể có người bị từ chối mà dự báo không báo nóng. Màn "Khung đã chạy" (ĐV-5) làm lộ ra: ngày 02/12, tuyến 2 lúc 12:00 chạy xe 22 chỗ (xe chuẩn 40 chỗ), 18 người bị từ chối. Chưa sửa, để làm hướng phát triển.
 
 ---
 
@@ -213,3 +217,4 @@ Ví dụ chung [minh hoạ]: **Miền Đông → Đà Lạt, 18 giờ ngày 10/1
 | 2026-12-02 | P9-2: ghi cách cài F-1 (thêm `@DynamicUpdate` trên `Trip`, ngoài kế hoạch, vì gốc của F-1 rộng hơn form Sửa) và F-4 |
 | 2026-12-02 | P9-3: ghi số đo của ĐV-12 trên bản sao; ghi rằng P9-3 phải bật trên DB thật cùng P9-4 (bước đóng khung còn rót vé) |
 | 2026-12-02 | P9-4: ghi cách cài ĐV-4 (D1, mức chặn có thể dưới số ghế, nhãn "bị chặn") và ĐV-7; thêm hệ quả của ĐV-11: bước khách ảo lỗi thì lần đó không đóng khung |
+| 2026-12-03 | P9-5: ghi cách cài ĐV-5 (khung không có dữ liệu đặt vé hiện "—", không vào tỉ lệ phục vụ; cột xe chuẩn); thêm giới hạn 10 = mục 4A, có ví dụ trên dữ liệu thật |

@@ -149,6 +149,7 @@ Entry points (verified against the `@RequestMapping`s, not guessed):
 | `/admin/trips/pending` | Pending-approval queue (`AdminTripController`) |
 | `/api/admin/trips/available-resources` | JSON: `{buses, drivers, assistants}` for a window. `assistants` ⊇ `drivers` (no 8h cap on that role) |
 | `/admin/bookings/counter` | Counter sale (Phase 9 P9-2). GET `?routeId=&date=`; POST `routeId`, `slotStart` (ISO, whole hour, e.g. `2026-12-06T18:00`), `quantity`, optional `customerName`/`customerPhone`. **Writes** `bookings` and `trips.tickets_sold` — drive it on a clone. Flash classes: `alert-success` / `alert-warning` (refused) / `alert-danger` |
+| `/admin/analytics/slot-outcomes` | Slot outcomes (Phase 9 P9-5). GET `?days=7` or `30` (other numbers → 7; a non-number → 400). Read-only — safe on the real DB. Cross-check rows with SQL grouping `COMPLETED` trips by route, date, hour plus the slot's `REFUSED` booking rows |
 
 **Don't assume a controller's `@RequestMapping` base is itself a page** — all of
 these 404: `/admin/trips`, `/admin/trip-management`, `/admin/trips/create`. Only
@@ -203,7 +204,11 @@ Optional FK fields bind empty-string → `null` via `DomainClassConverter`
   job's catch-up runs AGAIN — on the real DB that is a write. Seen 2026-12-02 (P9-3 re-test): editing
   `BookingService` while the clone app ran restarted it twice and ran the catch-up twice; a "Chạy ngay"
   sent meanwhile was skipped by the job's no-overlap guard. **Stop the app before editing code**, then
-  restart it on purpose.
+  restart it on purpose. The same holds for **the owner's app**: an app started from VS Code reads the
+  main tree's `target/classes`, so a `./mvnw` build there (or a `.java` edit VS Code compiles) restarts
+  it — and with the job on, that is a catch-up on the real DB. Check `netstat` for `:8080` first; if it
+  is running, build, test and drive the clone from a worktree in the scratchpad (its own `target/`), and
+  copy the files into the main tree once at the end (P9-5, 2026-12-03).
 - **Console log is mojibake** under Git Bash (Vietnamese output) — this is the
   Windows console charset, not the app, and it was identical under the old
   `System.out`. Judge from the HTTP response and the DB, not the console text.

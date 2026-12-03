@@ -3184,7 +3184,7 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
   - "Nếu chỉ chạy chuyến có lãi" đếm theo chuyến thêm: một vòng giữ có lãi góp hai chuyến
 - **Tự động hoá:** `RecommendationHoldTest.whatIf_pairsTheSameHolds_andCountsTheSameMoney_asTheCards`
 
-## MODULE 12 — ĐẶT VÉ: BÁN VÉ TẠI QUẦY VÀ KHÁCH ẢO (Phase 9 P9-1…P9-4, 2026-12-02)
+## MODULE 12 — ĐẶT VÉ: BÁN VÉ TẠI QUẦY VÀ KHÁCH ẢO (Phase 9 P9-1…P9-5, 2026-12-02/03)
 
 > Quyết định: `docs/development/booking_decisions.md` (ĐV-1…ĐV-15). Màn `/admin/bookings/counter`. Mọi case ghi
 > vào DB: chạy trên **bản sao** (skill `verify`). Số liệu mẫu lấy từ lần kiểm 2026-12-02 trên bản sao của DB thật.
@@ -3320,6 +3320,23 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
 - **Đã chạy:** 2026-12-02, bản sao của DB thật (một khung có người bị từ chối: tuyến 2, 12:00 hôm nay, #51579 22/22, 18 khách ảo), so code trước và sau P9-4 trên cùng bản sao, job đêm tắt: bỏ dòng REFUSED → Dự báo, Đề xuất, What-if, Kế hoạch cặp tuyến giống hệt từng số; giữ dòng REFUSED → chỉ chuỗi tuyến 2 — 12:00 tăng (có ngày lên 92% xe chuẩn, cần 2 chuyến), màn Đề xuất có thêm thẻ của khung đó, các con số lãi của khung khác xê dịch vài đồng (độ phân tán nhị thức âm là chung cho mọi chuỗi)
 - **Tự động hoá:** `ForecastServiceRulesTest.refusedPeople_censorTheirSlotAtTicketsPlusRefused`; `ForecastServiceTest.refusedBookings_censorTheirSlot_andLiftTheForecast`
 
+### TC_BK_012 — Màn "Khung đã chạy": ghế, vé, người bị từ chối, ghế trống của từng khung (P9-5, ĐV-5)
+
+- **Mã TC:** TC_BK_012
+- **Tên Kịch Bản:** Happy path — số trên trang phải khớp với DB
+- **Điều kiện tiên quyết:** Có khung đã chạy xong (chuyến `COMPLETED`) trong 30 ngày, trong đó có khung có dòng đặt vé (từ 02/12/2026) và khung lịch sử không có dòng nào
+- **Các bước thực hiện:**
+  1. Mở `/admin/analytics/slot-outcomes` (hoặc ô "Khung Đã Chạy" trên Bảng điều khiển, nút "Khung đã chạy" trên màn Dự báo); bấm "30 ngày"
+  2. Đối chiếu từng dòng bằng một câu SQL độc lập gom chuyến `COMPLETED` theo (tuyến, ngày, giờ) trong cửa sổ, cộng dòng đặt vé REFUSED của đúng khung
+- **Kết quả mong đợi:**
+  - HTTP 200; cửa sổ 7 ngày tính cả hôm nay (ví dụ 27/11–03/12); `?days=5` → 7 ngày
+  - Mỗi khung một dòng, khung mới nhất trước; chuyến tăng cường 18:30 nằm trong khung 18:00 (cột Chuyến = 2)
+  - Khung có dòng đặt vé: cột bị từ chối là số (có thể 0); khung không có dòng đặt vé: "—", và không vào tỉ lệ "Phục vụ được"
+  - Khung có tổng ghế < ghế xe chuẩn của tuyến mang nhãn "dưới xe chuẩn"; ô "Chạy dưới một xe chuẩn" đếm chúng và số người bị từ chối ở đó
+  - Trang chỉ đọc: `CHECKSUM TABLE` không đổi
+- **Đã chạy:** 2026-12-03, bản sao của DB thật, job đêm tắt: 7 ngày — 106 khung, 108 chuyến, 2.892 / 3.798 (76,1%), 906 ghế trống, phục vụ 89,1% trên 6 khung có dữ liệu đặt vé, 9 khung dưới xe chuẩn với cả 18 người bị từ chối (tuyến 2, 12:00 ngày 02/12, xe 22 chỗ / xe chuẩn 40); 30 ngày — 433 khung. 106 và 433 dòng khớp từng ô với SQL độc lập
+- **Tự động hoá:** `SlotOutcomeServiceRulesTest` (3), `SlotOutcomeServiceTest` (1)
+
 ## PHỤ LỤC: MA TRẬN CHUYỂN TRẠNG THÁI FSM
 
 | Từ → Đến | ACTIVE | PENDING | DEPARTED | COMPLETED | CANCELLED |
@@ -3395,9 +3412,9 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
 > `HistoricalDataBackfillGenerateTest`; **cửa sổ ngày của danh sách chuyến** (GĐ2) có cả TC_TRIP_043
 > lẫn `TripServiceTripListTest`.
 
-> **Bổ sung 2026-12-02 (Phase 9 P9-1…P9-4):** thêm Module 12 — Đặt vé: bán vé tại quầy và khách ảo, 11 case
-> `TC_BK_001`–`TC_BK_011` (5 happy path, 6 error/edge/concurrency/regression; TC_BK_010–011 của P9-4 vừa là happy path
-> vừa khoá hồi quy). TC_TRIP_051 ghi thêm rằng luật rót vé đã thay ở P9-4. Ma trận xoá mềm ghi thêm việc đếm
+> **Bổ sung 2026-12-02/03 (Phase 9 P9-1…P9-5):** thêm Module 12 — Đặt vé: bán vé tại quầy và khách ảo, 12 case
+> `TC_BK_001`–`TC_BK_012` (6 happy path, 6 error/edge/concurrency/regression; TC_BK_010–011 của P9-4 vừa là happy path
+> vừa khoá hồi quy; TC_BK_012 là màn "Khung đã chạy" của P9-5). TC_TRIP_051 ghi thêm rằng luật rót vé đã thay ở P9-4. Ma trận xoá mềm ghi thêm việc đếm
 > vé dưới khoá. Bảng thống kê phía trên vẫn **cố ý chưa cộng thêm**, cùng lý do ghi ở dưới.
 
 > **Viết lại 2026-10-23 (đợt thiết kế lại dự báo, GĐ6, QĐ-17):** Module 10 viết lại theo đơn vị nhu cầu:
