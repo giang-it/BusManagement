@@ -1119,9 +1119,9 @@ public class TripService {
                             + " đã tồn tại — muốn sửa thì dùng chức năng Sửa chuyến.");
         }
 
-        if (trip.getArrivalTimeExpected() != null && trip.getArrivalTimeExpected().isBefore(trip.getDepartureTime())) {
-            throw new IllegalArgumentException("Thời gian đến dự kiến phải sau thời gian khởi hành!");
-        }
+        // Lỗi #28: giờ, ghế, giá kiểm ở service (validateTripInput, cuối lớp), chung với form Sửa. Chuyến của lịch thường
+        // lệ cũng lưu qua đây (CM-14) và thoả các luật này theo cách dựng; luật "giờ đi chưa qua" ở createTripFromForm.
+        validateTripInput(trip);
 
         // Kiểm tra ràng buộc cho chuyến mới (tripId = null)
         String warning = validateBusForTrip(trip.getBus(), trip, null);
@@ -1143,15 +1143,15 @@ public class TripService {
         // "xe đủ chỗ" bên dưới so với đúng số đó, và không lượt đặt nào chen vào cho tới khi lưu xong.
         existingTrip.setTicketsSold(lockedTicketsSold(existingTrip.getId()));
 
-        if (existingTrip.getArrivalTimeExpected() != null
-                && existingTrip.getArrivalTimeExpected().isBefore(existingTrip.getDepartureTime())) {
-            throw new IllegalArgumentException("Thời gian đến dự kiến phải sau thời gian khởi hành!");
-        }
-
-        if (existingTrip.getTotalSeats() < existingTrip.getTicketsSold()) {
-            throw new IllegalArgumentException("Tổng số ghế (" + existingTrip.getTotalSeats()
-                    + ") không được nhỏ hơn số vé đã bán (" + existingTrip.getTicketsSold() + ")!");
-        }
+        // Lỗi #28: giờ đi, giờ đến bắt buộc và đến SAU đi; ghế từ 1 trở lên và không ít hơn vé; giá có và không âm —
+        // validateTripInput() ở cuối lớp, chung với form Tạo. Trước bản sửa ở đây chỉ có "đến không TRƯỚC đi" (giờ đến
+        // trống thì bỏ qua) và "ghế ≥ vé"; các luật khác chỉ là required/min của HTML, nên một POST tự chế lưu được
+        // giờ đến NULL — chuyến đó vô hình với ba câu kiểm trùng lịch (vế arrivalTimeExpected > :start ra UNKNOWN).
+        // Gọi SAU dòng khoá ở trên: "ghế ≥ vé" so với số vé vừa đếm dưới khoá, nên vé vừa bán chen vào không lọt.
+        // Không có luật "giờ đi chưa qua" ở đây (ruling 2026-12-18): chuyến đang bán bị trễ vẫn phải đổi được xe —
+        // luật đó chỉ ở lối form Tạo (createTripFromForm). Hai validator bên dưới chạy trên đầu vào đã hợp lệ, nên
+        // không còn rơi vào nhánh "giờ đến null thì lấy giờ đi + 5h" của chúng.
+        validateTripInput(existingTrip);
 
         // Kiểm tra ràng buộc (loại trừ chính chuyến này)
         String warning = validateBusForTrip(existingTrip.getBus(), existingTrip, existingTrip.getId());
@@ -3117,5 +3117,60 @@ public class TripService {
      */
     private static double distanceOf(Route route) {
         return route != null && route.getDistanceKm() != null ? route.getDistanceKm() : 0.0;
+    }
+
+    // =========================================================================
+    // ĐẦU VÀO CỦA FORM TẠO, FORM SỬA — lỗi #28 (ruling của chủ dự án 2026-12-18)
+    // =========================================================================
+    //
+    // Trước bản sửa, giờ đến bắt buộc, ghế ≥ 1, giá ≥ 0 chỉ là required/min của HTML; service chỉ kiểm "đến không
+    // trước đi" khi có giờ đến. Một POST tự chế lưu được chuyến ACTIVE giờ đến NULL, −5 ghế, giá −1, 999 vé (tái hiện
+    // 2026-09-24 và 2026-12-16). Giờ đến NULL là hậu quả nặng nhất: ba câu kiểm trùng lịch (existsOverlappingTripFor…)
+    // có vế t.arrivalTimeExpected > :start, gặp NULL thì ra UNKNOWN, nên chuyến đó không bao giờ bị coi là bận. Cùng
+    // tiền lệ "form chỉ là hàng rào phía client" của #11, #16 và RouteService.validateRoute().
+
+    /**
+     * Lối lưu của form Tạo: giờ khởi hành phải SAU lúc lưu, rồi {@link #createManualTrip}. Ruling 2026-12-18 cho mục
+     * "Cần ruling (2026-09-24)": chặn giờ đi đã qua ở lối Tạo, không chặn ở form Sửa (chuyến đang bán bị trễ vẫn phải
+     * đổi được xe). "Đã qua" = không sau lúc này, cùng nghĩa với cổng của job 10 giây và lịch thường lệ.
+     *
+     * <p>Không đặt luật này trong createManualTrip(): lịch thường lệ cũng lưu qua đó (CM-14) và đã tự bỏ khung đã qua
+     * theo giờ lúc BẮT ĐẦU chạy. Kiểm lại theo đồng hồ lúc lưu thì một lần chạy vắt qua 06:00, 12:00 hay 18:00 sẽ ném
+     * ở khung vừa tới giờ, và exception đó làm cả lần chạy rollback (RegularTimetableService.assignAndActivate).
+     */
+    @Transactional
+    public String createTripFromForm(Trip trip) {
+        LocalDateTime departure = trip.getDepartureTime();
+        if (departure != null && !departure.isAfter(LocalDateTime.now())) { // null: validateTripInput báo "bắt buộc"
+            throw new IllegalArgumentException("Giờ khởi hành "
+                    + departure.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy"))
+                    + " đã qua — chỉ tạo được chuyến khởi hành sau thời điểm hiện tại!");
+        }
+        return createManualTrip(trip);
+    }
+
+    /**
+     * Đầu vào của một chuyến lưu từ form Tạo, form Sửa (lỗi #28). Ném IllegalArgumentException như mọi vi phạm đầu vào
+     * khác của lớp, TRƯỚC khi ghi gì. "Ghế ≥ vé": form Sửa gọi sau khi đã đếm vé dưới khoá; chuyến mới luôn 0 vé
+     * (controller ghim), nên ở form Tạo luật này chỉ chặn người gọi khác mang số vé lạ vào. Giờ đến phải SAU giờ đi —
+     * bằng nhau cũng bị từ chối, khớp TripRestController.
+     */
+    private static void validateTripInput(Trip trip) {
+        if (trip.getDepartureTime() == null || trip.getArrivalTimeExpected() == null) {
+            throw new IllegalArgumentException("Chuyến xe bắt buộc có thời gian khởi hành và thời gian đến dự kiến!");
+        }
+        if (!trip.getArrivalTimeExpected().isAfter(trip.getDepartureTime())) {
+            throw new IllegalArgumentException("Thời gian đến dự kiến phải sau thời gian khởi hành!");
+        }
+        if (trip.getTotalSeats() < 1) {
+            throw new IllegalArgumentException("Tổng số ghế phải từ 1 trở lên (đang là " + trip.getTotalSeats() + ")!");
+        }
+        if (trip.getTotalSeats() < trip.getTicketsSold()) {
+            throw new IllegalArgumentException("Tổng số ghế (" + trip.getTotalSeats()
+                    + ") không được nhỏ hơn số vé đã bán (" + trip.getTicketsSold() + ")!");
+        }
+        if (trip.getPrice() == null || trip.getPrice().signum() < 0) {
+            throw new IllegalArgumentException("Giá vé bắt buộc và không được âm!");
+        }
     }
 }

@@ -175,9 +175,17 @@ public class AdminTripManagementController {
             // Đặt trạng thái mặc định
             trip.setStatus(TripStatus.ACTIVE);
             trip.setExtraTrip(false);
+            // Lỗi #28: @ModelAttribute bind mọi setter của Trip, nên một POST tự chế mang được số vé, mốc mở bán, mã vòng
+            // dự báo. Chuyến mới của form chưa bán vé, chưa mở bán (changeStatusToActive đóng dấu khi null), không thuộc
+            // vòng dự báo nào, không là chuyến tăng cường của chuyến nào — ghim lại như trạng thái ở trên.
+            trip.setTicketsSold(0);
+            trip.setSaleOpenedAt(null);
+            trip.setForecastLoopId(null);
+            trip.setForecastLoopHold(null);
+            trip.setOriginalTrip(null);
 
-            // Lưu trip thông qua Service để kích hoạt Validate
-            String warning = tripService.createManualTrip(trip);
+            // Lưu qua Service để kích hoạt Validate; lối form Tạo còn chặn giờ khởi hành đã qua (#28)
+            String warning = tripService.createTripFromForm(trip);
 
             redirectAttributes.addFlashAttribute("success", "Tạo chuyến xe thành công!");
             if (warning != null) {

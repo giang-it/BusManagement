@@ -247,9 +247,9 @@ public class RegularTimetableService {
      * Máy chọn xe và kíp (đúng bộ máy của job 10 giây), qua cổng kiểm tra rồi lưu ACTIVE. Trả null
      * khi đã lưu; ngược lại là lý do không xếp được — khi đó trip KHÔNG được lưu.
      *
-     * Cổng chạy bản dry-run trước, vì lối lưu (createManualTrip) ném exception khi từ chối, mà một
-     * exception đi qua proxy giao dịch sẽ đánh dấu cả lần bấm phải rollback. Qua dry-run thì
-     * createManualTrip kiểm lại đúng các luật đó trên cùng dữ liệu, trong cùng transaction.
+     * Cổng chạy bản dry-run trước, vì lối lưu (createManualTrip) ném exception khi từ chối, mà exception qua proxy
+     * giao dịch đánh dấu cả lần bấm phải rollback. createManualTrip kiểm lại đúng các luật đó, cộng luật đầu vào (#28:
+     * giờ, ghế ≥ 1, giá) mà chuyến lịch thoả theo cách dựng — trừ ca xe lẫn tuyến cùng không có loại (0 ghế).
      */
     private String assignAndActivate(Trip trip, AvailabilityContext ctx) {
         AutoAssignResult assigned = tripService.assignRegularTrip(trip, ctx);

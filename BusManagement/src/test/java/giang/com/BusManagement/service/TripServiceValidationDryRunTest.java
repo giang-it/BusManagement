@@ -105,6 +105,8 @@ class TripServiceValidationDryRunTest {
         trip.setDepartureTime(departure);
         trip.setArrivalTimeExpected(departure.plusHours(4));
         trip.setTotalSeats(40);
+        // Lỗi #28: createManualTrip — "luồng throw" mà các test so câu báo — nay đòi giá vé trước mọi validator khác.
+        trip.setPrice(new java.math.BigDecimal("100000"));
         return trip;
     }
 

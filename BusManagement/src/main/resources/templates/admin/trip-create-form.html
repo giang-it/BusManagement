@@ -804,6 +804,12 @@
             return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
                 `T${pad(date.getHours())}:${pad(date.getMinutes())}`;
         }
+
+        // Lỗi #28 (ruling 2026-12-18): không mời giờ khởi hành đã qua — ô giờ nhận từ phút kế tiếp trở đi, đặt lại mỗi
+        // lần mở ô vì trang có thể để lâu. Đây là lớp không-mời; chặn thật ở TripService.createTripFromForm().
+        const setDepartureMin = () => { departureInput.min = toDatetimeLocalString(new Date(Date.now() + 60000)); };
+        setDepartureMin();
+        departureInput.addEventListener('focus', setDepartureMin);
     </script>
 </body>
 
