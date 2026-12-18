@@ -1660,13 +1660,13 @@ public class TripService {
      *
      * Buffer chuẩn bị xe (BUS_PREP_BUFFER_HOURS) vẫn được áp dụng đúng kiến trúc.
      *
-     * LƯU Ý: Tại thời điểm này route/distanceKm CHƯA được biết (form chưa chọn
-     * tuyến cụ thể truyền vào đây), nên không thể tính chính xác "km sau chuyến
-     * này sẽ là bao nhiêu" như validateBusForTrip(). Áp dụng isNearMaintenance(0)
-     * — tức kiểm tra tình trạng HIỆN TẠI của xe (chưa cộng thêm km chuyến) — để
-     * loại các xe đã ở vùng cảnh báo ngay từ bước hiển thị; ràng buộc đầy đủ
-     * (có tính quãng đường tuyến) vẫn được validateBusForTrip() chặn cứng ở
-     * bước lưu, đảm bảo không xe nào lách qua được.
+     * LƯU Ý: bản hai tham số này không nhận tuyến, nên chỉ loại xe đã ở vùng cảnh
+     * báo NGAY tại giờ đi (km của tuyến chưa cộng). Form Tạo gọi bản BA tham số
+     * (route pairs CT5b, ở dưới), bản đó trừ thêm xe mà km của tuyến đẩy vào vùng
+     * cảnh báo — đúng luật của validateBusForTrip(). Trước lỗi #30 (sửa
+     * 2026-12-18) form dừng ở đây, với lý do cũ "form chưa chọn tuyến" — sai, vì
+     * JS bắt chọn tuyến trước khi gọi API — nên mời cả xe mà bước lưu chắc chắn
+     * từ chối với tuyến dài (tuyến 9, 4.500 km: mọi xe).
      *
      * @param departure Thời gian khởi hành dự kiến
      * @param arrival   Thời gian đến dự kiến (đã tính từ Route.estimatedDuration)
@@ -1677,7 +1677,7 @@ public class TripService {
         LocalDateTime windowStart = departure.minusHours(BUS_PREP_BUFFER_HOURS);
         LocalDateTime windowEnd = arrival.plusHours(BUS_PREP_BUFFER_HOURS);
 
-        // Lấy tất cả xe READY (không lọc loại xe vì form này chưa biết tuyến nào)
+        // Lấy tất cả xe READY (không lọc loại xe: loại của tuyến chỉ là gợi ý — Group C(a))
         return busRepository.findAllWithBusType().stream()
                 .filter(bus -> bus.getStatus() == giang.com.BusManagement.domain.BusStatus.READY)
                 .filter(bus -> !isBusBusy(bus, windowStart, windowEnd, null))
@@ -2284,12 +2284,12 @@ public class TripService {
     }
 
     /**
-     * Bản cho form Tạo (CT5b): đúng danh sách của getAvailableBusesForTimeRange(departure, arrival),
-     * nhưng xe vừa chuỗi với chuyến định tạo trên tuyến route lên đầu. route == null (form chưa
-     * chọn tuyến) → giữ nguyên thứ tự.
+     * Bản cho form Tạo (CT5b): danh sách của bản hai tham số trừ xe mà km của tuyến đẩy vào vùng bảo trì — đúng
+     * luật validateBusForTrip, lỗi #30 — rồi xe vừa chuỗi trên tuyến route lên đầu. route == null → 0 km, giữ thứ tự.
      */
     public List<Bus> getAvailableBusesForTimeRange(LocalDateTime departure, LocalDateTime arrival, Route route) {
         List<Bus> buses = new java.util.ArrayList<>(getAvailableBusesForTimeRange(departure, arrival));
+        buses.removeIf(bus -> bus.reachesNearMaintenance(kmSinceMaintenanceAt(bus, departure) + distanceOf(route)));
         buses.sort(standingFirst(bus -> busFits(bus, route, departure, arrival, null)));
         return buses;
     }
@@ -2536,8 +2536,8 @@ public class TripService {
 
     /** Quãng đường của một chuyến theo tuyến; tuyến thiếu số km thì 0, như các luật bảo trì. */
     private static double distanceOf(Trip trip) {
-        return trip.getRoute() != null && trip.getRoute().getDistanceKm() != null ? trip.getRoute().getDistanceKm()
-                : 0.0;
+        // cùng định nghĩa với ô chọn xe của form Tạo (lỗi #30) — distanceOf(Route) ở cuối lớp
+        return distanceOf(trip.getRoute());
     }
 
     // =========================================================================
@@ -3118,5 +3118,14 @@ public class TripService {
             log.info("🗑️ Admin xóa cả vòng dự báo #{}: {}", trip.getForecastLoopId(), deleted);
         }
         return deleted;
+    }
+
+    /**
+     * Quãng đường theo tuyến; tuyến thiếu (form Tạo chưa chọn) hay thiếu số km thì 0, như các luật bảo trì. Một định
+     * nghĩa cho distanceOf(Trip) và ô chọn xe của form Tạo (lỗi #30); đặt ở cuối lớp để không xê dịch số dòng mà
+     * các bài học đang trích.
+     */
+    private static double distanceOf(Route route) {
+        return route != null && route.getDistanceKm() != null ? route.getDistanceKm() : 0.0;
     }
 }

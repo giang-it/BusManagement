@@ -350,6 +350,52 @@ class TripServiceMaintenancePlanTest {
     }
 
     // =====================================================================
+    // Lỗi #30: ô chọn xe của form Tạo cộng km của tuyến, như cổng kiểm tra
+    // =====================================================================
+
+    /**
+     * Mốc 90% là 9.000 km, tuyến 100 km. Xe E đã chạy 8.950: tại giờ đi chưa chạm mốc, nhưng sau chuyến là 9.050 —
+     * cổng từ chối, nên form Tạo (bản ba tham số, có tuyến) không được mời E. Xe F (8.850 → 8.950) thì cả hai nhận.
+     * Bản hai tham số không biết tuyến: vẫn mời E, như trước. Xe A đã chạy 8.950 nhưng có ngày bảo trì ngày mai: cho
+     * chuyến ngày kia km tính từ 0 (R2), nên form mời và cổng nhận — cùng một định nghĩa km.
+     */
+    @Test
+    void theCreateFormOffersABus_exactlyWhenTheGateWouldTakeItForThatRoute() {
+        Bus e = bus("BT-E", preferred, 8950);
+        Bus f = bus("BT-F", preferred, 8850);
+        Bus a = bus("BT-A", preferred, 8950);
+        a.setPlannedMaintenanceDate(TOMORROW);
+        flushAndClear();
+        Trip leg = candidate(out, TOMORROW.atTime(12, 0));
+        leg.setTotalSeats(22);
+        Trip later = candidate(out, TOMORROW.plusDays(1).atTime(12, 0));
+        later.setTotalSeats(22);
+
+        List<Long> offered = ids(tripService.getAvailableBusesForTimeRange(leg.getDepartureTime(),
+                leg.getArrivalTimeExpected(), leg.getRoute()));
+        assertFalse(offered.contains(e.getId()), "8.950 + 100 ≥ 9.000: form Tạo không mời");
+        assertTrue(offered.contains(f.getId()), "8.850 + 100 < 9.000: form Tạo mời");
+        assertFalse(tripService.validateBusForTripDryRun(busRepository.findById(e.getId()).orElseThrow(), leg, null)
+                .isValid(), "cổng cũng từ chối E");
+        assertTrue(tripService.validateBusForTripDryRun(busRepository.findById(f.getId()).orElseThrow(), leg, null)
+                .isValid(), "cổng cũng nhận F");
+
+        assertTrue(ids(tripService.getAvailableBusesForTimeRange(leg.getDepartureTime(), leg.getArrivalTimeExpected()))
+                .contains(e.getId()), "bản hai tham số không có tuyến: chỉ xét km tại giờ đi");
+        assertTrue(ids(tripService.getAvailableBusesForTimeRange(leg.getDepartureTime(), leg.getArrivalTimeExpected(),
+                (Route) null)).contains(e.getId()), "chưa chọn tuyến: 0 km, như bản hai tham số");
+
+        assertTrue(ids(tripService.getAvailableBusesForTimeRange(later.getDepartureTime(),
+                later.getArrivalTimeExpected(), later.getRoute())).contains(a.getId()), "R2: 0 + 100 sau ngày bảo trì");
+        assertTrue(tripService.validateBusForTripDryRun(busRepository.findById(a.getId()).orElseThrow(), later, null)
+                .isValid());
+    }
+
+    private static List<Long> ids(List<Bus> buses) {
+        return buses.stream().map(Bus::getId).toList();
+    }
+
+    // =====================================================================
 
     private AvailabilityContext context() {
         return tripService.buildAvailabilityContext(LocalDate.now().atStartOfDay(), TOMORROW.plusDays(5).atStartOfDay());

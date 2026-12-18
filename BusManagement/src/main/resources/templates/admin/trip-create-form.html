@@ -524,9 +524,9 @@
             if (!hasResources) {
                 showNoResourceAlert(
                     buses.length === 0 && drivers.length === 0
-                        ? 'Không có xe và tài xế rảnh trong khung giờ này.'
+                        ? 'Không có xe và tài xế nào dùng được cho chuyến này (bận, hay vượt mốc bảo trì / giờ lái).'
                         : buses.length === 0
-                            ? 'Không có xe nào rảnh trong khung giờ này.'
+                            ? 'Không có xe nào dùng được: xe bận trong khung giờ này, hay sẽ chạm mốc bảo trì sau tuyến này.'
                             : 'Không có tài xế nào rảnh trong khung giờ này.'
                 );
                 lockDropdowns();

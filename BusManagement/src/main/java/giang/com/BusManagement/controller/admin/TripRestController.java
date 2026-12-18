@@ -48,14 +48,14 @@ public class TripRestController {
     public ResponseEntity<Map<String, Object>> getAvailableResources(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime departure,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime arrival,
-            @RequestParam(required = false) Long routeId) { // CT5b: tuyến đã chọn — chỉ để xếp và ghi chú vị trí
+            @RequestParam(required = false) Long routeId) { // CT5b: tuyến đã chọn — xếp, ghi chú vị trí; #30: km tuyến
 
         if (arrival.isBefore(departure) || arrival.isEqual(departure)) {
             return ResponseEntity.badRequest().body(
                     Map.of("error", "Thời gian đến phải sau thời gian khởi hành"));
         }
 
-        // Lấy xe rảnh (trả về AvailableBusDto để frontend dùng data-capacity)
+        // Lấy xe rảnh và còn đủ km cho tuyến trước mốc bảo trì (lỗi #30) — frontend dùng data-capacity
         giang.com.BusManagement.domain.Route route = tripService.routeForLocation(routeId); // CT5b: để xét vị trí
         List<Map<String, Object>> buses = tripService
                 .getAvailableBusesForTimeRange(departure, arrival, route)
