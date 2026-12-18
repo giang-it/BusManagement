@@ -69,6 +69,45 @@ public class StationService {
                     "Không thể xóa bến xe này vì đang thuộc lộ trình của một số tuyến đường hiện hành!");
         }
 
+        // RÀNG BUỘC 3B (lỗi #39): chặn xóa nếu trạm đang là bến nhà của xe hay tài xế — xem refuseIfHomeStation()
+        refuseIfHomeStation(station);
+
         stationRepository.delete(station);
+    }
+
+    // ── Lỗi #39 (sửa 2026-12-18) — đặt ở cuối lớp để không xê dịch số dòng mà Bài 02 đang trích ──
+
+    private final giang.com.BusManagement.repository.BusRepository busRepository;
+    private final giang.com.BusManagement.repository.DriverRepository driverRepository;
+
+    /**
+     * RÀNG BUỘC 3B: không xóa bến đang là bến nhà của xe hay tài xế (kể cả tài xế đã khoá). Bến nhà là ô bắt buộc
+     * (QĐ-23, CM-12 trong docs/development/route_pairs_decisions.md): LocationRule đặt xe, người ở đó khi họ chưa
+     * chạy chuyến nào, bảo trì dự kiến giữ xe ở đó, và trang Quản Lý Xe, Quản Lý Tài Xế in tên bến. JDBC URL đặt
+     * foreign_key_checks=0 nên DB không chặn; xóa đi thì hai trang đó gãy giữa chừng (ObjectNotFoundException khi
+     * in tên bến). Cùng khuôn với guard lộ trình ở trên; câu báo nêu tên để Admin biết phải đổi bến nhà của ai.
+     */
+    private void refuseIfHomeStation(Station station) {
+        List<String> plates = busRepository.findByHomeStationId(station.getId()).stream()
+                .map(giang.com.BusManagement.domain.Bus::getLicensePlate).toList();
+        List<String> names = driverRepository.findByHomeStationId(station.getId()).stream()
+                .map(d -> d.getUser() != null ? d.getUser().getFullName() : "Tài xế #" + d.getUserId()).toList();
+        if (plates.isEmpty() && names.isEmpty()) {
+            return;
+        }
+        List<String> holders = new java.util.ArrayList<>();
+        if (!plates.isEmpty()) {
+            holders.add(plates.size() + " xe (" + firstFew(plates) + ")");
+        }
+        if (!names.isEmpty()) {
+            holders.add(names.size() + " tài xế (" + firstFew(names) + ")");
+        }
+        throw new RuntimeException("Không thể xóa bến xe này vì đang là bến nhà của " + String.join(" và ", holders)
+                + ". Hãy đổi bến nhà của họ ở màn Quản Lý Xe, Quản Lý Tài Xế trước!");
+    }
+
+    /** Tối đa năm tên; còn nữa thì thêm "…". */
+    private static String firstFew(List<String> names) {
+        return names.size() <= 5 ? String.join(", ", names) : String.join(", ", names.subList(0, 5)) + ", …";
     }
 }

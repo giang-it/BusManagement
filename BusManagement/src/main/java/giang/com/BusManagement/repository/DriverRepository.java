@@ -32,4 +32,11 @@ public interface DriverRepository extends JpaRepository<Driver, Long> {
      */
     @Query("SELECT COUNT(d) FROM Driver d WHERE d.isActive = true AND d.licenseExpiryDate BETWEEN :from AND :to")
     long countActiveDriversWithLicenseExpiringBetween(@Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    /**
+     * Tài xế (kể cả người đã khoá) có bến nhà là bến này, kèm tài khoản để in tên — StationService.deleteById()
+     * từ chối xoá bến đó (lỗi #39).
+     */
+    @Query("SELECT d FROM Driver d LEFT JOIN FETCH d.user WHERE d.homeStation.id = :stationId")
+    List<Driver> findByHomeStationId(@Param("stationId") Long stationId);
 }

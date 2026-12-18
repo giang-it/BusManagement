@@ -18,4 +18,7 @@ public interface BusRepository extends JpaRepository<Bus, Long> {
 
     /** Dùng cho Dashboard: đếm xe theo từng BusStatus (READY/TRAVELING/REPAIRING). */
     long countByStatus(BusStatus status);
+
+    /** Xe có bến nhà là bến này — StationService.deleteById() từ chối xoá bến đó (lỗi #39). */
+    List<Bus> findByHomeStationId(Long stationId);
 }

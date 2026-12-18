@@ -53,7 +53,7 @@
                                         class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil-square"></i> Sửa</a>
                                     <a th:href="@{/admin/stations/delete/{id}(id=${station.id})}"
                                         class="btn btn-sm btn-outline-danger"
-                                        onclick="return confirm('Hệ thống sẽ chặn xóa nếu bến xe này đang nằm trên lộ trình tuyến đường. Bạn có muốn tiếp tục?');"><i
+                                        onclick="return confirm('Hệ thống sẽ chặn xóa nếu bến xe này đang nằm trên lộ trình tuyến đường, hay đang là bến nhà của xe hoặc tài xế. Bạn có muốn tiếp tục?');"><i
                                             class="bi bi-trash"></i> Xóa</a>
                                 </td>
                             </tr>
