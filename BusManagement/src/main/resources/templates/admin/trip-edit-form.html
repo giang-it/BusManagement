@@ -135,7 +135,7 @@
                             <select id="assistantSelect" name="assistantId" class="form-select"
                                 th:disabled="${crewLock != null}">
                                 <option value="">-- Không có --</option>
-                                <option th:each="driver : ${drivers}" th:value="${driver.userId}"
+                                <option th:each="driver : ${assistants}" th:value="${driver.userId}"
                                     th:text="${driver.user?.fullName + (personNotes[driver.userId] != null ? ' — ⚠ ' + personNotes[driver.userId] : '')}"
                                     th:selected="${driver.userId == trip.assistant?.userId}">
                                 </option>

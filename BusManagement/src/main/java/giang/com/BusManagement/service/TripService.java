@@ -2201,16 +2201,6 @@ public class TripService {
         return standingFirst(person -> personFits(person, trip.getRoute(), trip.getDepartureTime(), arrival, null));
     }
 
-    /**
-     * Cho form Sửa, nơi ô chọn tài xế liệt kê MỌI tài xế (không qua getAvailable*): bản sao đã
-     * xếp người vừa chuỗi lên đầu, phần còn lại giữ nguyên thứ tự.
-     */
-    public List<Driver> withPeopleAtStartFirst(Trip trip, java.util.Collection<Driver> people) {
-        List<Driver> sorted = new java.util.ArrayList<>(people);
-        sorted.sort(fittingPeopleFirst(trip));
-        return sorted;
-    }
-
     /** "Vừa chuỗi" lên trước. Nhớ kết quả của từng phần tử để phép sắp xếp không hỏi DB lặp lại. */
     private static <T> Comparator<T> standingFirst(java.util.function.Predicate<T> fits) {
         java.util.Map<T, Boolean> memo = new java.util.IdentityHashMap<>();

@@ -288,8 +288,15 @@ public class AdminTripManagementController {
         model.addAttribute("savedCoDriverIds", savedCoDriverIds);
         model.addAttribute("routes", routeRepository.findAllWithStations());
         model.addAttribute("buses", availableBuses);
-        List<Driver> drivers = tripService.withPeopleAtStartFirst(trip, driverRepository.findAllWithUser());
+        // 🟣#3 (project_report.md, ruling 2026-12-18): ô người dùng hai danh sách đã lọc của màn Duyệt tay — tài xế
+        // (trần 8h) cho Tài xế chính, Tài xế phụ; phụ xe (không trần giờ lái) cho Phụ xe, như bài học #13 — thay vì MỌI
+        // hồ sơ, kể cả người bị khoá, hết bằng. Người ĐANG giữ vai được thêm lại vào ô của vai đó, như ô Xe ở trên.
+        // Lọc theo giờ đã lưu của chuyến, như ô Xe; đổi giờ ở form thì bước lưu vẫn kiểm lại đủ luật.
+        List<Driver> availableDrivers = tripService.getAvailableDriversForTrip(id);
+        List<Driver> drivers = withAssigned(availableDrivers, java.util.Collections.singletonList(trip.getDriver()));
         model.addAttribute("drivers", drivers);
+        model.addAttribute("assistants", withAssigned(tripService.getAvailableAssistantsForTrip(id),
+                java.util.Collections.singletonList(trip.getAssistant())));
         // Vị trí (route pairs CT5b, CM-5 cách B): ai đang ở bến đi lên đầu, ai ở bến khác có ghi chú
         Map<Long, String> personNotes = tripService.personLocationNotes(trip);
         model.addAttribute("busNotes", tripService.busLocationNotes(trip));
@@ -319,7 +326,8 @@ public class AdminTripManagementController {
         model.addAttribute("routeTimeLock", tripService.routeTimeLockReason(trip));
         model.addAttribute("crewLock", tripService.crewLockReason(trip));
 
-        List<Map<String, Object>> driversForJs = drivers.stream().map(d -> {
+        // Ô tài xế phụ (JS): cùng danh sách tài xế, cộng những người đang là tài xế phụ của chuyến
+        List<Map<String, Object>> driversForJs = withAssigned(availableDrivers, trip.getCoDrivers()).stream().map(d -> {
             Map<String, Object> map = new HashMap<>();
             map.put("userId", d.getUserId());
             map.put("fullName", d.getUser() != null ? d.getUser().getFullName() : "ID: " + d.getUserId());
@@ -558,5 +566,20 @@ public class AdminTripManagementController {
     /** "#51905, #51906" — các lượt vừa hủy / xoá cùng vòng, để câu báo nói rõ không chỉ một chuyến đổi. */
     private static String legList(List<Long> tripIds) {
         return tripIds.stream().map(tripId -> "#" + tripId).collect(java.util.stream.Collectors.joining(", "));
+    }
+
+    /**
+     * 🟣#3: danh sách đã lọc của một vai, cộng (ở cuối) những người đang giữ vai đó mà danh sách không có — cùng lý do
+     * ô Xe thêm lại xe đang gán: ô chọn phải hiện đúng lựa chọn hiện tại, kể cả khi người đó nay không còn hợp lệ
+     * (vd bị khoá sau khi chuyến đã hủy), để Admin thấy và đổi người khác. So theo userId, như ô Xe so theo id.
+     */
+    private static List<Driver> withAssigned(List<Driver> available, java.util.Collection<Driver> assigned) {
+        List<Driver> people = new java.util.ArrayList<>(available);
+        for (Driver person : assigned) {
+            if (person != null && people.stream().noneMatch(d -> d.getUserId().equals(person.getUserId()))) {
+                people.add(person);
+            }
+        }
+        return people;
     }
 }
