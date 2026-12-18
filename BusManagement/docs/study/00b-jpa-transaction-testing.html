@@ -405,7 +405,7 @@ tài xế chính và tài xế phụ nằm chung một câu <code>t.driver = :dr
 hai bảng như thế làm MySQL không dùng được index nào và phải đọc cả bảng <code>trips</code>: 63 ms một lần trên
 DB thật, form Tạo và màn Duyệt mất 23–28 giây (lỗi #35, sửa 2026-11-17). Bài học: JPQL đúng chưa
 chắc đã nhanh — muốn biết thì đo (<code>EXPLAIN</code>, <code>performance_schema</code>).</p>
-<p><strong>Kiểu 3 — Projection: chỉ lấy vài cột, trả <code>Object[]</code>.</strong> <span class="tag tag-code">CODE</span> <code>TripRepository.java:483-485</code>:</p>
+<p><strong>Kiểu 3 — Projection: chỉ lấy vài cột, trả <code>Object[]</code>.</strong> <span class="tag tag-code">CODE</span> <code>TripRepository.java:490-492</code>:</p>
 <div class="code-wrap"><pre class="code"><code class="language-java">@Query("SELECT t.route.id, t.departureTime, t.ticketsSold, t.totalSeats FROM Trip t " +
        "WHERE t.status = :status AND t.totalSeats &gt; 0 ORDER BY t.departureTime")
 List&lt;Object[]&gt; findDemandHistoryByStatus(@Param("status") TripStatus status);
@@ -476,7 +476,7 @@ dừng của nhiều tuyến, Hibernate gom <strong>20 tuyến một lần</stro
 <code>Route.java:74-78</code>: Hibernate <strong>không cho JOIN FETCH hai collection kiểu <code>List</code></strong> trong cùng một
 câu (lỗi <code>MultipleBagFetchException</code>), mà <code>Trip.coDrivers</code> đã là một <code>List</code> được fetch rồi.</p>
 <h3 id="2-5-cai-bay-cua-projection-nhieu-cot-khong-group-by">2.5. Cái bẫy của projection nhiều cột không <code>GROUP BY</code></h3>
-<p><span class="tag tag-code">CODE</span> <code>TripRepository.java:445-446</code> và <code>DashboardService.java:184-185</code>:</p>
+<p><span class="tag tag-code">CODE</span> <code>TripRepository.java:452-453</code> và <code>DashboardService.java:184-185</code>:</p>
 <div class="code-wrap"><pre class="code"><code class="language-java">@Query("SELECT SUM(t.ticketsSold), SUM(t.price * t.ticketsSold) FROM Trip t WHERE t.status IN :statuses")
 List&lt;Object[]&gt; sumTicketsSoldAndRevenueByStatuses(...);        // trả List, dù chỉ có 1 dòng
 
@@ -756,8 +756,8 @@ lựa chọn hợp lệ, JS kiểm trước.</li>
 </tr>
 </thead><tbody><tr>
 <td>Chỉ xóa chuyến theo chính sách trạng thái</td>
-<td>nút Xóa chỉ hiện khi <code>deletableIds.contains(trip.id)</code> (<code>trip-list.html:484</code>; tập tính ở <code>populateTripList()</code> <code>AdminTripManagementController.java:96-109</code>)</td>
-<td><code>TripService.deleteTrip()</code> → <code>deleteRefusalReason()</code> (<code>:1842-1849</code>)</td>
+<td>nút Xóa chỉ hiện khi <code>deletableIds.contains(trip.id)</code> (<code>trip-list.html:488</code>; tập tính ở <code>populateTripList()</code> <code>AdminTripManagementController.java:96-109</code>)</td>
+<td><code>TripService.deleteTrip()</code> → <code>deleteRefusalReason()</code> (<code>:2056-2058</code>)</td>
 </tr>
 <tr>
 <td>Chỉ đổi trạng thái theo FSM</td>
@@ -767,17 +767,17 @@ lựa chọn hợp lệ, JS kiểm trước.</li>
 <tr>
 <td>Bảng điều phối không được kích hoạt chuyến</td>
 <td>chỉ có 3 nút Xuất phát / Hủy / Hoàn thành</td>
-<td><code>BOARD_ACTIONS</code> (<code>DispatchController.java:59</code>, kiểm ở <code>:108</code>)</td>
+<td><code>BOARD_ACTIONS</code> (<code>DispatchController.java:59</code>, kiểm ở <code>:115</code>)</td>
 </tr>
 <tr>
 <td>Chỉ duyệt chuyến đang chờ duyệt</td>
 <td><code>showApproveForm()</code> không mở form cho chuyến khác <code>PENDING_APPROVAL</code> (<code>AdminTripController.java:75</code>)</td>
-<td><code>requirePendingApproval()</code> (<code>TripService.java:892</code>)</td>
+<td><code>requirePendingApproval()</code> (<code>TripService.java:981</code>)</td>
 </tr>
 <tr>
 <td>Không trùng nhân sự trên một chuyến</td>
 <td><code>validateNoDriverConflict()</code> ở JS (<code>trip-create-form.html:721</code>)</td>
-<td>&quot;Nhân sự trùng lặp&quot; trong <code>validateStaffForTrip()</code> (<code>TripService.java:1287</code>)</td>
+<td>&quot;Nhân sự trùng lặp&quot; trong <code>validateStaffForTrip()</code> (<code>TripService.java:1376</code>)</td>
 </tr>
 </tbody></table></div>
 <p><strong>Quy tắc một chiều</strong> của dự án (roadmap §8, nhắc trong nhiều javadoc): lớp không-mời được phép mời
@@ -923,7 +923,7 @@ class TripServiceStatusTransitionTest {
 </ol>
 <p>Test này là &quot;regression&quot; cho <strong>lỗi #6</strong>: trước đây double-click nút &quot;Hoàn thành&quot; cộng km hai lần, vì
 khối đồng bộ Bus chỉ xét trạng thái mới. Bản sửa là guard <code>if (trip.getStatus() == newStatus) return;</code>
-(<code>TripService.java:663</code>). Class này còn nhóm test thứ hai cho <strong>lỗi #20</strong> (<code>:275-375</code>): duyệt một
+(<code>TripService.java:736</code>). Class này còn nhóm test thứ hai cho <strong>lỗi #20</strong> (<code>:275-375</code>): duyệt một
 chuyến <code>CANCELLED</code>/<code>COMPLETED</code>/<code>DEPARTED</code> phải bị từ chối <strong>và DB không đổi gì</strong>.</p>
 <p>Test đi thành cặp có chủ đích (javadoc <code>:47-49</code>): một test chặn lỗi cộng lặp, một test
 (<code>departedToCompleted_addsRouteDistanceExactlyOnce</code>, <code>:145</code>) chứng minh luồng đúng <strong>vẫn</strong> cộng km —
@@ -1278,7 +1278,7 @@ proxy) mới mở được transaction, và transaction đó còn giữ phiên m
 <li>Nó chỉ kiểm hàm tính toán thuần <code>WhatIfSimulationService.coverableSlots()</code> — một method <code>static</code>
 package-private, không cần bean, không cần DB.</li>
 <li><code>updateTrip()</code> nạp chuyến, <code>editRefusalReason()</code> cho qua (<code>ACTIVE</code> sửa được). Pre-check ở
-<code>AdminTripManagementController.java:394</code>: <code>allowedTransitionsFrom(ACTIVE)</code> = <code>[ACTIVE, DEPARTED, CANCELLED]</code>, không chứa <code>COMPLETED</code> ⇒ flash <code>error</code> &quot;Không thể đổi trạng thái chuyến #50 từ
+<code>AdminTripManagementController.java:424</code>: <code>allowedTransitionsFrom(ACTIVE)</code> = <code>[ACTIVE, DEPARTED, CANCELLED]</code>, không chứa <code>COMPLETED</code> ⇒ flash <code>error</code> &quot;Không thể đổi trạng thái chuyến #50 từ
 [ACTIVE] sang [COMPLETED] — chưa có thay đổi nào được lưu. Các đích hợp lệ: [...]&quot; và redirect về
 form sửa. <strong>Chưa transaction nào được mở</strong> (chưa gọi service). Giá vé mới <strong>không</strong> được lưu.
 (Bình thường select trạng thái đã không liệt kê <code>COMPLETED</code> — đây là lớp không-mời; pre-check là

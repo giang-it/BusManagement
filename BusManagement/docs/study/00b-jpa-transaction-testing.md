@@ -240,7 +240,7 @@ hai bảng như thế làm MySQL không dùng được index nào và phải đ�
 DB thật, form Tạo và màn Duyệt mất 23–28 giây (lỗi #35, sửa 2026-11-17). Bài học: JPQL đúng chưa
 chắc đã nhanh — muốn biết thì đo (`EXPLAIN`, `performance_schema`).
 
-**Kiểu 3 — Projection: chỉ lấy vài cột, trả `Object[]`.** [CODE] `TripRepository.java:483-485`:
+**Kiểu 3 — Projection: chỉ lấy vài cột, trả `Object[]`.** [CODE] `TripRepository.java:490-492`:
 
 ```java
 @Query("SELECT t.route.id, t.departureTime, t.ticketsSold, t.totalSeats FROM Trip t " +
@@ -310,7 +310,7 @@ câu (lỗi `MultipleBagFetchException`), mà `Trip.coDrivers` đã là một `L
 
 ### 2.5. Cái bẫy của projection nhiều cột không `GROUP BY`
 
-[CODE] `TripRepository.java:445-446` và `DashboardService.java:184-185`:
+[CODE] `TripRepository.java:452-453` và `DashboardService.java:184-185`:
 
 ```java
 @Query("SELECT SUM(t.ticketsSold), SUM(t.price * t.ticketsSold) FROM Trip t WHERE t.status IN :statuses")
@@ -617,11 +617,11 @@ flowchart LR
 
 | Luật | Lớp không-mời | Lớp chặn thật |
 |---|---|---|
-| Chỉ xóa chuyến theo chính sách trạng thái | nút Xóa chỉ hiện khi `deletableIds.contains(trip.id)` (`trip-list.html:484`; tập tính ở `populateTripList()` `AdminTripManagementController.java:96-109`) | `TripService.deleteTrip()` → `deleteRefusalReason()` (`:1842-1849`) |
+| Chỉ xóa chuyến theo chính sách trạng thái | nút Xóa chỉ hiện khi `deletableIds.contains(trip.id)` (`trip-list.html:488`; tập tính ở `populateTripList()` `AdminTripManagementController.java:96-109`) | `TripService.deleteTrip()` → `deleteRefusalReason()` (`:2056-2058`) |
 | Chỉ đổi trạng thái theo FSM | select trạng thái ở form Sửa chỉ liệt kê `allowedTransitionsFrom()` | pre-check `:373` + `canTransition()` trong `updateTripStatus()` (`:642`) |
-| Bảng điều phối không được kích hoạt chuyến | chỉ có 3 nút Xuất phát / Hủy / Hoàn thành | `BOARD_ACTIONS` (`DispatchController.java:59`, kiểm ở `:108`) |
-| Chỉ duyệt chuyến đang chờ duyệt | `showApproveForm()` không mở form cho chuyến khác `PENDING_APPROVAL` (`AdminTripController.java:75`) | `requirePendingApproval()` (`TripService.java:892`) |
-| Không trùng nhân sự trên một chuyến | `validateNoDriverConflict()` ở JS (`trip-create-form.html:721`) | "Nhân sự trùng lặp" trong `validateStaffForTrip()` (`TripService.java:1287`) |
+| Bảng điều phối không được kích hoạt chuyến | chỉ có 3 nút Xuất phát / Hủy / Hoàn thành | `BOARD_ACTIONS` (`DispatchController.java:59`, kiểm ở `:115`) |
+| Chỉ duyệt chuyến đang chờ duyệt | `showApproveForm()` không mở form cho chuyến khác `PENDING_APPROVAL` (`AdminTripController.java:75`) | `requirePendingApproval()` (`TripService.java:981`) |
+| Không trùng nhân sự trên một chuyến | `validateNoDriverConflict()` ở JS (`trip-create-form.html:721`) | "Nhân sự trùng lặp" trong `validateStaffForTrip()` (`TripService.java:1376`) |
 
 **Quy tắc một chiều** của dự án (roadmap §8, nhắc trong nhiều javadoc): lớp không-mời được phép mời
 **ít hơn** thứ server chấp nhận, nhưng **không bao giờ được mời thứ server sẽ từ chối** — vì mời rồi
@@ -729,7 +729,7 @@ class TripServiceStatusTransitionTest {
 
 Test này là "regression" cho **lỗi #6**: trước đây double-click nút "Hoàn thành" cộng km hai lần, vì
 khối đồng bộ Bus chỉ xét trạng thái mới. Bản sửa là guard `if (trip.getStatus() == newStatus) return;`
-(`TripService.java:663`). Class này còn nhóm test thứ hai cho **lỗi #20** (`:275-375`): duyệt một
+(`TripService.java:736`). Class này còn nhóm test thứ hai cho **lỗi #20** (`:275-375`): duyệt một
 chuyến `CANCELLED`/`COMPLETED`/`DEPARTED` phải bị từ chối **và DB không đổi gì**.
 
 Test đi thành cặp có chủ đích (javadoc `:47-49`): một test chặn lỗi cộng lặp, một test
@@ -920,7 +920,7 @@ trip.setDriver(driver);
 8. Nó chỉ kiểm hàm tính toán thuần `WhatIfSimulationService.coverableSlots()` — một method `static`
    package-private, không cần bean, không cần DB.
 9. `updateTrip()` nạp chuyến, `editRefusalReason()` cho qua (`ACTIVE` sửa được). Pre-check ở
-   `AdminTripManagementController.java:394`: `allowedTransitionsFrom(ACTIVE)` = `[ACTIVE, DEPARTED,
+   `AdminTripManagementController.java:424`: `allowedTransitionsFrom(ACTIVE)` = `[ACTIVE, DEPARTED,
    CANCELLED]`, không chứa `COMPLETED` ⇒ flash `error` "Không thể đổi trạng thái chuyến #50 từ
    [ACTIVE] sang [COMPLETED] — chưa có thay đổi nào được lưu. Các đích hợp lệ: [...]" và redirect về
    form sửa. **Chưa transaction nào được mở** (chưa gọi service). Giá vé mới **không** được lưu.

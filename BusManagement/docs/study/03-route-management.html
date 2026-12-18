@@ -1422,7 +1422,7 @@ service khác bắt chước.</p>
 <tr>
 <td></td>
 <td><em>(gián tiếp, về sau)</em> <code>buses.odometer</code></td>
-<td>mỗi chuyến <code>DEPARTED</code> của tuyến, khi hoàn thành, cộng <strong>km mới</strong> (<code>TripService.java:684-688</code>) — đây là lý do có cảnh báo</td>
+<td>mỗi chuyến <code>DEPARTED</code> của tuyến, khi hoàn thành, cộng <strong>km mới</strong> (<code>TripService.java:757-761</code>) — đây là lý do có cảnh báo</td>
 </tr>
 <tr>
 <td>Xoá tuyến</td>
@@ -1538,14 +1538,14 @@ minh hoạ.)</em> Tuyến 1: 120 km, 2 chuyến <code>DEPARTED</code>. Admin s�
 (500 km, trước đây 120 km)…&quot;</em>. (Test <code>RouteServiceDistanceWarningTest:99-101</code> kiểm đúng các mẩu
 &quot;500 km&quot;, &quot;trước đây 120 km&quot;.)</li>
 <li>Một trong hai xe đang có odometer 10.000 km. Khi chuyến của nó hoàn thành, <code>updateTripStatus()</code>
-đọc <code>route.getDistanceKm()</code> <strong>lúc đó</strong> (<code>TripService.java:684-688</code>): 10.000 + 500 = <strong>10.500</strong>,
+đọc <code>route.getDistanceKm()</code> <strong>lúc đó</strong> (<code>TripService.java:757-761</code>): 10.000 + 500 = <strong>10.500</strong>,
 không phải 10.000 + 120 = 10.120. Nếu 500 là số đúng (sửa lỗi gõ) thì đây là điều mong muốn; nếu
 tuyến thật sự đổi lộ trình sau khi xe đã xuất phát, xe bị cộng thừa 380 km.</li>
 </ul>
 <p><strong>8.3. Thời lượng tuyến ⇒ số tài xế.</strong> <code>estimatedDuration</code> không tự quyết định số tài xế, nhưng nó
 sinh ra giờ đến dự kiến của chuyến (JS form tạo chuyến <code>trip-create-form.html:438</code>:
 <code>arrMs = depMs + routeDurationMinutes × 60 × 1000</code>), và <code>validateStaffForTrip()</code> tính từ đó
-(<code>TripService.java:1230-1240</code>):</p>
+(<code>TripService.java:1319-1329</code>):</p>
 <ul>
 <li>Tuyến 120 phút: 2 giờ ⇒ <code>ceil(2 / 8) = 1</code> tài xế.</li>
 <li>Tuyến 1800 phút (tuyến Hà Nội → Sài Gòn của seed, <code>DataInitializer.java:194</code>): 30 giờ ⇒
@@ -1646,8 +1646,8 @@ thống tự gợi ý dựa trên quãng đường&quot;</em> trong khi thân h�
 <h3 id="9-3-cam-bay-va-diem-la-ghi-lai-khong-sua">9.3. Cạm bẫy và điểm lạ (ghi lại, không sửa)</h3>
 <ol>
 <li><strong><code>distanceKm</code> được đọc lúc chạy, <code>estimatedDuration</code> được chụp lúc tạo chuyến.</strong> Đổi km ảnh
-hưởng ngay tới: odometer của chuyến <code>DEPARTED</code> khi hoàn thành (<code>TripService.java:684-688</code>), kiểm
-tra &quot;sắp tới hạn bảo trì&quot; khi xếp xe (<code>:1186-1188</code>, <code>:324</code>, <code>:1496-1497</code>), chi phí nhiên liệu ở Đề
+hưởng ngay tới: odometer của chuyến <code>DEPARTED</code> khi hoàn thành (<code>TripService.java:757-761</code>), kiểm
+tra &quot;sắp tới hạn bảo trì&quot; khi xếp xe (<code>:1275-1277</code>, <code>:324</code>, <code>:1585-1586</code>), chi phí nhiên liệu ở Đề
 xuất và What-if — từ CT7 của đợt cặp tuyến là một phép tính chung (<code>LoopEconomics.java:339-340</code>).
 Còn đổi phút thì <strong>chuyến cũ không đổi</strong> — chuyến lưu <code>arrivalTimeExpected</code> của riêng nó — chỉ
 chuyến tạo sau mới dùng số mới (form tạo chuyến, <code>TripService.java:157-160</code> cho chuyến tăng cường).
@@ -1732,7 +1732,7 @@ was blocked&quot;</em>).</p>
 <li>Xếp xe và kiểm tài xế (Bài 06): <code>distanceKm</code> trong kiểm tra bảo trì; giờ đến (từ
 <code>estimatedDuration</code>) quyết định số tài xế; <code>suitableBusType</code> xếp thứ tự xe.</li>
 <li>Tạo chuyến thủ công (Bài 07): dropdown tuyến đọc <code>routeRepository.findAllWithStations()</code> <strong>thẳng
-từ controller</strong> (<code>AdminTripManagementController.java:127</code>, <code>:290</code>) — anti-pattern đã biết
+từ controller</strong> (<code>AdminTripManagementController.java:127</code>, <code>:298</code>) — anti-pattern đã biết
 (roadmap §9, <code>project_report.md</code> Warn #4), không đi qua <code>RouteService</code>.</li>
 <li>Chuyến tăng cường (Bài 08): giờ đến = khởi hành + <code>estimatedDuration</code> (<code>TripService.java:157-160</code>).</li>
 <li>Dashboard, Dự báo, Đề xuất, What-if (Bài 12, 14, 17, 18): đều đọc <code>findAllWithStations()</code>
@@ -1784,7 +1784,7 @@ trước khi <code>INSERT</code> (roadmap §9: <em>&quot;so the re-inserted rows
 xảy ra sau đó vẫn rollback được.</p>
 <p><strong>6. (Vì sao) Sửa quãng đường khi xe đang chạy, sao hệ thống không chặn?</strong>
 Vì <code>updateTripStatus()</code> cộng <code>route.distanceKm</code> vào odometer <strong>lúc hoàn thành</strong>
-(<code>TripService.java:684-688</code>), nên số mới sẽ áp cho chuyến đang chạy. Nếu Admin đang sửa lỗi gõ thì
+(<code>TripService.java:757-761</code>), nên số mới sẽ áp cho chuyến đang chạy. Nếu Admin đang sửa lỗi gõ thì
 đó là điều đúng; nếu tuyến thật sự đổi thì sai — hệ thống không phân biệt được. Chủ dự án chọn
 <strong>cảnh báo</strong>: lưu như thường và hiện số chuyến bị ảnh hưởng, km cũ và mới
 (<code>RouteService.java:124-133</code>). Chụp km vào chuyến lúc xuất phát sẽ cần thêm cột, trái nguyên tắc

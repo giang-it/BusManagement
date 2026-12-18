@@ -82,6 +82,7 @@ Ví dụ chung [minh hoạ]: **Miền Đông → Đà Lạt, 18 giờ ngày 10/1
 3. **Chặn huỷ chuyến đang bán đã có vé.** Dự án không có hoàn vé; huỷ chuyến đang có 12 vé thì 12 dòng đặt vé trỏ vào chuyến đã huỷ.
    - [CODE] Luật chặn **xoá** đã có (`TripService.java:1905`); luật chặn **huỷ** chưa có.
    - [CODE] Mọi chỗ máy tự huỷ chuyến chỉ đụng chuyến **chờ duyệt** (chưa có vé): đóng khung (`SimulatedOperations.java:111-112`), vòng dự báo (`ForecastLoopService.java:116`), Admin từ chối (`TripService.java:1470, 2706`). Nên luật mới không làm hỏng job đêm.
+   - **Bổ sung 2026-12-18 (lỗi #38, ruling của chủ dự án): chuyến đã có vé cũng không đổi tuyến, giờ đi, giờ đến.** Mỗi dòng đặt vé ghi tuyến và khung giờ lúc khách mua; ĐV-3 ban đầu chỉ chặn huỷ, xoá, nên form Sửa vẫn dời được chuyến có vé sang khung khác, tuyến khác. Nay `TripService.updateManualTrip(trip, before)` đếm vé dưới khoá (cùng khoá với F-1) và từ chối mọi thay đổi tuyến, giờ trước khi ghi; giá, số ghế (≥ vé), xe và kíp vẫn đổi được. Cần giờ khác thì phải chạy đúng giờ đã bán — dời chuyến kèm báo khách, chuyển vé là hướng phát triển.
 
 ### ĐV-4. Dự báo dùng số bị từ chối (D1)
 

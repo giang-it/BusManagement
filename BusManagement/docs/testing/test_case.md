@@ -397,6 +397,29 @@
 
 ---
 
+### TC_STA_007 — Xóa bến xe: Chặn khi bến đang là bến nhà của xe hay tài xế (lỗi #39)
+
+- **Mã TC:** TC_STA_007
+- **Tên Kịch Bản:** Error + lối ra — bến nhà là ô bắt buộc của xe, tài xế (QĐ-23, CM-12); DB không chặn (`foreign_key_checks=0`) nên service phải chặn
+- **Điều kiện tiên quyết:** Một bến không thuộc tuyến nào
+- **Các bước thực hiện:**
+  1. Form Sửa một xe: chọn bến đó làm Bến Nhà, lưu. Form Sửa một tài xế: cũng vậy
+  2. Danh sách bến: bấm Xóa ở bến đó
+  3. Mở `/admin/buses` và `/admin/drivers`
+  4. Đổi Bến Nhà của xe về bến cũ; Xóa lại
+  5. Đổi Bến Nhà của tài xế về bến cũ; Xóa lại
+- **Kết quả mong đợi:**
+  - Hộp xác nhận: *"Hệ thống sẽ chặn xóa nếu bến xe này đang nằm trên lộ trình tuyến đường, hay đang là bến nhà của xe hoặc tài xế. Bạn có muốn tiếp tục?"*
+  - Bước 2: `flash[error]` = *"Lỗi: Không thể xóa bến xe này vì đang là bến nhà của 1 xe (…) và 1 tài xế (…). Hãy đổi bến nhà của họ ở màn Quản Lý Xe, Quản Lý Tài Xế trước!"*; bến còn trong DB. Nhiều hơn năm xe hay năm tài xế thì câu báo vẫn đếm đủ, chỉ nêu năm tên kèm "…"
+  - Bước 3: cả hai trang hiện đủ (trước bản sửa: thân trang bị cắt, log `ObjectNotFoundException`)
+  - Bước 4: vẫn bị chặn, câu báo chỉ còn nêu tài xế
+  - Bước 5: *"Xóa bến xe thành công!"*
+  - Bến thuộc tuyến (TC_STA_004) vẫn nhận câu báo lộ trình như cũ, kể cả khi nó cũng là bến nhà
+- **Đã chạy:** 2026-12-18 trên bản sao DB thật: bến #13 tạo ở form, xe 12 và tài xế 7 (*TX Rảnh 0h (A6)*) chọn #13 qua form Sửa — đúng từng kết quả trên; bến #3 (Miền Đông) vẫn nhận câu báo lộ trình
+- **Tự động hoá:** `StationServiceDeleteTest` (5 test)
+
+---
+
 <a name="module-3"></a>
 ## MODULE 3: QUẢN LÝ CHUYẾN XE THỦ CÔNG & MÁY TRẠNG THÁI (FSM)
 **Controller:** `AdminTripManagementController` — `@RequestMapping("/admin/trip-management")`  
@@ -467,7 +490,30 @@
 
 ---
 
+### TC_FSM_003a — API tài nguyên rảnh: xe được mời khi và chỉ khi bước lưu nhận nó cho tuyến đã chọn (lỗi #30)
+
+- **Mã TC:** TC_FSM_003a
+- **Tên Kịch Bản:** Một chiều — form Tạo không mời xe mà km của tuyến đẩy vào vùng cảnh báo bảo trì (≥ 90% ngưỡng)
+- **Điều kiện tiên quyết:** Một ngày mọi xe rảnh; các tuyến dài 1.700 km (6), 1.800 km (8), 4.500 km (9) và một tuyến 300 km; ngưỡng 5.000 km, mốc 4.500 km
+- **Các bước thực hiện:**
+  1. `GET /api/admin/trips/available-resources?departure=…&arrival=…` (không `routeId`), rồi cùng khung với `routeId` = 6, 8, 9 và tuyến 300 km
+  2. POST tạo chuyến tuyến 6 với một xe có trong danh sách bước 1 không `routeId` nhưng không có trong danh sách tuyến 6
+  3. POST tạo chuyến tuyến 6 với một xe có trong danh sách tuyến 6
+- **Kết quả mong đợi:**
+  - Bước 1: danh sách có `routeId` = danh sách không `routeId` trừ đúng các xe có km từ lần bảo trì + km tuyến ≥ 4.500 (xe có ngày bảo trì dự kiến trước chuyến tính từ 0 km). Tuyến 4.500 km: không xe nào; tuyến 300 km: không bỏ xe nào
+  - Bước 2: *"Lỗi: Xe … sẽ SẮP/QUÁ ngưỡng bảo trì (5000km) sau chuyến này …"*
+  - Bước 3: không bị từ chối vì bảo trì
+  - Form Tạo: khi danh sách xe rỗng, câu báo nói *"Không có xe nào dùng được: xe bận trong khung giờ này, hay sẽ chạm mốc bảo trì sau tuyến này."*
+- **Đã chạy:** 2026-12-18 trên bản sao DB thật, khởi hành 10/01/2027 06:00: không `routeId` 17 xe; tuyến 6 bỏ xe 2, 10, 11, 12, 20, 23; tuyến 8 bỏ thêm xe 1; tuyến 9 → 0 xe; tuyến 2 → đủ 17; xe 15 (3.600 km, ngày bảo trì 19/12) vẫn được mời. Tạo tuyến 6 với xe 12 → bị từ chối như trên; với xe 1 (2.740 + 1.700 < 4.500) → *"Tạo chuyến xe thành công!"*
+- **Tự động hoá:** `TripServiceMaintenancePlanTest.theCreateFormOffersABus_exactlyWhenTheGateWouldTakeItForThatRoute`
+
+---
+
 ### NHÓM 3.2: RÀNG BUỘC TẠO CHUYẾN THỦ CÔNG
+
+> **Ghi chú 2026-12-18 (lỗi #28):** lối Tạo nay từ chối giờ khởi hành đã qua (TC_FSM_005b). Các ngày cố định trong
+> nhóm này (`2026-08-01…`) là ảnh chụp lúc viết; khi chạy lại, dùng một ngày sau hôm nay, giữ nguyên giờ và độ dài
+> chuyến.
 
 ### TC_FSM_004 — Tạo chuyến thủ công: Happy path hợp lệ (chuyến ngắn < 8h)
 
@@ -504,6 +550,56 @@
   - `throw new IllegalArgumentException("Thời gian đến dự kiến phải sau thời gian khởi hành!")`
   - Controller catch Exception → `flash[error]` = `"Lỗi: Thời gian đến dự kiến phải sau thời gian khởi hành!"`
   - Redirect về `/admin/trip-management/trips/create`
+- **Cập nhật 2026-12-18 (lỗi #28):** điều kiện nay là `!arrival.isAfter(departure)` trong
+  `TripService.validateTripInput()`, nên giờ đến **bằng** giờ khởi hành cũng bị từ chối, cùng câu báo — khớp API
+  `available-resources` (TC_FSM_002).
+
+---
+
+### TC_FSM_005a — Tạo / sửa chuyến: dữ liệu đầu vào kiểm ở service, không chỉ ở HTML (lỗi #28)
+
+- **Mã TC:** TC_FSM_005a
+- **Tên Kịch Bản:** POST tự chế bỏ qua `required`/`min` của form
+- **Điều kiện tiên quyết:** Một tuyến, một xe, một tài xế rảnh; ngày khởi hành sau hôm nay
+- **Các bước thực hiện:**
+  1. `POST /admin/trip-management/trips/create` **không** gửi `arrivalTimeExpected`
+  2. `POST …/create` với `totalSeats=-5&price=-1&ticketsSold=999`
+  3. `POST …/create` hợp lệ, kèm `ticketsSold=7&saleOpenedAt=2020-01-01T00:00&forecastLoopId=999`
+  4. Form Sửa một chuyến: xoá giờ đến, hay giá `-1`, hay ghế `0`, rồi Lưu
+- **Kết quả mong đợi:**
+  - Bước 1 → `flash[error]` *"Lỗi: Chuyến xe bắt buộc có thời gian khởi hành và thời gian đến dự kiến!"*, không
+    dòng nào được ghi. Trước bản sửa: chuyến `ACTIVE` giờ đến NULL, không câu kiểm trùng lịch nào thấy nó.
+  - Bước 2 → *"Lỗi: Tổng số ghế phải từ 1 trở lên (đang là -5)!"*, không dòng nào được ghi.
+  - Bước 3 → *"Tạo chuyến xe thành công!"*; trong DB `tickets_sold = 0`, `forecast_loop_id` NULL, `sale_opened_at`
+    = lúc lưu (controller đặt cứng các trường của chuyến mới; `changeStatusToActive()` đóng dấu).
+  - Bước 4 → câu báo tương ứng, *"Chưa có thay đổi nào…"* không áp dụng ở đây: lỗi ném trước khi ghi nên chuyến
+    giữ nguyên.
+  - Giá `0` (chuyến miễn phí) hợp lệ.
+- **Tự động:** `TripServiceTripInputTest` (service: giờ đến thiếu, giờ đến = giờ đi, ghế 0 / âm, vé > ghế, giá
+  thiếu / âm, chuyến hợp lệ kể cả giá 0, form Sửa xoá giờ đến / giá âm / ghế 0).
+
+---
+
+### TC_FSM_005b — Tạo chuyến: chặn giờ khởi hành đã qua — chỉ ở lối Tạo (ruling 2026-12-18)
+
+- **Mã TC:** TC_FSM_005b
+- **Tên Kịch Bản:** Admin tạo chuyến có giờ khởi hành sớm hơn hiện tại
+- **Điều kiện tiên quyết:** Có một chuyến `ACTIVE` đã quá giờ khởi hành (nhóm "Trễ Giờ" của Bảng điều hành)
+- **Các bước thực hiện:**
+  1. Mở form Tạo, bấm vào ô giờ khởi hành
+  2. `POST /admin/trip-management/trips/create` hợp lệ trừ giờ khởi hành = hôm qua 08:00
+  3. Form Sửa của chuyến `ACTIVE` đã quá giờ: đổi xe sang một xe rảnh, Lưu
+- **Kết quả mong đợi:**
+  - Bước 1 → ô giờ không cho chọn thời điểm trước phút kế tiếp (`min`; lớp không-mời).
+  - Bước 2 → *"Lỗi: Giờ khởi hành 08:00 dd/MM/yyyy đã qua — chỉ tạo được chuyến khởi hành sau thời điểm hiện
+    tại!"*, không dòng nào được ghi (`TripService.createTripFromForm`).
+  - Bước 3 → *"Cập nhật chuyến xe thành công!"*: form Sửa **không** chặn giờ đã qua — chuyến đang bán bị trễ vẫn
+    phải đổi được xe.
+- **Vì sao luật không nằm trong `createManualTrip`:** lịch thường lệ cũng lưu qua đó (CM-14) và tự bỏ khung đã qua
+  theo `now` chụp đầu lượt chạy; một lượt vắt qua 06:00 sẽ ném lỗi và rollback cả lượt.
+- **Tự động:** `TripServiceTripInputTest.theCreateForm_refusesADepartureThatHasPassed`,
+  `theClockRuleLivesOnTheCreateFormPathOnly_notInTheSharedSavePath`,
+  `edit_ofATripWhoseDepartureHasPassed_isStillSaved`.
 
 ---
 
@@ -840,6 +936,38 @@
     - `trips`: `status = 'COMPLETED'`
     - `buses` (row id=2): `status = 'READY'` ← **quan trọng nhất**
   - Xe sẵn sàng được tái sử dụng cho chuyến tiếp theo
+- **Ghi chú (lỗi #29, 2026-12-18):** `READY` chỉ khi xe **không còn** chuyến `DEPARTED` nào khác; còn thì xe giữ
+  `TRAVELING` (odometer vẫn cộng) — xem TC_FSM_023a.
+
+---
+
+### TC_FSM_023a — Xe chưa về từ chuyến trước thì chưa Xuất phát chuyến sau; ghi bù chuyến sớm giữ xe `TRAVELING` (lỗi #29, ruling V3)
+
+- **Mã TC:** TC_FSM_023a
+- **Tên Kịch Bản:** Error + không-mời + regression — một xe, một chuyến trên đường
+- **Điều kiện tiên quyết:** Xe X có hai chuyến `ACTIVE` không giao giờ: P (sớm) và Q (muộn). Chạy trên **bản sao**
+- **Các bước thực hiện:**
+  1. Bảng điều hành: Xuất phát P
+  2. Xem Bảng điều hành; Xuất phát Q (bấm, hoặc POST tay `/admin/dispatch/status`)
+  3. Form Sửa của Q: chọn trạng thái `DEPARTED`, Lưu
+  4. Hoàn thành P; xem lại Bảng điều hành; Xuất phát Q
+  5. Biến thể ghi bù: P và Q đều `ACTIVE`, Xuất phát Q trước, rồi Xuất phát và Hoàn thành P
+- **Kết quả mong đợi:**
+  - Bước 2: dòng của Q (và mọi chuyến sau của xe X trong cửa sổ) **không** có nút "Xuất phát" mà có nhãn "Xe chưa về";
+    di chuột thấy lý do. POST tay → *"Không thể đổi trạng thái: Xe X vẫn đang chạy chuyến #P (xuất phát …): hãy Hoàn
+    thành chuyến đó trước rồi mới cho xe chạy chuyến này."*; Q vẫn `ACTIVE`
+  - Bước 3: cùng câu báo + *"Chưa có thay đổi nào được lưu."*; dòng chuyến Q không đổi (kiểm trước bước 1)
+  - Bước 4: xe X `READY` (không còn chuyến nào đang chạy), Q có lại nút "Xuất phát" và xuất phát được
+  - Bước 5: P xuất phát được (P khởi hành **trước** Q — ghi bù như job đêm làm); Hoàn thành P → xe X **giữ**
+    `TRAVELING` vì Q còn đang chạy, odometer cộng km của P
+  - Cuối mọi bước: câu bất biến *"chuyến `DEPARTED` mà xe không `TRAVELING`"* = 0 dòng
+- **Đã chạy:** 2026-12-18 tối, bản sao DB thật lúc 16:33, cổng 8098, job đêm tắt: xe 14 (#51813 18:00 → #51815 06:00
+  hôm sau) cho bước 1, 2, 4; xe 12 (#3340 quá hạn từ 22/09 → #51806 12:00 18/12, #51841 20/12) cho bước 2, 3 — hai
+  nhãn "Xe chưa về", POST tay và form Sửa đều bị từ chối, MD5 của dòng #51806 không đổi
+- **Tự động hoá:** `TripServiceStatusTransitionTest.departingWhileTheBusIsStillOnAnEarlierTrip_isRefusedAndChangesNothing`
+  (chuyến sau và chuyến cùng giờ), `…afterTheEarlierTripIsCompleted_theLaterTripDeparts` (đối trọng),
+  `…recordingAnEarlierTrip_whileALaterOneIsOnTheRoad_keepsTheBusTravelling` (bước 5),
+  `…departRefusalReasons_marksOnlyTripsWhoseBusIsStillOnAnEarlierTrip` (dữ liệu cho nhãn)
 
 ---
 
@@ -1019,6 +1147,26 @@
 - **Tự động:** `TripServiceTripListTest` (5 test, đã thử làm hỏng biên `>=` và vế "chưa kết thúc" → đỏ).
 - **Đo trên bản sao sinh lại (2026-10-21):** mặc định 462 chuyến / 1,76 MB; COMPLETED 90 ngày 1.274
   chuyến / 4,7 MB (trang nạp toàn bộ sẽ khoảng 80 MB).
+
+---
+
+### TC_TRIP_054 — Form Sửa chỉ mời người bước lưu nhận, và vẫn hiện kíp đang gán (🟣#3 trong `project_report.md`)
+
+- **Mã TC:** TC_TRIP_054
+- **Tên Kịch Bản:** Ô Tài xế chính, Tài xế phụ, Phụ xe của form Sửa dùng danh sách đã lọc của màn Duyệt tay
+- **Điều kiện tiên quyết:** Có tài xế bị khoá, tài xế hết hạn bằng trước ngày khởi hành, tài xế bận ở chuyến giao
+  giờ, và tài xế đã lái 6 giờ trong ngày (chuyến đang xét dài 4 giờ)
+- **Các bước thực hiện:**
+  1. `GET /admin/trip-management/trips/edit/{id}` của một chuyến `ACTIVE`
+  2. Mở form Sửa của một chuyến `CANCELLED` mà tài xế chính nay bị khoá, phụ xe nay hết bằng
+- **Kết quả mong đợi:**
+  - Bước 1: người bị khoá, hết bằng, bận **không** có ở ô nào. Người đã lái 6 giờ **không** có ở ô Tài xế chính
+    và Tài xế phụ (6 + 4 > 8) nhưng **có** ở ô Phụ xe (phụ xe không cầm lái — lỗi #13). Mọi người được mời đều
+    được `validateStaffForTrip` nhận ở đúng vai đó.
+  - Bước 2: người đang giữ vai vẫn hiện ở ô của **chính vai đó** (để ô chọn hiện đúng lựa chọn hiện tại, giống ô
+    Xe), không hiện ở vai khác. Bấm Lưu thì bước lưu từ chối như trước.
+- **Tự động:** `AdminTripManagementEditFormPeopleTest` (3 test, gọi thẳng `showEditTripForm` trong Spring
+  context).
 
 ---
 
@@ -2060,6 +2208,59 @@
   - Bước 3: cả hai lượt `CANCELLED`; job đêm không đề xuất lại hai khung đó (TC_RC_024)
 - **Đã chạy:** 2026-11-25 trên bản sao `busmanagement_ct9`: xác nhận #51617 → #51616 và #51617 `ACTIVE`; từ chối #51618 → #51618 và #51619 `CANCELLED`
 - **Tự động hoá:** `ForecastLoopServiceTest.aHeldCard_becomesOneLoopOfTwoMarkedExtras_keptOnARerun_andConfirmedAsAWhole`
+
+### TC_APR_022 — Vòng dự báo chờ duyệt: form Sửa khoá tuyến, giờ, xe, kíp và trạng thái; giá vẫn sửa được (lỗi #37)
+
+- **Mã TC:** TC_APR_022
+- **Tên Kịch Bản:** Error + không-mời — form Sửa không đi vòng qua luật duyệt cả vòng (CM-27)
+- **Điều kiện tiên quyết:** Một vòng dự báo chờ duyệt (job đêm vừa lập)
+- **Các bước thực hiện:**
+  1. Mở `/admin/trip-management/trips/edit/{id}` của một lượt
+  2. POST tay form Sửa với tài xế khác, rồi với xe khác, rồi với `status=ACTIVE`, rồi với giờ đi dời 20 phút
+  3. POST form Sửa chỉ đổi giá
+- **Kết quả mong đợi:**
+  - Bước 1: khung vàng "Một số ô bị khoá" nêu ba lý do; ô tuyến, xe, tài xế, phụ xe bị khoá, ô giờ chỉ đọc; select trạng thái chỉ có `PENDING_APPROVAL`; form vẫn gửi giá trị cũ bằng ô ẩn
+  - Bước 2: mỗi lần một câu từ chối kèm "Chưa có thay đổi nào được lưu."; DB không đổi; cả vòng vẫn chờ duyệt
+  - Bước 3: "Cập nhật chuyến xe thành công!"; giá mới được lưu
+- **Đã chạy:** 2026-12-18 trên bản sao DB thật: vòng #51945 (#51946 là lượt về) — tài xế 29 → 30, xe 10 → 2, `status=ACTIVE` bị từ chối; giá 300.000 → 280.000 lưu được
+- **Tự động hoá:** `ForecastLoopServiceTest.aPendingLoopLeg_offersNoOtherStatus_andRefusesAnotherTime`, `aPendingLoopLeg_takesANewPriceAndSeatCount_butRefusesAnotherDriver`
+
+### TC_APR_023 — Vòng dự báo chờ duyệt: Hủy một lượt = Từ chối cả vòng; Xóa một lượt = rút cả vòng (lỗi #37)
+
+- **Mã TC:** TC_APR_023
+- **Tên Kịch Bản:** Happy path — nút Hủy, Xóa của danh sách chuyến theo cả vòng
+- **Điều kiện tiên quyết:** Hai vòng dự báo chờ duyệt A và B
+- **Các bước thực hiện:**
+  1. Danh sách chuyến: bấm Xóa ở lượt về của vòng A
+  2. Bấm Hủy ở lượt về của vòng B
+  3. Chạy job đêm ("Chạy ngay")
+- **Kết quả mong đợi:**
+  - Hộp xác nhận nói rõ: Hủy là "TỪ CHỐI cả vòng … job đêm không đề xuất lại khung này"; Xóa là "xóa mềm CẢ VÒNG … Job đêm được lập lại vòng nếu dự báo vẫn cần"
+  - Bước 1: *"✅ Đã xóa cả vòng dự báo: chuyến #…, #…."*; cả hai lượt `is_deleted = 1`
+  - Bước 2: *"Đã hủy cả vòng dự báo: chuyến #…, #…."*; cả hai lượt `CANCELLED`
+  - Bước 3: khung của vòng A có vòng mới; khung của vòng B thì không, khung "Job đêm" ghi *"Không đề xuất lại 1 khung mà Admin đã từ chối vòng dự báo."*
+- **Đã chạy:** 2026-12-18 trên bản sao DB thật: Xóa #51946 → #51945, #51946 xoá mềm; Hủy #51948 → #51947, #51948 `CANCELLED`; chạy lại → vòng mới #51951 ở khung 25/12 18:00 của vòng A, khung của vòng B không được lập lại
+- **Tự động hoá:** `ForecastLoopServiceTest.cancellingAPendingLoopLeg_rejectsTheWholeLoop_soTheSlotIsNotProposedAgain`, `deletingAPendingLoopLeg_withdrawsTheWholeLoop_soTheJobMayProposeItAgain`
+
+### TC_APR_024 — Vòng dự báo đã duyệt: khoá tuyến, giờ; đổi xe kèm cảnh báo; Hủy, Xóa theo cả vòng hoặc không lượt nào (lỗi #37)
+
+- **Mã TC:** TC_APR_024
+- **Tên Kịch Bản:** Happy path + Error — vòng đã duyệt là chuyến thật
+- **Điều kiện tiên quyết:** Một vòng dự báo đã duyệt, hai lượt `ACTIVE`, chưa bán vé
+- **Các bước thực hiện:**
+  1. Mở form Sửa của lượt về; POST tay với `status=CANCELLED`, rồi với giờ đi khác, rồi với tuyến khác
+  2. POST form Sửa với xe khác
+  3. Cho lượt đi có 1 vé; xem danh sách chuyến và Bảng điều hành; POST tay Hủy, Xóa lượt về và Hủy ở Bảng điều hành
+  4. Trả lượt đi về 0 vé; bấm Hủy ở Bảng điều hành
+  5. Xóa lượt về (đã `CANCELLED`)
+- **Kết quả mong đợi:**
+  - Bước 1: ô tuyến, giờ chỉ đọc; select trạng thái không có `CANCELLED`; cả ba POST bị từ chối kèm "Chưa có thay đổi nào được lưu."
+  - Bước 2: lưu được, kèm cảnh báo *"… lượt #… (xe …) không còn cùng xe, cùng kíp với chuyến này — hãy sửa cả lượt đó …"*
+  - Bước 3: không lượt nào có nút Hủy, Xóa; ba POST bị từ chối, câu báo nêu vé của lượt đi; không lượt nào đổi
+  - Bước 4: *"Đã hủy cả vòng dự báo: chuyến #…, #…."*; hai lượt `CANCELLED`
+  - Bước 5: chỉ lượt đó bị xoá mềm
+- **Đã chạy:** 2026-12-18 trên bản sao DB thật, vòng #51905/#51906 (vé của #51905 đặt bằng SQL trên bản sao, vì quầy xếp chuyến chính trước); đổi xe 2 → 14 cảnh báo đúng *"lượt #51905 (xe 29A-001.02)"*
+- **Tự động hoá:** `ForecastLoopServiceTest.anApprovedLoopLeg_takesAnotherBus_withAWarningAboutTheOtherLeg`, `cancellingAnApprovedLoopLeg_cancelsTheWholeLoop_unlessALegHasTickets`
 
 ---
 
@@ -3370,6 +3571,51 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
 - **Đã chạy:** 2026-12-03, bản sao DB thật: 04–07/12, chạy bù 11/12, 12/12 — 0 vi phạm; chạy bù +1.868 khách, đóng 72 chuyến. Làm hỏng bước đóng khung (+1 vé) → 15 vi phạm đêm đầu
 - **Tự động hoá:** `NightRehearsalTest` (chỉ chạy khi có `-Drehearsal=true`; bộ test thường bỏ qua)
 
+### TC_BK_015 — Chuyến đã có vé giữ nguyên tuyến và giờ; giá vẫn sửa được (lỗi #38)
+
+- **Mã TC:** TC_BK_015
+- **Tên Kịch Bản:** Error + không-mời — vé ghi tuyến và khung giờ lúc khách mua
+- **Điều kiện tiên quyết:** Một chuyến đang bán, ngoài vòng dự báo, 0 vé
+- **Các bước thực hiện:**
+  1. Bán 2 vé ở quầy vào khung của chuyến
+  2. Mở form Sửa của chuyến
+  3. POST tay form Sửa với giờ đi khác, rồi với tuyến khác
+  4. POST form Sửa chỉ đổi giá
+  5. Với một chuyến 0 vé khác: dời giờ đi 30 phút
+- **Kết quả mong đợi:**
+  - Bước 2: khung vàng *"Chuyến #… đã có 2 vé: không đổi tuyến, giờ đi, giờ đến — mỗi vé ghi tuyến và khung giờ lúc khách mua …"*; ô tuyến bị khoá, ô giờ chỉ đọc; xe và kíp vẫn chọn được
+  - Bước 3: *"Lỗi: Chuyến #… đã có 2 vé: … Chưa có thay đổi nào được lưu."*; DB không đổi
+  - Bước 4: "Cập nhật chuyến xe thành công!"
+  - Bước 5: lưu được như trước (chuyến tự do)
+- **Đã chạy:** 2026-12-18 trên bản sao DB thật: #51823 (tuyến 10, 19/12 12:00) 2 vé; dời 12:00 → 13:00 và đổi tuyến 10 → 2 bị từ chối, giá 100.000 → 110.000 lưu được; #51825 dời 12:00 → 12:30 lưu được
+- **Tự động hoá:** `TripServiceTicketGuardTest.movingTheDeparture_isRefused_whenATicketWasSoldAfterTheTripWasLoaded` (vé bán SAU khi form nạp chuyến), `changingTheRoute_ofATripWithTickets_isRefused_andNothingIsSaved`
+
+### TC_BK_016 — Bước đóng khung: chuyến tối đã Xuất phát không chặn khung trưa; xe chưa về chỉ giữ lại khung của nó (lỗi #29)
+
+- **Mã TC:** TC_BK_016
+- **Tên Kịch Bản:** Regression + edge — job đêm ghi bù quá khứ (ruling V3)
+- **Điều kiện tiên quyết:** `dispatch.nightly.simulate-operations=true`; hai khung 12:00 hôm nay đã chạy xong, chưa
+  được đóng: chuyến A (xe 5) và chuyến B (xe 11). Chạy trên **bản sao**
+- **Các bước thực hiện:**
+  1. Bảng điều hành: Xuất phát chuyến 18:00 hôm nay của xe 5; bấm "Chạy ngay" ở `/admin/analytics/recommendation`
+  2. Dựng lại: thêm chuyến C (12:00 hôm nay, xe 12, chưa đóng); Xuất phát một chuyến **quá hạn** của xe 12 trên tuyến
+     ngoài lịch thường lệ, **không** Hoàn thành; bấm "Chạy ngay"
+  3. Hoàn thành chuyến quá hạn đó; bấm "Chạy ngay" lần nữa
+- **Kết quả mong đợi:**
+  - Bước 1: A và B `COMPLETED` với đúng số vé; xe 5 **giữ** `TRAVELING` (chuyến 18:00 còn chạy), odometer cộng km của A;
+    không có dòng đỏ "Vận hành mô phỏng: …"
+  - Bước 2: B đóng; khung của C **không** đóng (cả khung — dự báo không đọc nửa khung); trang Đề xuất có dòng vàng
+    *"Chưa đóng 1 khung vì xe chưa về từ chuyến trước (đóng ở lần chạy sau, khi chuyến đó được Hoàn thành ở Bảng điều
+    hành): khung 12:00 …, tuyến #…: Xe … vẫn đang chạy chuyến #… "*; log có dòng `WARN` cùng nội dung
+  - Bước 3: khung của C đóng; xe 12 `READY`; dòng vàng không còn
+- **Đã chạy:** 2026-12-18 tối, bản sao DB thật lúc 16:33 (ba chuyến 12:00 #51805/#51806/#51808 đưa về `ACTIVE` bằng SQL
+  trên bản sao để dựng cảnh "job 01:00 chưa chạy"): bước 1 với #51810 → #51805, #51808 đóng, xe 5 odometer 311880 →
+  312060, vẫn `TRAVELING`; bước 2 với #3340 (tuyến 1, 22/09) → #51805 đóng, #51806 giữ lại, dòng vàng đúng như trên;
+  bước 3 → #51806 đóng, xe 12 `READY`. Trước bản sửa: bước 1 để xe 5 `READY` khi #51810 đang chạy; với luật V1 cả bước
+  đóng rollback mỗi đêm (bảng V1/V2/V3 ở mục "Ruling mới cho #29", `current_bugs_found.md`)
+- **Tự động hoá:** `SimulatedOperationsTest.aLaterTripAlreadyDeparted_doesNotStopClosingTheEarlierSlot_andTheBusStaysTravelling`,
+  `…aBusStillOnAnEarlierTrip_holdsBackOnlyItsSlot_untilThatTripIsCompleted`
+
 ## PHỤ LỤC: MA TRẬN CHUYỂN TRẠNG THÁI FSM
 
 | Từ → Đến | ACTIVE | PENDING | DEPARTED | COMPLETED | CANCELLED |
@@ -3394,6 +3640,9 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
 | ACTIVE | = 0 | ✅ Cho phép | - |
 | PENDING_APPROVAL | bất kỳ | ✅ Cho phép | - |
 | CANCELLED | bất kỳ | ✅ Cho phép | - |
+
+*Lượt của vòng dự báo (lỗi #37, 2026-12-18): nút Xóa xoá theo cả vòng — mọi lượt chưa `CANCELLED` phải xoá được theo
+bảng trên, không thì không lượt nào bị xoá; lượt đã `CANCELLED` xoá riêng.*
 
 ---
 

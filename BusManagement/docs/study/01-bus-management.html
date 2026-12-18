@@ -237,7 +237,7 @@ sang bảo trì thay vì xóa.</p>
 <tr>
 <td>Luật thuần</td>
 <td><code>…/domain/LocationRule.java</code></td>
-<td>Xe đang ở bến nào, nhận thêm chuyến có vừa chuỗi không (QĐ-23). Từ CT5b gắn vào việc chọn xe (<code>TripService.java:1941</code>)</td>
+<td>Xe đang ở bến nào, nhận thêm chuyến có vừa chuỗi không (QĐ-23). Từ CT5b gắn vào việc chọn xe (<code>TripService.java:2030</code>)</td>
 </tr>
 <tr>
 <td>Entity</td>
@@ -1049,7 +1049,7 @@ DB thật (CM-22), nên xe 6 nay <code>READY</code>; muốn tái hiện thì dù
 <tr>
 <td>3</td>
 <td><code>existsByBusIdAndStatusIn(6, [PENDING_APPROVAL, ACTIVE, DEPARTED])</code> ⇒ <code>true</code> vì chuyến 13 đang <code>DEPARTED</code>. <span class="tag tag-guess">SUY LUẬN — SQL tương đương</span> <code>SELECT 1 FROM trips WHERE bus_id = 6 AND status IN (&#39;PENDING_APPROVAL&#39;,&#39;ACTIVE&#39;,&#39;DEPARTED&#39;) AND is_deleted = false LIMIT 1</code></td>
-<td><code>:136-137</code>, <code>TripRepository.java:393</code></td>
+<td><code>:136-137</code>, <code>TripRepository.java:400</code></td>
 <td><span class="tag tag-code">CODE</span></td>
 </tr>
 <tr>
@@ -1247,12 +1247,12 @@ có cho luật quan trọng; lớp không-mời có thì tốt. Ở màn này, c
 <tr>
 <td><em>(chức năng 05, không thuộc màn này)</em> chuyến vào <code>DEPARTED</code></td>
 <td><code>buses.status</code></td>
-<td>→ <code>TRAVELING</code> (<code>TripService.java:677-679</code>)</td>
+<td>→ <code>TRAVELING</code> (<code>TripService.java:750-752</code>)</td>
 </tr>
 <tr>
 <td><em>(chức năng 05)</em> chuyến vào <code>COMPLETED</code></td>
 <td><code>buses.status</code>, <code>buses.odometer</code></td>
-<td>→ <code>READY</code>; odometer += <code>route.distanceKm</code> (<code>TripService.java:680-691</code>)</td>
+<td>→ <code>READY</code>; odometer += <code>route.distanceKm</code> (<code>TripService.java:753-764</code>)</td>
 </tr>
 </tbody></table></div>
 <p>Hai dòng cuối nhắc để thấy: <code>buses</code> có <strong>hai người ghi</strong>. Màn này ghi mọi cột; FSM chỉ ghi
@@ -1328,7 +1328,7 @@ có cho luật quan trọng; lớp không-mời có thì tốt. Ở màn này, c
 <tr>
 <td><code>@Query</code> trả số vô hướng</td>
 <td>Chỉ lấy một con số, không nạp entity (Hidden Cost #4)</td>
-<td><code>findMaxTotalSeatsForBus</code> <code>TripRepository.java:410-412</code></td>
+<td><code>findMaxTotalSeatsForBus</code> <code>TripRepository.java:417-419</code></td>
 <td>Nạp cả danh sách <code>Trip</code> chỉ để lấy max</td>
 </tr>
 <tr>
@@ -1399,7 +1399,7 @@ có cho luật quan trọng; lớp không-mời có thì tốt. Ở màn này, c
 </tr>
 <tr>
 <td>Gán vào chuyến tuyến 600 km?</td>
-<td><code>isNearMaintenance(600)</code> — trong <code>validateBusForTrip</code> nay viết <code>reachesNearMaintenance(km từ lần bảo trì + 600)</code> (<code>TripService.java:1193</code>; từ CT7d km này bằng 0 cho chuyến sau ngày bảo trì dự kiến)</td>
+<td><code>isNearMaintenance(600)</code> — trong <code>validateBusForTrip</code> nay viết <code>reachesNearMaintenance(km từ lần bảo trì + 600)</code> (<code>TripService.java:1282</code>; từ CT7d km này bằng 0 cho chuyến sau ngày bảo trì dự kiến)</td>
 <td>4.000 + 600 = 4.600 ≥ 4.500 ⇒ <strong>bị chặn</strong> &quot;sẽ SẮP/QUÁ ngưỡng bảo trì&quot;</td>
 </tr>
 <tr>
@@ -1529,7 +1529,7 @@ kính đo được = 0.</li>
 <li><strong>Form Sửa cho đặt tay <code>TRAVELING</code> và <code>READY</code> không kiểm gì.</strong> Chỉ đích <code>REPAIRING</code> có guard.
 Admin có thể đặt <code>READY</code> cho một xe đang có chuyến <code>DEPARTED</code>, hoặc tạo xe mới với <code>TRAVELING</code>.
 Xe <code>TRAVELING</code> không chuyến nào giải thích sẽ bị <code>validateBusForTrip</code> từ chối
-(<code>TripService.java:1146-1155</code>, lỗi #19) cho tới khi sửa lại. Gốc của chuyện này đã được roadmap
+(<code>TripService.java:1316-1325</code>, lỗi #19) cho tới khi sửa lại. Gốc của chuyện này đã được roadmap
 §9 gọi tên — <code>Bus.status</code> có hai người ghi — và <strong>đã có quyết định không tách cột</strong>; roadmap dặn
 không coi đây là phát hiện mới. <span class="tag tag-guess">SUY LUẬN</span> việc đặt tay <code>READY</code> giữa chuyến chưa thấy sổ lỗi
 đo riêng.</li>
@@ -1547,7 +1547,7 @@ tìm thấy trong code</strong> controller/service nào tạo, sửa, xóa <code
 <li><code>docs/development/Proj_functions_summary.md</code> §3 (bullet <code>deleteBus()</code>) chỉ nhắc guard chuyến,
 <strong>thiếu</strong> guard sự cố <code>BusService.java:258-261</code> (câu thiếu, không sai).</li>
 <li>Comment <code>BusService.java:130</code> và roadmap §9 ghi dòng FSM là <code>TripService:615/618</code> / <code>:618</code> — số
-dòng đã lệch; hiện là <code>TripService.java:678</code> và <code>:681</code>.</li>
+dòng đã lệch; hiện là <code>TripService.java:751</code> và <code>:754</code>.</li>
 <li>Comment <code>BusService.java:242-243</code> nói chặn xóa &quot;để giữ lịch sử giao dịch/vé&quot; — hệ thống không có
 giao dịch hay vé thật (<code>ticketsSold</code> chỉ là một con số, Hidden Cost #3). Câu báo lỗi hiện cho
 người dùng thì không nhắc vé.</li>
@@ -1559,9 +1559,10 @@ km nếu form được mở trước lúc chuyến hoàn thành rồi mới bấ
 chứng, chưa thấy sổ lỗi ghi.</li>
 <li><strong>Đổi xe giữa đường không được mô hình hoá</strong> — chuyến chỉ biết một xe; km và trạng thái đi theo
 xe cũ (<code>current_bugs_found.md</code> &quot;Mục nhỏ 2026-09-23&quot;). Có thể sửa tay odometer ở màn này.</li>
-<li><strong>Lỗi #29 (còn mở, thuộc chức năng 05):</strong> xuất phát chuyến thứ hai khi xe còn chuyến <code>DEPARTED</code>,
-rồi hoàn thành chuyến đầu ⇒ xe về <code>READY</code> trong lúc chuyến sau đang chạy. Màn Quản lý xe sẽ hiển
-thị sai trạng thái trong ca đó.</li>
+<li><strong>Lỗi #29 (thuộc chức năng 05; ĐÃ SỬA 2026-12-18, commit <code>e8b2a9d</code>):</strong> trước bản sửa, xuất phát chuyến thứ hai
+khi xe còn chuyến <code>DEPARTED</code>, rồi hoàn thành chuyến đầu ⇒ xe về <code>READY</code> trong lúc chuyến sau đang chạy, và màn
+Quản lý xe hiển thị sai trạng thái trong ca đó. Nay xe chưa về từ chuyến trước thì chưa xuất phát được chuyến sau,
+và &quot;Hoàn thành&quot; chỉ trả xe về <code>READY</code> khi xe không còn chuyến nào đang chạy (Bài 05 §9.3 mục 0).</li>
 </ol>
 <h3 id="9-4-test-dang-giu-chuc-nang-nay">9.4. Test đang giữ chức năng này</h3>
 <p><code>test/service/BusServiceTest.java</code> — <code>@SpringBootTest</code> + <code>@Transactional</code>, chạy trên DB
@@ -1679,7 +1680,7 @@ Vì <code>save()</code> với object mang id là <strong>merge</strong>: mọi c
 <code>saveBus()</code> chỉ tạo (từ chối nếu có id), <code>updateBus()</code> nạp bản ghi cũ và chỉ chép ô có giá trị.
 Muốn đặt 0 thì gõ số 0 (<code>BusServiceTest.update_explicitZeroIsStillWritten</code>).</p>
 <p><strong>4. (Vì sao) Sao không cho chuyển xe sang bảo trì khi xe còn chuyến?</strong>
-Vì FSM của chuyến tự đặt xe về <code>READY</code> khi chuyến hoàn thành (<code>TripService.java:681</code>). Nếu cho
+Vì FSM của chuyến tự đặt xe về <code>READY</code> khi chuyến hoàn thành (<code>TripService.java:754</code>). Nếu cho
 đánh dấu bảo trì giữa chuyến, dấu đó sẽ bị xoá âm thầm — đúng lỗi #15. Guard chặn mọi chuyến chưa
 kết thúc <code>{PENDING_APPROVAL, ACTIVE, DEPARTED}</code> (<code>BusService.java:39-40, :135-142</code>), cùng tập mà
 <code>DriverService</code> dùng cho tài xế. Cái giá: xe hỏng giữa đường bị từ chối có thông báo, vì hệ thống
@@ -1714,7 +1715,7 @@ seed bởi <code>DataInitializer.java:58-60</code>. Form xe chỉ chọn trong d
 để tránh gõ sai (<code>bus-form.html:45-46</code>).</p>
 <p><strong>11. (Thế nào) Trạng thái xe thay đổi tự động ở đâu?</strong>
 Trong <code>TripService.updateTripStatus()</code>: chuyến vào <code>DEPARTED</code> thì xe thành <code>TRAVELING</code>, vào
-<code>COMPLETED</code> thì xe về <code>READY</code> và odometer cộng quãng đường tuyến (<code>TripService.java:676-692</code>).
+<code>COMPLETED</code> thì xe về <code>READY</code> và odometer cộng quãng đường tuyến (<code>TripService.java:749-765</code>).
 <code>REPAIRING</code> thì chỉ Admin đặt ở màn này. Cột <code>status</code> vì thế có hai người ghi; em chọn cho mỗi bên
 một &quot;cửa sổ độc quyền&quot; thay vì tách cột, vì tách cột cần đổi schema và sửa 12 chỗ đọc.</p>
 <p><strong>12. (Thế nào) Em kiểm thử chức năng này ra sao?</strong>
@@ -1810,7 +1811,7 @@ sai sự thật và không lưu được bất kỳ thay đổi nào khi để t
 <p><strong>Bài tính tay</strong></p>
 <p>(a) Km kể từ bảo trì = 12.000 − 8.000 = 4.000 ≥ ngưỡng 4.000 ⇒ <code>needsMaintenance()</code> đúng ⇒ huy hiệu
 đỏ &quot;Cần bảo trì gấp!&quot;; cột hiện &quot;4000 / 4000 km&quot;.
-(b) Không — <code>validateBusForTrip</code> chặn ngay ở <code>needsMaintenance()</code> (<code>TripService.java:1173</code>), chưa
+(b) Không — <code>validateBusForTrip</code> chặn ngay ở <code>needsMaintenance()</code> (<code>TripService.java:1262</code>), chưa
 cần xét 100 km. (Từ CT7d chỉ trừ một trường hợp: Lịch thường lệ đã xếp cho xe một ngày bảo trì
 trước chuyến — xe trong bài không có ngày đó.)
 (c) Gõ <strong>12000</strong> vào ô &quot;Km Lần Bảo Trì Cuối&quot; (bằng odometer) ⇒ km kể từ bảo trì = 0 ⇒ hết cảnh

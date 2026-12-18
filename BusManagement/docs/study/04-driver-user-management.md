@@ -403,7 +403,7 @@ existing.setIsActive(Boolean.TRUE.equals(formDriver.getIsActive())); // null cũ
 
 `Boolean.TRUE.equals(x)` — so sánh "an toàn với null": `x` là `null` thì ra `false` chứ không ném
 `NullPointerException` như khi viết `x == true` với `Boolean`. Dự án dùng mẫu này ở mọi chỗ đọc
-`isActive` (`TripService.java:484`, `:1306`…).
+`isActive` (`TripService.java:484`, `:1395`…).
 
 ---
 
@@ -511,7 +511,7 @@ model.addAttribute("roles", roles);   // còn ROLE_ADMIN, ROLE_USER
 | | `drivers` | thêm 1 dòng, `user_id` = id vừa sinh; `total_driving_hours24h`, `monthly_rest_days` = `NULL` |
 | Sửa tài xế | `users` | `username`, `full_name`, `email`, `phone`; `password` **chỉ** khi gõ mật khẩu mới |
 | | `drivers` | `license_number`, `license_expiry_date`, `experience_years`, `is_active` |
-| Khoá tài xế | `drivers.is_active` | `1 → 0`. Từ lúc đó người này biến khỏi mọi dropdown xếp chuyến và bị validator từ chối (`TripService.java:1306-1309`) |
+| Khoá tài xế | `drivers.is_active` | `1 → 0`. Từ lúc đó người này biến khỏi mọi dropdown xếp chuyến và bị validator từ chối (`TripService.java:1395-1398`) |
 | Xoá tài xế | `drivers`, `users` | `DELETE` cả hai dòng (cascade từ `User.driver`). Xoá thật, không soft delete |
 | Tạo tài khoản | `users` | thêm 1 dòng `ROLE_ADMIN` hoặc `ROLE_USER`; email `NULL` (form không có ô email); phone **không** được chuẩn hoá — để trống thì lưu chuỗi `""` |
 
@@ -576,10 +576,10 @@ validity now evaluated on the departure date").
 |---|---|---|---|
 | Một form gộp tạo cả `User` + `Driver` | Tài khoản tài xế không có hồ sơ | Hai bước (tạo user rồi gắn hồ sơ) tách bạch hơn nhưng tốn hai màn; form gộp bắt chước `DataInitializer.createDriver()` | roadmap §9:1230 (owner duyệt) |
 | Xoá tài xế bằng cách xoá `User` | User `ROLE_DRIVER` mồ côi | Form gộp không có cách gắn hồ sơ vào tài khoản có sẵn | roadmap §9:1230; javadoc `DriverService.java:140-142` |
-| Guard khoá dùng đúng tập "bận" của `TripService` | Hai định nghĩa "bận" lệch nhau | Định nghĩa mới thì phải giữ đồng bộ bằng tay | roadmap §9:1231; `TripService.java:716-717` |
+| Guard khoá dùng đúng tập "bận" của `TripService` | Hai định nghĩa "bận" lệch nhau | Định nghĩa mới thì phải giữ đồng bộ bằng tay | roadmap §9:1231; `TripService.java:792-793` |
 | Guard xoá theo "từng có chuyến", không lọc trạng thái | Mất lịch sử vận hành | Cùng nguyên tắc `BusService.deleteBus()` | javadoc `DriverService.java:133-138` |
 | Guard sự cố không lọc trạng thái sự cố | Bản ghi sự cố mồ côi (`foreign_key_checks=0`) | Sự cố `RESOLVED` vẫn là dữ liệu | roadmap §9:1200 (owner duyệt) |
-| Ẩn `monthlyRestDays`, `totalDrivingHours24h` khỏi form | Ô nhập "có vẻ có tác dụng" | `monthlyRestDays` không ai đọc; `totalDrivingHours24h` là giờ nền mock, đúng ra do thiết bị GPS nạp | roadmap §9:1232 (owner duyệt); comment `TripService.java:817-825` |
+| Ẩn `monthlyRestDays`, `totalDrivingHours24h` khỏi form | Ô nhập "có vẻ có tác dụng" | `monthlyRestDays` không ai đọc; `totalDrivingHours24h` là giờ nền mock, đúng ra do thiết bị GPS nạp | roadmap §9:1232 (owner duyệt); comment `TripService.java:906-914` |
 | Ô `rawPassword` riêng khi sửa | Để trống mật khẩu là xoá mật khẩu | — | comment `driver-form.html:45-48` |
 | Luật username ở **một** chỗ | Tạo user và tạo tài xế xử lý trùng khác nhau | — | lỗi #25; javadoc `AdminService.java:55-64` |
 | Màn tài khoản không mời `ROLE_DRIVER` + service từ chối | User tài xế mồ côi | Bỏ hẳn màn là lựa chọn khác; chủ dự án chọn giữ | lỗi #25 |
@@ -640,7 +640,7 @@ hết hạn là sự kiện thật phải ghi được. Nếu làm, hình dạng
     - Roadmap §8 (2026-07-16) viết *"blank password left the old **hash** untouched"* — mật khẩu không
       hề được băm; đúng ra là "giữ nguyên mật khẩu cũ".
     - Bảng tham số trong `DriverService.java:42-43` và roadmap trỏ về `TripService.isDriverBusyInWindow()`
-      — tập trạng thái hai bên hiện **khớp** (`TripService.java:716-717`), chỉ cần nhớ đây là hai
+      — tập trạng thái hai bên hiện **khớp** (`TripService.java:792-793`), chỉ cần nhớ đây là hai
       **bản khai báo**, đổi một bên phải đổi bên kia.
     - `docs/testing/test_case.md` **không có** nhóm test tay cho màn tài xế hay màn tài khoản.
 
@@ -668,9 +668,9 @@ hết hạn là sự kiện thật phải ghi được. Nếu làm, hình dạng
 
 - **Màn này ảnh hưởng tới:**
   - Validator và mọi đường xếp người (Bài 06–09): `isActive` và `isLicenseValid(ngày khởi hành)` ở
-    `TripService.java:484-492` (AI chọn tài xế), `:1306-1314`, `:1330-1334`, `:1354-1361` (validator
-    tài xế chính / phụ / phụ xe), `:1531-1532`, `:1560-1561`, `:1632-1633`, `:1680-1681` (các dropdown).
-  - Giờ lái trong ngày: `totalDrivingHours24h` cộng vào khi xét **hôm nay** (`TripService.java:827-831`).
+    `TripService.java:484-492` (AI chọn tài xế), `:1395-1403`, `:1419-1423`, `:1443-1450` (validator
+    tài xế chính / phụ / phụ xe), `:1620-1621`, `:1649-1650`, `:1721-1722`, `:1769-1770` (các dropdown).
+  - Giờ lái trong ngày: `totalDrivingHours24h` cộng vào khi xét **hôm nay** (`TripService.java:916-920`).
   - Gợi ý tài xế (Bài 15): `DriverRecommendationService.java:85-93`.
   - Dashboard (Bài 12): `DashboardService.java:239`, `DriverRepository.java:20-34`.
   - Lịch sử mô phỏng (Bài 13): backfill chỉ dùng tài xế đang hoạt động (`HistoricalDataBackfill.java:289`).
@@ -758,7 +758,7 @@ và service chỉ đổi khi chuỗi không trống (`DriverService.java:118-120
 - **Không có đăng nhập / phân quyền, mật khẩu lưu thô, CSRF tắt** (roadmap §4). `Role` và tài khoản
   `ROLE_ADMIN`/`ROLE_USER` hiện chỉ là dữ liệu.
 - **`totalDrivingHours24h` là giờ nền mock**, chỉ cộng khi xét ngày hôm nay, không sửa được qua UI; comment
-  trong code nói về "IoT/GPS" là hướng tương lai, **hệ thống không có GPS** (`TripService.java:817-825`).
+  trong code nói về "IoT/GPS" là hướng tương lai, **hệ thống không có GPS** (`TripService.java:906-914`).
 - **`monthlyRestDays` có trong DB nhưng không ai đọc** — luật "nghỉ 2 ngày/tháng" của đề xuất ban đầu
   chưa làm (roadmap §9:1232).
 - **Không có cổng tài xế**: tài xế không tự đăng nhập xem lịch; mọi thứ do Admin nhập

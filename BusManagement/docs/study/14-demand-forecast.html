@@ -240,7 +240,7 @@ không đổi&quot;</em>. Anh chuyển sang màn Đề xuất tăng cường: th
 </tr>
 <tr>
 <td>Repository</td>
-<td><code>TR:483-485</code> <code>findDemandHistoryByStatus</code>; <code>RouteRepository.java:22-26</code> <code>findAllWithStations</code>; <code>BusRepository.java:16-17</code> <code>findAllWithBusType</code></td>
+<td><code>TR:490-492</code> <code>findDemandHistoryByStatus</code>; <code>RouteRepository.java:22-26</code> <code>findAllWithStations</code>; <code>BusRepository.java:16-17</code> <code>findAllWithBusType</code></td>
 <td>4 cột lịch sử; tuyến + loại xe; sức chứa trung bình đội xe</td>
 </tr>
 <tr>
@@ -464,7 +464,7 @@ khớp mô hình (đường chậm), dự báo, tự chấm điểm, Thymeleaf, 
 <tr>
 <td>6</td>
 <td>Repository</td>
-<td><code>TR:483-485</code></td>
+<td><code>TR:490-492</code></td>
 <td><code>findDemandHistoryByStatus(COMPLETED)</code></td>
 <td>trạng thái</td>
 <td>JPQL 4 cột, lọc <code>totalSeats &gt; 0</code>, sắp theo giờ khởi hành. <span class="tag tag-guess">SUY LUẬN — SQL tương đương</span> <code>SELECT t.route_id, t.departure_time, t.tickets_sold, t.total_seats FROM trips t WHERE t.status = &#39;COMPLETED&#39; AND t.total_seats &gt; 0 AND (t.is_deleted = false) ORDER BY t.departure_time</code> — vế <code>is_deleted</code> do <code>@SQLRestriction</code> của <code>Trip</code> thêm</td>
@@ -853,13 +853,13 @@ bốn đường của biểu đồ Tết (vé thật, ghế đã chạy, mô hì
 </thead><tbody><tr>
 <td>Chỉ chuyến <code>COMPLETED</code> làm nên lịch sử</td>
 <td>—</td>
-<td><code>FS:228</code> truyền <code>TripStatus.COMPLETED</code>; <code>TR:483-484</code> lọc <code>status</code></td>
+<td><code>FS:228</code> truyền <code>TripStatus.COMPLETED</code>; <code>TR:490-491</code> lọc <code>status</code></td>
 <td>Chuyến <code>CANCELLED</code> giữ số vé bán trước khi hủy; gộp vào là trộn nhu cầu không được phục vụ (roadmap §9)</td>
 </tr>
 <tr>
 <td>Chuyến 0 ghế không tính</td>
 <td>—</td>
-<td><code>TR:484</code> <code>totalSeats &gt; 0</code>; lưới an toàn <code>FS:393-395</code></td>
+<td><code>TR:491</code> <code>totalSeats &gt; 0</code>; lưới an toàn <code>FS:393-395</code></td>
 <td>Một lớp ở DB, một lớp phòng thủ ở service</td>
 </tr>
 <tr>

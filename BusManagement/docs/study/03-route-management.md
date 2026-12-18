@@ -572,7 +572,7 @@ service khác bắt chước.
 | | `route_stations` | thêm n dòng `(route_id mới, station_id, stop_order = 1..n)` |
 | Sửa tuyến | `routes` — dòng `id` trên URL | 3 cột đổi theo form; `suitable_bus_type_id` có thể thành NULL nếu chọn "Không giới hạn" |
 | | `route_stations` | **xoá mọi dòng** của tuyến rồi thêm lại n dòng mới — kể cả khi lộ trình không đổi |
-| | *(gián tiếp, về sau)* `buses.odometer` | mỗi chuyến `DEPARTED` của tuyến, khi hoàn thành, cộng **km mới** (`TripService.java:684-688`) — đây là lý do có cảnh báo |
+| | *(gián tiếp, về sau)* `buses.odometer` | mỗi chuyến `DEPARTED` của tuyến, khi hoàn thành, cộng **km mới** (`TripService.java:757-761`) — đây là lý do có cảnh báo |
 | Xoá tuyến | `route_stations`, `routes` | `DELETE` các điểm dừng (cascade) rồi `DELETE` tuyến. Xoá **thật**, không soft delete |
 
 ---
@@ -620,14 +620,14 @@ minh hoạ.)* Tuyến 1: 120 km, 2 chuyến `DEPARTED`. Admin sửa thành 500 k
   (500 km, trước đây 120 km)…"*. (Test `RouteServiceDistanceWarningTest:99-101` kiểm đúng các mẩu
   "500 km", "trước đây 120 km".)
 - Một trong hai xe đang có odometer 10.000 km. Khi chuyến của nó hoàn thành, `updateTripStatus()`
-  đọc `route.getDistanceKm()` **lúc đó** (`TripService.java:684-688`): 10.000 + 500 = **10.500**,
+  đọc `route.getDistanceKm()` **lúc đó** (`TripService.java:757-761`): 10.000 + 500 = **10.500**,
   không phải 10.000 + 120 = 10.120. Nếu 500 là số đúng (sửa lỗi gõ) thì đây là điều mong muốn; nếu
   tuyến thật sự đổi lộ trình sau khi xe đã xuất phát, xe bị cộng thừa 380 km.
 
 **8.3. Thời lượng tuyến ⇒ số tài xế.** `estimatedDuration` không tự quyết định số tài xế, nhưng nó
 sinh ra giờ đến dự kiến của chuyến (JS form tạo chuyến `trip-create-form.html:438`:
 `arrMs = depMs + routeDurationMinutes × 60 × 1000`), và `validateStaffForTrip()` tính từ đó
-(`TripService.java:1230-1240`):
+(`TripService.java:1319-1329`):
 - Tuyến 120 phút: 2 giờ ⇒ `ceil(2 / 8) = 1` tài xế.
 - Tuyến 1800 phút (tuyến Hà Nội → Sài Gòn của seed, `DataInitializer.java:194`): 30 giờ ⇒
   `ceil(30 / 8) = ceil(3,75) = 4` tài xế.
@@ -687,8 +687,8 @@ thống tự gợi ý dựa trên quãng đường"* trong khi thân hàm luôn 
 ### 9.3. Cạm bẫy và điểm lạ (ghi lại, không sửa)
 
 1. **`distanceKm` được đọc lúc chạy, `estimatedDuration` được chụp lúc tạo chuyến.** Đổi km ảnh
-   hưởng ngay tới: odometer của chuyến `DEPARTED` khi hoàn thành (`TripService.java:684-688`), kiểm
-   tra "sắp tới hạn bảo trì" khi xếp xe (`:1186-1188`, `:324`, `:1496-1497`), chi phí nhiên liệu ở Đề
+   hưởng ngay tới: odometer của chuyến `DEPARTED` khi hoàn thành (`TripService.java:757-761`), kiểm
+   tra "sắp tới hạn bảo trì" khi xếp xe (`:1275-1277`, `:324`, `:1585-1586`), chi phí nhiên liệu ở Đề
    xuất và What-if — từ CT7 của đợt cặp tuyến là một phép tính chung (`LoopEconomics.java:339-340`).
    Còn đổi phút thì **chuyến cũ không đổi** — chuyến lưu `arrivalTimeExpected` của riêng nó — chỉ
    chuyến tạo sau mới dùng số mới (form tạo chuyến, `TripService.java:157-160` cho chuyến tăng cường).
@@ -755,7 +755,7 @@ was blocked"*).
   - Xếp xe và kiểm tài xế (Bài 06): `distanceKm` trong kiểm tra bảo trì; giờ đến (từ
     `estimatedDuration`) quyết định số tài xế; `suitableBusType` xếp thứ tự xe.
   - Tạo chuyến thủ công (Bài 07): dropdown tuyến đọc `routeRepository.findAllWithStations()` **thẳng
-    từ controller** (`AdminTripManagementController.java:127`, `:290`) — anti-pattern đã biết
+    từ controller** (`AdminTripManagementController.java:127`, `:298`) — anti-pattern đã biết
     (roadmap §9, `project_report.md` Warn #4), không đi qua `RouteService`.
   - Chuyến tăng cường (Bài 08): giờ đến = khởi hành + `estimatedDuration` (`TripService.java:157-160`).
   - Dashboard, Dự báo, Đề xuất, What-if (Bài 12, 14, 17, 18): đều đọc `findAllWithStations()`
@@ -814,7 +814,7 @@ xảy ra sau đó vẫn rollback được.
 
 **6. (Vì sao) Sửa quãng đường khi xe đang chạy, sao hệ thống không chặn?**
 Vì `updateTripStatus()` cộng `route.distanceKm` vào odometer **lúc hoàn thành**
-(`TripService.java:684-688`), nên số mới sẽ áp cho chuyến đang chạy. Nếu Admin đang sửa lỗi gõ thì
+(`TripService.java:757-761`), nên số mới sẽ áp cho chuyến đang chạy. Nếu Admin đang sửa lỗi gõ thì
 đó là điều đúng; nếu tuyến thật sự đổi thì sai — hệ thống không phân biệt được. Chủ dự án chọn
 **cảnh báo**: lưu như thường và hiện số chuyến bị ảnh hưởng, km cũ và mới
 (`RouteService.java:124-133`). Chụp km vào chuyến lúc xuất phát sẽ cần thêm cột, trái nguyên tắc

@@ -208,6 +208,7 @@
 - **Bến nhà (CM-12, chốt 2026-11-17, cách (a)):**
   - Cột riêng `home_station_id` trên `buses` và `drivers`.
   - Ô bắt buộc trên form; service cũng từ chối khi thiếu. DB cho phép trống, vì cột được thêm vào bảng đã có dữ liệu.
+  - Bến đang là bến nhà của xe hay tài xế không xoá được: `StationService.deleteById` từ chối, nêu tên họ. Thêm ngày 2026-12-18 (lỗi #39): guard xoá bến chưa được cập nhật khi thêm cột này, nên xoá được bến nhà và trang Quản Lý Xe, Quản Lý Tài Xế gãy.
   - Xe hay người chưa có bến nhà và chưa chạy chuyến nào thì coi là "không biết ở đâu": máy không chọn.
   - Không chọn (b), một cấu hình chung: mọi xe sẽ cùng một bến nhà. Không chọn (c), suy từ chuyến đầu: xe mới chưa có chuyến thì không biết ở đâu.
 - **Luật vị trí viết ở đúng một chỗ:** `domain/LocationRule`, hàm thuần, CT5a. Vị trí lúc t = bến cuối của chuyến gần nhất (không huỷ) có giờ đến ≤ t; chưa có chuyến thì là bến nhà. Bộ sinh (CT3), script kiểm và app (CT5b) cùng gọi.
@@ -275,6 +276,10 @@
     - Xác nhận một lượt (`confirmAutoAssignedTrip`) thì các lượt còn chờ của vòng cũng được kích hoạt, trong cùng transaction; lượt nào cũng qua cổng xe và kíp của nó.
     - Từ chối một lượt thì cả vòng bị hủy, qua FSM.
     - Đường duyệt tay (`approveTrip`, chọn xe khác) không nhận lượt của vòng.
+    - **Sửa, Hủy, Xóa cũng theo cả vòng (lỗi #37, ruling của chủ dự án 2026-12-18).** Trước đó form Sửa và các nút Hủy, Xóa làm từng lượt, nên đổi giờ một lượt làm job rút cả vòng (`pendingKey` theo khung của chuyến thêm), còn hủy, xoá một lượt để lại nửa vòng.
+      - Lượt của vòng giữ nguyên tuyến, giờ đi, giờ đến. Vòng chờ duyệt khoá thêm xe, kíp và trạng thái; vòng đã duyệt đổi xe, kíp được, kèm cảnh báo khi lượt kia không còn cùng xe, cùng kíp.
+      - Hủy một lượt của vòng chờ duyệt = Từ chối cả vòng (khung không được đề xuất lại); Xóa = rút cả vòng (xoá mềm, như job rút — khung được đề xuất lại). Vòng đã duyệt: hủy (xoá) mọi lượt chưa hủy trong một giao dịch, hoặc không lượt nào nếu một lượt bị từ chối.
+      - Cài ở `TripService.cancelTripOrLoop()`, `deleteTripOrLoop()`, `updateManualTrip(trip, before)`; `updateTripStatus()` và `deleteTrip()` vẫn làm một chuyến vì job đêm rút từng lượt qua chúng. Câu báo của `confirmLoopPartners` nay bảo "Xóa cả vòng" (khung bị từ chối thì không được lập lại).
   - **Khi thiếu dữ liệu** (CM-10): chưa có chuỗi dự báo nào, hay lịch sử cũ hơn 7 ngày, thì job không tạo và không rút theo dự báo, nhưng vẫn rút theo hạn duyệt. Khung "Job đêm" ghi lý do.
   - **Job 10 giây** (mục 6, CT8c):
     - gom các chuyến `ACTIVE` theo khung; 06:30 thuộc khung 06:00, như CM-18;

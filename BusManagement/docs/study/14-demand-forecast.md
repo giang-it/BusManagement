@@ -68,7 +68,7 @@ không đổi"*. Anh chuyển sang màn Đề xuất tăng cường: thẻ của
 | Đại số | `…/service/ArrowSolver.java:47` | Giải hệ "mũi tên" theo khối (bù Schur, Cholesky) |
 | Lịch lễ | `HC:89-133`, `…/domain/Holiday.java:22-32` | Ngày nào thuộc dịp lễ nào, lệch mấy ngày; cửa sổ mỗi dịp |
 | Entity / enum | `…/domain/Route.java:82-84`, `…/domain/HolidayFlow.java:27-32` | `Route.holidayFlow`: tuyến học hệ số lễ chung với tuyến nào |
-| Repository | `TR:483-485` `findDemandHistoryByStatus`; `RouteRepository.java:22-26` `findAllWithStations`; `BusRepository.java:16-17` `findAllWithBusType` | 4 cột lịch sử; tuyến + loại xe; sức chứa trung bình đội xe |
+| Repository | `TR:490-492` `findDemandHistoryByStatus`; `RouteRepository.java:22-26` `findAllWithStations`; `BusRepository.java:16-17` `findAllWithBusType` | 4 cột lịch sử; tuyến + loại xe; sức chứa trung bình đội xe |
 | DTO | `…/dto/DemandForecastViewDto.java`, `ForecastSeriesDto`, `ForecastPointDto`, `ForecastAccuracyDto` | Toàn màn / một chuỗi / một ô / tự chấm điểm |
 | Người dùng lại | `…/service/RecommendationService.java:177`, `…/service/WhatIfSimulationService.java:180` | Gọi `buildForecast()` (không tự chấm điểm) |
 | Test | `test/service/ForecastServiceTest` (8), `ForecastServiceRulesTest` (10), `ForecastServiceReferenceTest` (4), `SlotDemandModelTest` (8), `SlotDemandModelReferenceTest` (5), `ArrowSolverTest` (2), `test/domain/HolidayCalendarTest` (13) | §9.4 |
@@ -206,7 +206,7 @@ sequenceDiagram
 | 3 | Controller | `ForecastController.java:49-50` | `viewForecast` | `Model` | gọi `forecastService.buildForecastPage()` — bean được Spring tiêm qua constructor (`@RequiredArgsConstructor`) | proxy | [CODE] |
 | 4 | Proxy | `FS:218` | `@Transactional(readOnly = true)` | — | mở transaction **chỉ đọc**: Hibernate không theo dõi thay đổi để ghi | gọi `build(LocalDate.now(), true)` | [SPRING] |
 | 5 | Service | `FS:224-225` | `build` | hôm nay | `forecastFrom` = ngày mai; `calendarEnd` = 31/12/2032 | — | [CODE] |
-| 6 | Repository | `TR:483-485` | `findDemandHistoryByStatus(COMPLETED)` | trạng thái | JPQL 4 cột, lọc `totalSeats > 0`, sắp theo giờ khởi hành. [SUY LUẬN — SQL tương đương] `SELECT t.route_id, t.departure_time, t.tickets_sold, t.total_seats FROM trips t WHERE t.status = 'COMPLETED' AND t.total_seats > 0 AND (t.is_deleted = false) ORDER BY t.departure_time` — vế `is_deleted` do `@SQLRestriction` của `Trip` thêm | `List<Object[]>` | [CODE]/[SPRING] |
+| 6 | Repository | `TR:490-492` | `findDemandHistoryByStatus(COMPLETED)` | trạng thái | JPQL 4 cột, lọc `totalSeats > 0`, sắp theo giờ khởi hành. [SUY LUẬN — SQL tương đương] `SELECT t.route_id, t.departure_time, t.tickets_sold, t.total_seats FROM trips t WHERE t.status = 'COMPLETED' AND t.total_seats > 0 AND (t.is_deleted = false) ORDER BY t.departure_time` — vế `is_deleted` do `@SQLRestriction` của `Trip` thêm | `List<Object[]>` | [CODE]/[SPRING] |
 | 7 | Service | `FS:385-407` | `aggregateSlots(rows, today)` | các dòng | bỏ dòng thiếu cột, ghế ≤ 0, ngày sau hôm nay hoặc ngoài lịch lễ; cộng vé và ghế vào `slots[SlotKey(tuyến, giờ)][ngày]` | `SortedMap` khung | [CODE] |
 | 8 | Service | `FS:229-232` | lọc chuỗi | các chuỗi | giữ chuỗi có **≥ 28 ngày** quan sát (`MIN_OBSERVED_DAYS`, `:118`); số chuỗi bị bỏ ghi vào `skippedSeriesCount` (`:239`) | `keys` | [CODE] |
 | 9 | Service | `FS:245-255` | phạm vi lịch sử | — | ngày đầu, ngày cuối, số ngày đã cũ; **không chuỗi nào đủ** ⇒ trả DTO rỗng ngay (§4) | — | [CODE] |
@@ -415,8 +415,8 @@ Màn này chỉ đọc, nên "luật" ở đây là luật **chọn dữ liệu*
 
 | Luật | Lớp không-mời | Lớp chặn thật | Ghi chú |
 |---|---|---|---|
-| Chỉ chuyến `COMPLETED` làm nên lịch sử | — | `FS:228` truyền `TripStatus.COMPLETED`; `TR:483-484` lọc `status` | Chuyến `CANCELLED` giữ số vé bán trước khi hủy; gộp vào là trộn nhu cầu không được phục vụ (roadmap §9) |
-| Chuyến 0 ghế không tính | — | `TR:484` `totalSeats > 0`; lưới an toàn `FS:393-395` | Một lớp ở DB, một lớp phòng thủ ở service |
+| Chỉ chuyến `COMPLETED` làm nên lịch sử | — | `FS:228` truyền `TripStatus.COMPLETED`; `TR:490-491` lọc `status` | Chuyến `CANCELLED` giữ số vé bán trước khi hủy; gộp vào là trộn nhu cầu không được phục vụ (roadmap §9) |
+| Chuyến 0 ghế không tính | — | `TR:491` `totalSeats > 0`; lưới an toàn `FS:393-395` | Một lớp ở DB, một lớp phòng thủ ở service |
 | Chuỗi phải đủ 28 ngày | — | `FS:229-232` | Nhóm bị bỏ được đếm và hiện ("bỏ qua N nhóm thiếu dữ liệu", `tpl:71-73`) |
 | Ngày ngoài 2023–2032 không dùng | — | `FS:398`; `HC` ném lỗi nếu lọt | §4 |
 | "Cần tăng cường" chỉ một định nghĩa | màn hình chỉ tô đỏ theo `needsReinforcement` (`tpl:171`) | `FS:482-496` | Bài 17, 18 gọi lại đúng các hàm này |

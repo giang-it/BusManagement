@@ -168,8 +168,8 @@ bến xe&quot;, thấy 11 bến. Anh bấm <strong>Thêm Bến Xe Mới</strong>
 Nghĩa, Vũng Tàu&quot;, bấm <strong>Lưu Lại</strong> → quay về danh sách, khung xanh <em>&quot;Thêm mới bến xe thành công!&quot;</em>.
 Giờ bến mới đã xuất hiện trong dropdown của form tạo tuyến.</p>
 <p>Hôm sau anh thấy gõ sai địa chỉ → bấm <strong>Sửa</strong>, chữa lại, lưu. Anh thử <strong>Xóa</strong> &quot;Bến xe Mỹ Đình&quot; →
-trình duyệt hỏi trước <em>&quot;Hệ thống sẽ chặn xóa nếu bến xe này đang nằm trên lộ trình tuyến đường.
-Bạn có muốn tiếp tục?&quot;</em>; bấm OK → khung đỏ <em>&quot;Lỗi: Không thể xóa bến xe này vì đang thuộc lộ trình
+trình duyệt hỏi trước <em>&quot;Hệ thống sẽ chặn xóa nếu bến xe này đang nằm trên lộ trình tuyến đường,
+hay đang là bến nhà của xe hoặc tài xế. Bạn có muốn tiếp tục?&quot;</em>; bấm OK → khung đỏ <em>&quot;Lỗi: Không thể xóa bến xe này vì đang thuộc lộ trình
 của một số tuyến đường hiện hành!&quot;</em>.</p>
 <hr>
 <h2 id="2-ban-do-tong-quan">§2. Bản đồ tổng quan</h2>
@@ -202,7 +202,7 @@ của một số tuyến đường hiện hành!&quot;</em>.</p>
 <tr>
 <td>Service</td>
 <td><code>…/service/StationService.java</code></td>
-<td>Tạo (tripwire id), sửa (chép 2 field), xóa (guard lộ trình)</td>
+<td>Tạo (tripwire id), sửa (chép 2 field), xóa (guard lộ trình, guard bến nhà — lỗi #39)</td>
 </tr>
 <tr>
 <td>Repository</td>
@@ -309,7 +309,7 @@ của một số tuyến đường hiện hành!&quot;</em>.</p>
         S1["findAll / findById"]
         S2["createStation - tripwire id"]
         S3["updateStation - chép 2 field"]
-        S4["deleteById - guard routeStations"]
+        S4["deleteById - guard routeStations, bến nhà"]
     end
     SR["StationRepository"]
     DB[("MySQL&lt;br/&gt;stations, route_stations")]
@@ -343,8 +343,9 @@ của một số tuyến đường hiện hành!&quot;</em>.</p>
 và mọi chuyến đi qua nó, kể cả chuyến trong quá khứ.</li>
 <li><strong>Tạo và Sửa tách riêng</strong> (khuôn Bài 01 §2.4): <code>createStation()</code> từ chối entity có id (lỗi #21),
 <code>updateStation(id, form)</code> nạp bản ghi cũ rồi chép đúng <strong>hai</strong> field.</li>
-<li><strong>Guard xóa duy nhất:</strong> bến đang nằm trong lộ trình của <strong>bất kỳ</strong> tuyến nào thì không xóa được.
-Guard đọc collection <code>routeStations</code> — một quan hệ LAZY — nên chạm DB thêm một câu.</li>
+<li><strong>Hai guard xóa:</strong> bến đang nằm trong lộ trình của <strong>bất kỳ</strong> tuyến nào, hay đang là <strong>bến nhà</strong> của
+xe hoặc tài xế (lỗi #39, sửa 2026-12-18), thì không xóa được. Guard lộ trình đọc collection
+<code>routeStations</code> — một quan hệ LAZY — nên chạm DB thêm một câu; guard bến nhà hỏi thêm hai câu.</li>
 <li><strong>Không có luật kiểm dữ liệu nào ở server</strong> cho tên/địa chỉ; chỉ có <code>required</code> ở HTML và JS.</li>
 <li>Muốn xóa một bến đang dùng, phải <strong>sửa hoặc xóa các tuyến</strong> chứa nó trước — mà tuyến đã có
 chuyến thì không xóa được (Bài 03).</li>
@@ -495,9 +496,19 @@ giảng (LAZY load trong transaction, <code>cascade = ALL</code>).</li>
 <td><span class="tag tag-code">CODE</span></td>
 </tr>
 <tr>
+<td>9b</td>
+<td>Service → DB</td>
+<td><code>:72-73</code></td>
+<td><code>refuseIfHomeStation(station)</code> (cuối lớp, lỗi #39)</td>
+<td>bến 12</td>
+<td><span class="tag tag-guess">SUY LUẬN — SQL tương đương</span> <code>SELECT … FROM buses WHERE home_station_id = 12</code> và <code>SELECT … FROM drivers d LEFT JOIN users u … WHERE d.home_station_id = 12</code>; có dòng nào ⇒ ném lỗi nêu tên. Ở đây rỗng ⇒ đi tiếp</td>
+<td>—</td>
+<td><span class="tag tag-code">CODE</span>+<span class="tag tag-spring">SPRING</span></td>
+</tr>
+<tr>
 <td>10</td>
 <td>Service</td>
-<td><code>:72</code></td>
+<td><code>:75</code></td>
 <td><code>stationRepository.delete(station)</code></td>
 <td>entity</td>
 <td>đánh dấu xóa; <code>cascade = ALL</code> (<code>Station.java:36</code>) sẽ xóa kèm mọi <code>RouteStation</code> trong collection — ở đây không có gì</td>
@@ -539,7 +550,7 @@ giảng (LAZY load trong transaction, <code>cascade = ALL</code>).</li>
 buộc</strong> nằm trong phiên Hibernate còn mở — ở đây có cả transaction lẫn OSIV nên luôn an toàn. Nếu
 gọi <code>getRouteStations()</code> trên một <code>Station</code> đã tách khỏi phiên (ví dụ trong một job nền), sẽ gặp
 <code>LazyInitializationException</code> (Bài 00b §4.5).</p>
-<p><strong>(c) Code then chốt</strong> — <code>…/service/StationService.java:60-73</code>:</p>
+<p><strong>(c) Code then chốt</strong> — <code>…/service/StationService.java:60-76</code>:</p>
 <div class="code-wrap"><pre class="code"><code class="language-java">@Transactional                                              // cả method là một giao dịch
 public void deleteById(Long id) {
     Station station = stationRepository.findById(id)        // nạp bến; routeStations CHƯA nạp
@@ -551,6 +562,9 @@ public void deleteById(Long id) {
         throw new RuntimeException(
                 "Không thể xóa bến xe này vì đang thuộc lộ trình của một số tuyến đường hiện hành!");
     }
+
+    // RÀNG BUỘC 3B (lỗi #39): bến nhà của xe hay tài xế — ném lỗi nêu tên họ (hàm ở cuối lớp)
+    refuseIfHomeStation(station);
 
     stationRepository.delete(station);                      // DELETE thật (không soft delete)
 }</code></pre></div>
@@ -769,7 +783,7 @@ tuyến 1 thành NULL (lỗi #21).</p>
 </tr>
 <tr>
 <td>3</td>
-<td><code>delete()</code> ở <code>:72</code> <strong>không bao giờ chạy</strong> — nhờ vậy <code>cascade = ALL</code> không có cơ hội xóa kèm các dòng lộ trình</td>
+<td><code>delete()</code> ở <code>:75</code> <strong>không bao giờ chạy</strong> — nhờ vậy <code>cascade = ALL</code> không có cơ hội xóa kèm các dòng lộ trình</td>
 <td>—</td>
 <td><span class="tag tag-code">CODE</span></td>
 </tr>
@@ -880,6 +894,12 @@ MySQL sinh (không đợi tới commit) <span class="tag tag-spring">SPRING</spa
 <td>Bị chặn</td>
 </tr>
 <tr>
+<td>Không xóa bến nhà của xe hay tài xế (lỗi #39, 2026-12-18)</td>
+<td>cùng <code>confirm()</code> (<code>station-list.html:56</code>), nay nói cả luật này</td>
+<td><code>refuseIfHomeStation()</code> gọi ở <code>StationService.java:72-73</code>; câu báo nêu tối đa năm xe, năm tài xế</td>
+<td>Bị chặn. Trước bản sửa: xóa được, rồi trang Quản Lý Xe, Quản Lý Tài Xế gãy giữa chừng</td>
+</tr>
+<tr>
 <td>&quot;Tạo&quot; không ghi đè bến có sẵn</td>
 <td>form tạo không có ô <code>id</code></td>
 <td>tripwire <code>createStation()</code> <code>:38-42</code></td>
@@ -927,7 +947,7 @@ phát biểu quyết định này cho bến xe.</p>
 <tr>
 <td>Xóa bến</td>
 <td><code>stations</code></td>
-<td><code>DELETE</code> 1 dòng. <code>route_stations</code> không đổi (guard bảo đảm không còn dòng nào trỏ tới)</td>
+<td><code>DELETE</code> 1 dòng. <code>route_stations</code> không đổi (guard bảo đảm không còn dòng nào trỏ tới); không xe, tài xế nào còn <code>home_station_id</code> trỏ tới (guard bến nhà, lỗi #39)</td>
 </tr>
 <tr>
 <td><em>(Bài 03)</em> lưu tuyến</td>
@@ -1032,6 +1052,12 @@ phát biểu quyết định này cho bến xe.</p>
 <td><code>StationService.java:65-70</code></td>
 </tr>
 <tr>
+<td>Guard xóa theo &quot;có là bến nhà của ai không&quot; (lỗi #39)</td>
+<td>Xe, tài xế trỏ vào bến không còn: trang Quản Lý Xe, Quản Lý Tài Xế gãy, <code>LocationRule</code> mất chỗ đứng ban đầu</td>
+<td>Gỡ bến nhà tự động thì xe, người thành &quot;không biết ở đâu&quot; — mà bến nhà là ô bắt buộc (QĐ-23, CM-12); nên từ chối và nêu tên để Admin tự chọn bến mới</td>
+<td><code>StationService.java:72-73</code>, <code>refuseIfHomeStation()</code></td>
+</tr>
+<tr>
 <td>Không có soft delete cho bến</td>
 <td>—</td>
 <td><span class="tag tag-guess">SUY LUẬN</span> không cần: bến đang dùng thì guard đã chặn, bến chưa dùng thì xóa hẳn không mất lịch sử gì</td>
@@ -1053,7 +1079,20 @@ lần sửa áp cho sáu cửa tạo khác (tuyến, chuyến, sự cố, tài x
 <li><em>Chưa từng gây hại trên dữ liệu thật</em> — form thật không gửi <code>id</code> (bán kính UI = 0), nhưng một
 request tự chế là đủ.</li>
 </ul>
-<p>Ngoài #21, sổ lỗi <strong>không có lỗi nào riêng cho bến xe</strong>. Mục &quot;xóa bằng GET&quot; (áp cho cả
+<p><strong>Lỗi #39 — xóa được một bến đang là bến nhà của xe hay tài xế (sửa 2026-12-18).</strong></p>
+<ul>
+<li><em>Hiểu sai điều gì:</em> khi route pairs CT5a (2026-11-17) thêm cột <code>home_station_id</code> cho <code>buses</code> và
+<code>drivers</code> (bến nhà bắt buộc, QĐ-23, CM-12), guard xóa bến không được cập nhật theo — nó chỉ biết
+<code>route_stations</code>. DB cũng không chặn (<code>foreign_key_checks=0</code>).</li>
+<li><em>Đo trên bản sao DB thật (2026-12-16):</em> thêm bến #13 không thuộc tuyến nào, đặt làm bến nhà cho xe 12
+và tài xế 7, xóa bến #13 ⇒ <em>&quot;Xóa bến xe thành công!&quot;</em>; sau đó <code>/admin/buses</code> và <code>/admin/drivers</code> trả
+200 nhưng thân trang bị cắt (<code>ObjectNotFoundException</code> khi in tên bến).</li>
+<li><em>Sửa:</em> <code>refuseIfHomeStation()</code> từ chối, nêu tên tối đa năm xe, năm tài xế (kể cả tài xế đã khoá);
+đổi bến nhà của họ đi thì xóa được. Test <code>StationServiceDeleteTest</code>.</li>
+<li><em>Bán kính trên DB thật:</em> 0 — mọi xe, tài xế có bến nhà Miền Đông, bến thuộc tuyến nên guard lộ trình
+đã chặn. Nhưng lỗi làm được hoàn toàn bằng giao diện.</li>
+</ul>
+<p>Ngoài #21 và #39, sổ lỗi <strong>không có lỗi nào riêng cho bến xe</strong>. Mục &quot;xóa bằng GET&quot; (áp cho cả
 <code>AdminStationController</code>) đã bị <strong>rút</strong> — xem Bài 01 §9.2.</p>
 <h3 id="9-3-cam-bay-va-diem-la-ghi-lai-khong-sua">9.3. Cạm bẫy và điểm lạ (ghi lại, không sửa)</h3>
 <ol>
@@ -1066,7 +1105,8 @@ ghi chép nào trong sổ lỗi về điểm này.</li>
 <li><strong>Muốn xóa bến đang dùng phải đi đường vòng.</strong> Phải sửa từng tuyến chứa bến để bỏ nó ra (hoặc xóa
 tuyến). Tuyến đã có chuyến thì không xóa được (Bài 03), nên thực tế chỉ còn cách sửa tuyến — và
 sửa lộ trình của tuyến có chuyến lịch sử lại làm đổi nhãn của các chuyến đó (điểm 1). Câu báo lỗi
-cũng không nói bến thuộc tuyến nào.</li>
+cũng không nói bến thuộc tuyến nào. Bến nhà thì nhẹ hơn: đổi bến nhà ở form xe, form tài xế — câu
+báo của lỗi #39 nêu tên họ.</li>
 <li><strong>Mâu thuẫn tài liệu ↔ code (code thắng):</strong><ul>
 <li><code>docs/testing/test_case.md</code> TC_STA_002 ghi <em>&quot;<code>stationService.save(station)</code> gọi
 <code>stationRepository.save(station)</code>&quot;</em> và TC_STA_003 ghi <em>&quot;<code>station.setId(1L)</code> được gọi trước khi
@@ -1102,8 +1142,10 @@ Spec đã ghi đây là giới hạn (<code>current_functional_spec.md:55</code>
 </tbody></table></div>
 <p>Test chạy bằng <code>@SpringBootTest</code> + <code>@Transactional</code> trên DB <code>busmanagement_test</code>, gọi
 <code>flushAndClear()</code> trước khi đọc lại để chắc chắn đọc từ DB chứ không từ bộ nhớ đệm của Hibernate.</p>
-<p><strong>Chưa có test tự động</strong> cho guard xóa <code>deleteById()</code> và cho màn danh sách. Các ca này có trong
-test tay <code>docs/testing/test_case.md</code> TC_STA_001 → TC_STA_005 (lưu ý hai ca đã cũ ở §9.3).</p>
+<p>Guard xóa có test tự động từ lỗi #39: <code>test/service/StationServiceDeleteTest.java</code> (5 test — bến nhà
+của xe, của tài xế đã khoá, đếm đủ và nêu tối đa năm tên, đổi bến nhà đi thì xóa được, guard lộ trình vẫn
+đứng trước). Màn danh sách <strong>chưa có test tự động</strong>. Các ca này có trong test tay
+<code>docs/testing/test_case.md</code> TC_STA_001 → TC_STA_007 (lưu ý hai ca đã cũ ở §9.3).</p>
 <h3 id="9-5-lien-ket">9.5. Liên kết</h3>
 <ul>
 <li><strong>Màn này ảnh hưởng tới:</strong> form tuyến (Bài 03 — <code>AdminRouteController.java:109</code> đổ
@@ -1137,12 +1179,15 @@ bến có <code>@OneToMany(mappedBy = &quot;station&quot;)</code> để đọc n
 <p><strong>3. (Thế nào) Khi xóa bến, hệ thống kiểm tra gì?</strong>
 Service nạp bến, gọi <code>getRouteStations().isEmpty()</code> (<code>StationService.java:67</code>). Collection này là
 LAZY nên Hibernate chạy thêm một câu <code>SELECT</code> vào <code>route_stations</code>. Có dòng nào thì ném lỗi, không
-thì <code>DELETE</code>. Mọi thứ trong một transaction nên nếu bị chặn thì không có gì được ghi.</p>
+thì <code>DELETE</code>. Mọi thứ trong một transaction nên nếu bị chặn thì không có gì được ghi. Từ lỗi #39 còn
+hỏi thêm: có xe hay tài xế nào nhận bến này làm bến nhà không (<code>StationService.java:72-73</code>) — có thì
+ném lỗi, nêu tên họ.</p>
 <p><strong>4. (Vì sao) Sao không để DB tự chặn bằng khoá ngoại?</strong>
 URL kết nối DB đặt <code>foreign_key_checks=0</code> (<code>application.properties:19</code>), nên MySQL không ngăn bản
 ghi mồ côi; mọi guard toàn vẹn dữ liệu của dự án nằm ở service (Bài 00b §5.3). Thêm nữa, entity khai
 <code>cascade = ALL</code> phía bến: nếu không có guard, xóa bến sẽ <strong>xóa luôn</strong> các điểm dừng khỏi tuyến chứ
-không báo lỗi.</p>
+không báo lỗi. Lỗi #39 đúng là hình dạng đó: cột <code>home_station_id</code> không có guard, xóa bến nhà làm hai
+trang danh mục gãy.</p>
 <p><strong>5. (Vì sao) Sao sửa bến lại phải nạp bản ghi cũ rồi chép, không lưu thẳng object form?</strong>
 Vì lưu thẳng object có id là merge — ghi đè mọi thứ bằng nội dung form, kể cả phần form không gửi.
 Và vì form tạo cũng từng dùng chung một hàm <code>save()</code>, một POST tự chế mang <code>id</code> đã đổi được tên bến
@@ -1165,8 +1210,8 @@ tắt có chủ đích nên POST không an toàn hơn; guard ở service chặn 
 còn <strong>báo trước luật</strong> (&quot;hệ thống sẽ chặn nếu…&quot;).</p>
 <p><strong>10. (Thế nào) Em kiểm thử màn này ra sao?</strong>
 Có 2 test tự động trong <code>CreatePathIdTripwireTest</code>: tạo mang id bị từ chối và bến nạn nhân giữ
-nguyên tên; sửa chép đúng hai field mà không tạo dòng mới. Guard xóa và danh sách được kiểm bằng
-test tay TC_STA_001–005 và chạy app thật; bản sửa #21 được kiểm bằng cách phát lại nguyên văn request
+nguyên tên; sửa chép đúng hai field mà không tạo dòng mới. Guard xóa có 5 test trong
+<code>StationServiceDeleteTest</code> (lỗi #39); danh sách được kiểm bằng test tay TC_STA_001–007 và chạy app thật; bản sửa #21 được kiểm bằng cách phát lại nguyên văn request
 phá hoại trên bản sao DB.</p>
 <h3 id="10-3-diem-phai-noi-that">10.3. Điểm phải nói thật</h3>
 <ul>
@@ -1249,8 +1294,8 @@ bến không đổi, và người dùng thấy <strong>&quot;Thêm mới bến x
 <code>RouteStation</code> — đổi tên bến là đổi nhãn cả lịch sử.</li>
 <li><strong>Tạo ≠ Sửa</strong>: <code>createStation()</code> có tripwire id (lỗi #21), <code>updateStation(id, form)</code> nạp bản ghi
 cũ và chép đúng hai field.</li>
-<li>Luật duy nhất: <strong>không xóa bến đang thuộc lộ trình</strong> — guard đọc collection LAZY <code>routeStations</code>
-trong transaction, và đứng chắn trước <code>cascade = ALL</code>.</li>
+<li>Hai luật xóa: <strong>không xóa bến đang thuộc lộ trình</strong> — guard đọc collection LAZY <code>routeStations</code>
+trong transaction, và đứng chắn trước <code>cascade = ALL</code> — và <strong>không xóa bến nhà</strong> của xe, tài xế (lỗi #39).</li>
 <li>Đây là màn có <strong>lớp chặn thật mỏng nhất</strong>: không validate tên/địa chỉ, không chống trùng tên.</li>
 <li>Bến chỉ xuất hiện <strong>một lần</strong> mỗi tuyến vì khoá kép <code>(routeId, stationId)</code> — chuẩn bị sẵn câu trả
 lời về giới hạn này và về tuyến vòng.</li>

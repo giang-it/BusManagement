@@ -207,6 +207,9 @@ Optional FK fields bind empty-string → `null` via `DomainClassConverter`
   the same string written **inside** the script resolves against the drive root
   and fails with `FileNotFoundError`. Pipe the file through stdin instead. Also
   set `PYTHONIOENCODING=utf-8` or printing Vietnamese dies on `cp1252`.
+  The same conversion hits a **URL path** passed as an argument: `python drive.py page /admin/buses`
+  reaches Python as `C:/Program Files/Git/admin/buses`. Prefix the command with `MSYS_NO_PATHCONV=1`
+  (2026-12-18, #39 verify).
 - **Vietnamese form values from Git Bash `curl` are not UTF-8.** `--data-urlencode "customerName=Đoàn"`
   sends the console code page; Tomcat answers **400** (`InvalidParameterException: Character decoding
   failed`) and logs an `ERROR` line. Encode the bytes yourself:
@@ -222,7 +225,17 @@ Optional FK fields bind empty-string → `null` via `DomainClassConverter`
   main tree's `target/classes`, so a `./mvnw` build there (or a `.java` edit VS Code compiles) restarts
   it — and with the job on, that is a catch-up on the real DB. Check `netstat` for `:8080` first; if it
   is running, build, test and drive the clone from a worktree in the scratchpad (its own `target/`), and
-  copy the files into the main tree once at the end (P9-5, 2026-12-03).
+  copy the files into the main tree once at the end (P9-5, 2026-12-03). **Seen again 2026-12-18 (#29 fix):**
+  editing `TripRepository.java` in the main tree while the owner's app ran restarted it within seconds,
+  and its catch-up booked 30 simulated customers on the real DB. Editing docs is safe — they are not on
+  the classpath; editing `src/` is not.
+- **VS Code's Java compiler can hide a javac error from `mvnw`.** The IDE (ECJ) recompiles on save into
+  the same `target/classes`, and on a compile error it still writes a `.class` whose broken method throws
+  `java.lang.Error: Unresolved compilation problem` when called. That file is newer than the source, so
+  `./mvnw compile` answers "Nothing to compile" and `mvnw test` passes unless a test calls that method. Found
+  2026-12-18 (#37 fix): a duplicate local variable in `showEditTripForm` surfaced only as a 500 on the edit
+  form. Before believing a build, run `./mvnw -o clean test-compile` (or `clean test`), or
+  `grep -a -c "Unresolved compilation" target/classes/.../X.class`.
 - **Console log is mojibake** under Git Bash (Vietnamese output) — this is the
   Windows console charset, not the app, and it was identical under the old
   `System.out`. Judge from the HTTP response and the DB, not the console text.

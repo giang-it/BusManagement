@@ -299,7 +299,7 @@ Vì `record` có sẵn `equals/hashCode` theo các field, nó dùng được là
 
 ### 2.6. Switch expression — và vì sao cố ý **không có `default`**
 
-[CODE] `…/service/TripService.java:1878-1899` (rút gọn):
+[CODE] `…/service/TripService.java:1967-1988` (rút gọn):
 
 ```java
 public String deleteRefusalReason(Trip trip) {
@@ -672,7 +672,7 @@ tính cả tầng này.
 
 ### 7.1. Đẩy dữ liệu server vào JavaScript: `th:inline="javascript"`
 
-[CODE] `tpl/admin/trip-edit-form.html:252-257`:
+[CODE] `tpl/admin/trip-edit-form.html:277-284`:
 
 ```html
 <script th:inline="javascript">
@@ -684,7 +684,7 @@ tính cả tầng này.
 
 - `/*[[${driversForJs}]]*/[]` — Thymeleaf thay cả cụm bằng dữ liệu thật dạng JSON khi render ở
   server [SPRING]. Mở file tĩnh (không qua server) thì chỉ thấy `[]` — nên file vẫn là JS hợp lệ.
-- Ba template dùng kỹ thuật này: `trip-edit-form.html:252`, `approve-form.html:355`,
+- Ba template dùng kỹ thuật này: `trip-edit-form.html:277`, `approve-form.html:355`,
   `dashboard-analytics.html:465`.
 
 **Không được đẩy thẳng entity vào JS.** Controller luôn rút gọn thành `Map` phẳng trước:
@@ -874,7 +874,7 @@ Test canh quy ước này: `src/test/.../domain/EntityEqualsHashCodeCycleTest.ja
 | `Optional` | Hộp có thể rỗng | `AdminBusController.java:47-48` |
 | `orElseThrow` | Hộp rỗng thì ném lỗi | như trên |
 | `record` | Class chở dữ liệu viết một dòng | `ForecastService.java:186` |
-| Switch expression | switch trả về giá trị, dùng `->` | `TripService.java:1878-1899` |
+| Switch expression | switch trả về giá trị, dùng `->` | `TripService.java:1967-1988` |
 | Text block `"""` | Chuỗi nhiều dòng | `TripRepository.java:54-67` |
 | `BigDecimal` | Số thập phân chính xác, dùng cho tiền | `Trip.price` |
 | `LocalDateTime` / `Duration` | Ngày giờ / khoảng thời gian | `Trip.getTripDurationHours()` |
@@ -908,7 +908,7 @@ Test canh quy ước này: `src/test/.../domain/EntityEqualsHashCodeCycleTest.ja
 | `@{...}` | Cú pháp tạo URL | `bus-list.html:86` |
 | `#numbers` / `#temporals` / `#lists` | Tiện ích định dạng số / ngày / danh sách | `bus-list.html:62`, `:94` |
 | CDN | Nơi tải thư viện CSS/JS qua internet | `dashboard-analytics.html:463-464` |
-| `th:inline="javascript"` + `/*[[...]]*/` | Đẩy dữ liệu server vào JS | `trip-edit-form.html:252-256` |
+| `th:inline="javascript"` + `/*[[...]]*/` | Đẩy dữ liệu server vào JS | `trip-edit-form.html:277-281` |
 | `fetch` / `async` / `await` | JS gọi server không chặn trang / đợi kết quả | `trip-create-form.html:470-495` |
 | Debounce | Chờ người dùng ngừng thao tác rồi mới gọi | `trip-create-form.html:463` |
 | `addEventListener` | "Khi X xảy ra thì chạy hàm" | `trip-create-form.html:410` |
@@ -962,7 +962,7 @@ thì không xóa được — `BusService.deleteBus()`), nhưng hướng đúng 
 
 **Q6. Dữ liệu từ server vào JavaScript bằng cách nào?**
 Hai cách. (1) Lúc render: `th:inline="javascript"` với cú pháp `/*[[${...}]]*/`, ví dụ
-`trip-edit-form.html:254`; controller luôn rút gọn thành `Map` phẳng trước vì đẩy thẳng entity gây
+`trip-edit-form.html:279`; controller luôn rút gọn thành `Map` phẳng trước vì đẩy thẳng entity gây
 vòng lặp `Driver.user ↔ User.driver` (lỗi #9). (2) Lúc người dùng thao tác: JS gọi `fetch()` tới
 `TripRestController` nhận JSON, ví dụ form tạo chuyến lấy danh sách xe/tài xế rảnh theo giờ đã chọn.
 

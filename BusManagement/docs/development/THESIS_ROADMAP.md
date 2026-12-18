@@ -2101,7 +2101,7 @@ The project is evolving from a simple Bus Management System into a **thesis-leve
 - **Docs:** this roadmap §1/§2/§5/§6/§7/§8, functional spec (Scheduler: both jobs), test cases `TC_BK_013`/`014`, verify skill, `booking_decisions.md`, M-11, the two `docs/ai` prompts. `mvnw test` 370 (369 passed, 1 skipped).
 - **Phase 9 complete.** Left outside code: open the app daily until the demo (ĐV-15), the demo itself, the report.
 
-### 2026-12-03 — Admin dashboard regrouped into main functions and sub-functions (templates only) — REAL DB UNTOUCHED, COMMITTED `a0ad0ea` (docs in the commit that follows), NOT PUSHED
+### 2026-12-03 — Admin dashboard regrouped into main functions and sub-functions (templates only) — REAL DB UNTOUCHED, COMMITTED `a0ad0ea` (docs in the commit that follows), ALL PUSHED
 - **Ask:** the dashboard had 20 flat tiles, added one per phase. The owner asked to sort them first, then implement: the dashboard keeps only the main functions; CRUD and helper screens live inside their main page, with buttons to related functions. The owner approved the proposal as given: stations and incidents stay main functions, the "Đề xuất AI" card becomes a clickable "Chuyến chờ duyệt", and the change is limited to the dashboard plus header buttons, with no shared menu fragment.
 - **Built (14 templates, no Java, no URL changed):** `dashboard.html` now shows 11 main tiles in three groups: Danh mục, Vận hành, Hỗ trợ quyết định & báo cáo. Each tile names its sub-functions. The pending card links to `/admin/trips/pending`, and "Tạo Người Dùng" moved to the top bar.
   - **Sub-functions moved to their main page's header:**
@@ -2121,6 +2121,268 @@ The project is evolving from a simple Bus Management System into a **thesis-leve
   - headless Edge screenshots of the dashboard, trip list and bus list look right;
   - 0 template errors in the log, and `CHECKSUM TABLE` of six tables is identical before and after.
 - **Docs:** functional spec §3 (admin home paragraph; timetable, slot outcomes and pair plan entry points), `Proj_functions_summary.md` (§11 row, §15, §20, §21), `test_case.md` (slot outcomes step), study lessons 00–04 and 14 (`00` is still untracked).
+
+### 2026-12-16 — Whole-project audit from the code and the running app; new defects #37–#39 and limitation #40 recorded — NO CODE CHANGED, REAL DB UNTOUCHED, NOT COMMITTED
+*(Corrected 2026-12-17 by the re-audit in the next entry: #40 is not a code defect, #30's radius was wrong, and two minor items were dropped as duplicates of the "ĐÃ LOẠI" lists.)*
+- **Ask:** the owner asked for a full re-check of the thesis "from the code, not only the docs", sorted into important and minor defects. Their own example: a locked driver is offered in a driver dropdown and refused on save.
+- **How:**
+  - `mvnw test` on `b2ff832` in a scratch worktree, because the owner's app was running on 8080: **370 run, 0 failures, 0 errors, 1 skipped** (`NightRehearsalTest`, opt-in).
+  - The real DB was cloned into `busmanagement_test` (`CHECKSUM TABLE` matched), and the worktree app was driven on port 8098 with the nightly job off. Every write probe ran on the clone.
+  - On the real DB only SELECTs ran. `CHECKSUM TABLE` of trips, bookings, buses and drivers was identical before and after.
+  - The owner's app (PID 8984) stopped during the session. Nothing was built in the main tree; the cause is unknown.
+- **The owner's example:** it is the **edit** form, not the create form. The create form's API offers none of the 3 locked and 2 licence-expired drivers, while the edit form offers all 5. This is already `project_report.md` 🟣#3 (edit half, open); today's measurement was added there.
+- **New defects, recorded in `docs/todo/current_bugs_found.md`, all reproduced on the clone except #40 (SELECT on the real DB):**
+  - **#37:** the edit form and the trip list's "Hủy" change one leg of a forecast loop, bypassing CM-27. After that, the nightly job withdraws the lone return leg as a "lượt lẻ" and the bus is stranded at the far end (loop #51905 on the clone).
+  - **#38:** the route or the time of a trip with sold tickets can still be edited. 21 bookings for Đà Lạt ended up on a Cần Thơ → Miền Đông trip (#51779 on the clone).
+  - **#39:** deleting a station that is a home station leaves `home_station_id` dangling, and the bus and driver lists render truncated (200 with no `</html>`).
+  - **#40 (operational limitation, not a code defect):** "no lock / no `REPAIRING` while unfinished trips exist" means removing the person or bus from each unfinished trip first. 27/33 active drivers and 17/19 READY buses have unfinished trips, because the timetable keeps D+7 filled. The bus refusal message still advises cancelling, which Phase 9 no longer allows for ticketed trips.
+- **Re-checked, still open:** #28 (reproduced again by crafted POST: −5 seats, price −1, 999 tickets, NULL arrival), #29 (code unchanged), #30 (code unchanged; the long routes 6/8/9 are affected: 6/7/17 offered buses refused on save), #34 (code unchanged, only +30-minute extras are affected), and the 2026-09-24 ruling on past departures.
+- **Nothing fixed.** Every fix direction in the register awaits the owner. Doc changes: `current_bugs_found.md` (new section), `project_report.md` 🟣#3 (dated re-measurement), this entry.
+
+### 2026-12-17/18 — Re-audit of the 2026-12-16 findings, then the owner's rulings on every open item — NO CODE CHANGED, REAL DB UNTOUCHED, NOT COMMITTED
+- **Ask:** re-check that yesterday's findings are real bugs, explain each plainly with examples, and give fix steps consistent with the thesis.
+- **How:** code re-read item by item. SELECTs on the real DB and on the 2026-12-16 clone; no writes anywhere, no app started.
+- **Re-audit result:**
+  - #37, #38, #39 stand.
+  - #38 is reclassified as an expired decision: #18's "editable until departure" predates `Booking` rows.
+  - #37 gains three paths, all from reading the code: Xóa, approved loops, and a time edit making the nightly job withdraw the loop, since `pendingKey` keys a loop by its extra trip's current slot.
+  - The #39 sentence "the machine never picks them" was wrong: the home station is used only before a first leg. The real side effects are no planned maintenance at home and wrong homeward km.
+  - #40 is relabelled as not a code defect.
+  - #30's "0 buses today" was wrong.
+  - The two 2026-12-16 minor items were already in the "ĐÃ LOẠI" lists (GET delete 2026-08-04; licence edit = #17, withdrawn 2026-08-05) and were removed.
+  - All corrections are made inside the 2026-12-16 section of `current_bugs_found.md`.
+- **Rulings (owner, 2026-12-18), recorded in `current_bugs_found.md` "Ruling của chủ dự án (2026-12-18)":**
+  - **#37 + #38, one rule for "bound" trips** (tickets sold, or a forecast-loop leg): route and departure/arrival time are locked, with no change even within the slot.
+  - **Pending loop:** bus and crew locked (Xóa the loop to let the job re-plan); status locked (approve or reject the whole loop on the approval screen).
+  - **Approved loop:** crew editable with a warning about the other leg.
+  - **Price and seats** stay editable.
+  - **Hủy and Xóa** act on the whole loop.
+  - **The rest:**
+    - #39, #30 and 🟣#3: fix.
+    - #28: fix, plus a past-departure block on the create path only.
+    - #29: fix, touching `updateTripStatus`.
+    - #34: report as a known limitation.
+    - #40: option (c), plus fixing the `BusService.java:140` message.
+  - **Order:** #37 + #38 first.
+- **Doc changes:** `current_bugs_found.md` (corrections, rulings), `project_report.md` 🟣#3 (ruling), the 2026-12-16 entry above (corrected), this entry.
+
+### 2026-12-18 — Defects #37 + #38 fixed: bound trips keep route and time; forecast loops are edited, cancelled and deleted as a whole — REAL DB UNTOUCHED, NOT COMMITTED
+- **Ask:** implement the #37 + #38 rulings, consistent with the project.
+- **One more path found while fixing:** the dispatch board's "Hủy" also cancelled one leg of an approved loop (`DispatchController.changeStatus`). It is fixed too.
+- **Service (`TripService`, new section "CHUYẾN BỊ RÀNG BUỘC" at the end of the class, so no cited line moved):**
+  - `updateManualTrip(trip, EditBaseline before)` is the edit form's only save path.
+    - It counts tickets under the row lock (as F-1 does) and compares the trip with the snapshot taken before the form's fields were copied in.
+    - It refuses before any write.
+    - The one-argument version is now private.
+    - For an approved loop leg it returns a warning when the other leg no longer has the same bus and crew.
+  - `routeTimeLockReason`, `crewLockReason` and `loopStatusRefusalReason` are what the UI asks.
+  - `cancelTripOrLoop` / `deleteTripOrLoop` and their `…RefusalReason`:
+    - pending loop: Hủy = `rejectTrip`, Xóa = soft-delete every leg;
+    - approved loop: every live leg is checked under lock first, then all change, or none;
+    - other trips: unchanged.
+  - `updateTripStatus` and `deleteTrip` stay single-trip, because `cancelLoopPartners`, `SimulatedOperations` and the nightly job call them per leg.
+- **UI:**
+  - The edit form shows locked fields read-only with the reason; disabled selects send the old value through hidden inputs.
+  - The trip list (Hủy, Xóa) and the dispatch board (Hủy) offer their buttons from the loop-aware policy, and their confirm boxes say when the whole loop is affected.
+- **Checks:**
+  - 8 new tests (6 in `ForecastLoopServiceTest`, 2 in `TripServiceTicketGuardTest` with real transactions).
+  - `./mvnw -o clean test`: 378 run, 0 failures, 1 skipped (370 before).
+  - Sabotage: each of the 7 rules disabled in turn turned exactly its own tests red.
+- **Driven on a clone of the real DB** (port 8098, nightly job off; "Chạy ngay" pressed on the clone only to create pending loops):
+  - **Approved loop #51905/#51906:** status, time and route POSTs refused, DB unchanged; a bus change saved with the warning naming #51905.
+    - With 1 ticket on #51905, Hủy/Xóa disappeared from both legs and the three crafted POSTs were refused.
+    - With 0 tickets, the board's Hủy cancelled both legs.
+  - **Ticketed trip #51823** (2 tickets sold at the counter): moving the departure and changing the route were refused; a price change saved. Free trip #51825 still moves its time.
+  - **Pending loops:**
+    - Crew, bus and status POSTs refused, price saved.
+    - Xóa #51946 soft-deleted both legs; Hủy #51948 cancelled both.
+    - On the next run the deleted slot was proposed again (#51951) and the rejected one was not.
+    - Confirming #51950 activated the whole loop and unlocked its crew fields.
+  - The real DB's `CHECKSUM TABLE` (trips, bookings, buses, drivers, trip_co_drivers) was identical before and after.
+- **Caught while checking:** a duplicate local variable in `showEditTripForm` that `mvnw compile` did not report. VS Code had written a newer `.class` with an error stub. Recorded in the `verify` skill.
+- **Docs:**
+  - `current_bugs_found.md` (#37, #38 fixed);
+  - `current_functional_spec.md` (two business rules);
+  - `Proj_functions_summary.md` §6.4–6.6;
+  - `trip_lifecycle_fsm.md`;
+  - `route_pairs_decisions.md` (CM-27);
+  - `booking_decisions.md` (ĐV-3);
+  - `test_case.md` (TC_APR_022–024, TC_BK_015, soft-delete matrix note);
+  - lessons 00a, 00b, 05 and 06: 31 line citations re-pointed, HTML rebuilt, and an update note in lesson 05;
+  - the `verify` skill; this entry.
+- **Next:** the owner tests and says when to commit. Then #39, #30, 🟣#3 → #28 → #29, then the #34/#40 docs.
+
+### 2026-12-18 (later) — Defects #39 and #30 fixed: no deleting a home station; the create form's bus list adds the route's kilometres — REAL DB UNTOUCHED, NOT COMMITTED
+- **Ask:** implement #39 and #30 per the 2026-12-18 rulings, then test.
+- **#39:**
+  - `StationService.deleteById` now also refuses a station that is the home station of any bus or driver, locked drivers included. The message names up to five of each, e.g. *"…bến nhà của 1 xe (29A-001.12) và 1 tài xế (TX Rảnh 0h (A6)). Hãy đổi bến nhà của họ…"*.
+  - New `BusRepository.findByHomeStationId` / `DriverRepository.findByHomeStationId`.
+  - The station list's confirm text names the rule.
+  - The new code sits at the end of the class, so only lesson 02's `:72` → `:75` moved.
+- **#30:**
+  - The create form's list (`getAvailableBusesForTimeRange(…, route)`) now drops a bus whose kilometres since service at departure plus the route's distance reach 90% of its threshold. This is the validator's own expression, including CT7d's "0 km after a planned maintenance day".
+  - No API or JS change: the API has received `routeId` since CT5b.
+  - The old javadoc ("the route is not known yet") was corrected in place.
+  - The empty-list message now names maintenance.
+  - No `TripService` line before the new tail moved.
+- **Checks:**
+  - 6 new tests: `StationServiceDeleteTest` (5) and 1 in `TripServiceMaintenancePlanTest`.
+  - `./mvnw -o clean test`: 384 run, 0 failures, 1 skipped.
+  - Sabotage: removing the guard call turns 4 station tests red; removing the route-km filter turns the #30 test red.
+- **Driven on a clone of the real DB** (port 8098, nightly job off):
+  - **#39, re-done entirely through the UI:**
+    - station #13 was created on the form;
+    - bus 12 and driver 7 were given it as home station through their edit forms (only `home_station_id` changed);
+    - deleting it was refused with both names, and the bus and driver lists render fully;
+    - after moving the bus back, the refusal named only the driver; after moving the driver back, the station was deleted;
+    - station #3 still gets the route message.
+  - **#30, departure 10/01/2027 06:00:**
+    - no route: 17 buses; route 6 drops buses 2, 10, 11, 12, 20 and 23; route 8 also drops bus 1; route 9 drops every bus; route 2 drops none;
+    - bus 15 (planned maintenance 19/12) is still offered;
+    - this matches the 2026-12-17 SQL estimate bus for bus;
+    - creating a route-6 trip with bus 12 is refused for maintenance, and with bus 1 it is saved.
+  - `CHECKSUM TABLE` on the real DB (trips, bookings, buses, drivers, trip_co_drivers, stations, users, route_stations, routes) was identical before and after.
+- **Docs:**
+  - `current_bugs_found.md` (#39, #30 fixed);
+  - `current_functional_spec.md`;
+  - `Proj_functions_summary.md` §4, §9;
+  - `route_pairs_decisions.md` (CM-12);
+  - `test_case.md` (TC_STA_007, TC_FSM_003a);
+  - lessons 02 and 06 (HTML rebuilt);
+  - the `verify` skill (`MSYS_NO_PATHCONV` for URL arguments);
+  - this entry.
+- **Next:** the owner tests and says when to commit. Then 🟣#3 → #28 (+ past-departure block on create) → #29 → the #34/#40 docs.
+
+### 2026-12-18 (evening) — 🟣#3 and #28 fixed: the edit form offers only people the save accepts; trip input is checked in the service; no past departure on create — REAL DB UNTOUCHED, NOT COMMITTED
+- **Ask:** fix 🟣#3 and #28 as ruled on 2026-12-18, keep it consistent with the project, and test.
+- **🟣#3 (`project_report.md`):**
+  - The edit form's main-driver and co-driver selects now list `getAvailableDriversForTrip(id)`, and its assistant select lists `getAvailableAssistantsForTrip(id)`. These are the manual approve screen's two lists (lesson #13: assistants have no 8-hour cap).
+  - Before, all three selects listed every driver record, including locked drivers and expired licences.
+  - Each select keeps the person currently in that role, even when they are no longer valid (`withAssigned`, compared by `userId`), as the bus select does. That person is not offered in any other role.
+  - `TripService.withPeopleAtStartFirst` was deleted because nothing called it any more (the filtered lists already sort people at the start station first). Every `TripService` line after it moved up 10. The six register citations behind it were re-pointed.
+- **#28:**
+  - `TripService.validateTripInput` runs in both `createManualTrip` and `updateManualTrip`, after the locked ticket count. It requires both times, the arrival strictly after the departure, at least 1 seat, seats ≥ tickets, and a price that is present and ≥ 0 (0 allowed).
+  - The two old checks were replaced in place, so no line moved.
+  - The create controller now sets `ticketsSold = 0`, and `saleOpenedAt`, `forecastLoopId`, `forecastLoopHold`, `originalTrip` to `null`. The last three go beyond the recorded direction: those fields came after #28 was written and have the same binding hole.
+- **Past-departure ruling:**
+  - `TripService.createTripFromForm`, the create form's own door, refuses `!departure.isAfter(now)` and then calls `createManualTrip`.
+  - It is deliberately not inside `createManualTrip`. The regular timetable saves through it and already skips past slots by the time read at the start of its run, so a run crossing 06:00 would throw and roll back.
+  - The edit form does not block a passed departure, because a late trip on sale must still change its bus.
+  - The form's departure field gets a `min` as the offer layer.
+- **Known consequence:** a timetable trip with a bus that has no type, on a route that has no suggested type, would have 0 seats. It is now refused, and the run rolls back. The real DB has neither (0 buses and 0 routes without a type).
+- **Checks:**
+  - New tests: `TripServiceTripInputTest` (10) and `AdminTripManagementEditFormPeopleTest` (3).
+  - `TripServiceValidationDryRunTest` needed a price on its sample trip: three tests use `createManualTrip` as the throwing path to compare messages.
+  - `./mvnw -o clean test`: **397 run, 0 failures, 1 skipped**.
+  - Sabotage, files restored by md5 afterwards:
+    - removing the two `validateTripInput` calls and the clock check turned exactly the 7 refusal tests red;
+    - feeding the assistant select from the driver list, or dropping `withAssigned`, turned the two matching edit-form tests red;
+    - going back to `findAllWithUser()` turned all 3 red, with the owner's message *"… đã bị khóa (ngừng hoạt động)!"*.
+  - Read-only SELECTs on the real DB before the change: 0 trips with a missing or non-later arrival, 0 trips with seats ≤ 0, 0 with a null or negative price, and 0 with tickets > seats.
+- **Driven on a clone of the real DB** (port 8098, nightly job off; HEAD on 8097 against the same clone for comparison):
+  - Edit form of #51779: drivers 36 → 13 and assistants 36 → 15. None of the locked #4, #22, #34 or the expired #35, #36 remain. The page takes 5.3–5.5 s instead of 3.6–3.7 s, the same cost as the manual approve screen (6–6.7 s after #35).
+  - #51802 departs today, so today's hours count: 12 drivers and 21 assistants.
+  - Forecast loop legs: an approved leg renders. With the same loop flipped to pending by SQL on the clone, the page renders with the bus and crew selects disabled and the reason shown.
+  - Crafted create POSTs were refused with the matching message and no row written:
+    - no arrival;
+    - −5 seats, price −1, 999 tickets;
+    - price −1, or no price;
+    - arrival equal to the departure;
+    - departure 17/12 10:00.
+  - A valid POST carrying `ticketsSold=7`, an old `saleOpenedAt`, `forecastLoopId`, `forecastLoopHold` and `originalTrip` saved #51909 with 0 tickets, stamped now, and the loop and original fields null.
+  - Edit form: price −1, a cleared arrival and 0 seats were refused; a price of 0 was saved; the late #51802 changed bus 6 → 7.
+  - Log: 0 template errors.
+  - `CHECKSUM TABLE` on 6 real tables was identical before and after.
+- **Docs:**
+  - `current_bugs_found.md` (#28 fixed, the past-departure ruling item, the 2026-12-16 notes, the ruling section, the −10 re-points);
+  - `project_report.md` (🟣#3 fixed, 1/4 → 2/4);
+  - `current_functional_spec.md`, `Proj_functions_summary.md` §6.2, §6.4, §9, `trip_lifecycle_fsm.md`;
+  - `test_case.md` (TC_FSM_005a, TC_FSM_005b, TC_TRIP_054, and a note on the fixed dates of group 3.2);
+  - lessons 05, 06, 00b (shifted controller and test citations re-pointed, HTML rebuilt);
+  - the `assignAndActivate` javadoc;
+  - this entry.
+- **Next:** the owner tests and says when to commit. Then #29 → the #34/#40 docs.
+
+### 2026-12-18 (night) — Second audit after the day's fixes; new defects #41, #42 and ruling item #43 recorded — NO CODE CHANGED, REAL DB UNTOUCHED, NOT COMMITTED
+- **Ask:** the owner asked *"đọc kỹ project, còn lỗi nào nữa"*.
+- **How:**
+  - Re-read today's uncommitted diff (#37, #38, #39, #30, 🟣#3, #28): no defect found in those fixes. Then read the doors the 2026-12-16 audit had not covered: the approval screen, the timetable, route management, the counter, the nightly job.
+  - The uncommitted tree was copied to the scratchpad and compiled clean. The real DB was cloned into `busmanagement_test` at 15:25 (`CHECKSUM TABLE` matched), and that build was driven on port 8098 with the nightly job off. Every write probe ran on the clone.
+  - On the real DB only SELECTs ran. `CHECKSUM TABLE` of trips, bookings, buses, drivers, trip_co_drivers, routes, route_stations and stations was identical before and after.
+- **New, recorded in `docs/todo/current_bugs_found.md`, reproduced on the clone:**
+  - **#41:** "Từ chối" (`rejectTrip`) has no `PENDING_APPROVAL` precondition. On an approved loop it cancels one leg; the other stays `ACTIVE` (the #37 harm through a door the #37 fix did not cover), and the message says the whole loop was cancelled. Today's radius: loop #51905/#51906.
+  - **#42:** two overlapping "Tạo lịch" requests (double click, or the button during the nightly job) create two main trips per slot. On the clone: 36/36 slots doubled, each pair on the same bus and the same driver. No such slot on the real DB.
+  - **#43 (needs a ruling):** the route edit form can change the first and last stations of a route that has trips. On the clone, changing route 2's end to Cần Thơ relabelled its history and open trips, and 4 of the 6 timetable routes dropped out of the timetable.
+  - A note for the #29 fix: the simulated closing runs every `DEPARTED` transition in one transaction, so the new refusal could roll back the whole step every night.
+- **Still open, unchanged:** #29, #34, #40 (rulings recorded); `project_report.md` Warn #2, Warn #4, Incon #3, #2, #4.
+- **Nothing fixed.** Fix directions await the owner. Doc changes: `current_bugs_found.md` (new section), this entry.
+
+### 2026-12-18 (late night) — Defect #29 re-ruled (V3) and fixed: a bus that has not come back cannot depart again; the nightly closing holds back only the blocked slot — NOT COMMITTED; real DB: 30 simulated bookings written by the owner's own app (see Data safety)
+- **Ask:** the owner asked whether #29 was real and whether the proposed fix worked; after the experiments, *"ghi lại đi. sau đó thực hiện V3 … test lại để đảm bảo nó hoạt động đúng"*.
+- **Experiments first** (clone of the real DB at 16:33, port 8098, job off; three throw-away builds in the scratchpad):
+  - Three situations: A, two clicks on the dispatch board; B, the job closes a 12:00 trip after the same bus's 18:00 trip was departed; C, the same with an overdue hand-made trip left `DEPARTED`.
+  - The current code fails all three.
+  - The morning's rule (V1: refuse `DEPARTED` while the bus has any other `DEPARTED` trip) fixes A but rolls back the whole closing step in B, every night.
+  - V2 fixes B but not C. V3 fixes all three.
+  - Table and setup: `current_bugs_found.md`, "Ruling mới cho #29". The owner approved V3.
+- **The fix (ruling V3):**
+  - `TripService.departRefusalReason()` / `departRefusalReasons()`: refuse when the bus has another `DEPARTED` trip that left at or before this one. One rule, one query per page. New query `TripRepository.findByBusIdInAndStatus`.
+  - `updateTripStatus()` enforces the rule. `COMPLETED` sets `READY` only when no other `DEPARTED` trip of the bus remains; otherwise the bus stays `TRAVELING`, and the odometer still adds the route's km.
+  - Edit form: checked before step 1 with the form's bus and departure time (#24 pattern).
+  - Dispatch board: "Xe chưa về" with the reason, instead of a "Xuất phát" button that would be refused.
+  - Nightly closing (`SimulatedOperations`): every slot is pre-checked with the same rule, without try/catch, because an exception through the `@Transactional` call would roll back the step. A blocked slot is skipped whole and listed on the Recommendation page (`NightlyRunDto.blockedSlots`); the other slots close. It closes on a later run.
+- **Tests:**
+  - 6 new tests: 4 in `TripServiceStatusTransitionTest`, 2 in `SimulatedOperationsTest`.
+  - Non-vacuity: with the rule and the `COMPLETED` guard disabled, exactly the 5 rule tests fail. With only the job's pre-check disabled, exactly test C fails.
+  - Full suite: **403 run, 0 failures, 1 skipped**.
+- **Driven on a clone of the real DB** (final build = working tree, port 8098, job off, "Chạy ngay" by hand):
+  - A: the second departure is refused with the reason; completing leaves bus 14 `READY`.
+  - B: #51805 and #51808 close; bus 5 stays `TRAVELING`, odometer +180.
+  - C: #51806 and #51841 show "Xe chưa về". A crafted dispatch POST and the edit form are refused, and the trip row's MD5 is unchanged. "Chạy ngay" closes #51805, holds back #51806, and the Recommendation page lists the slot. After #3340 is completed, bus 12 is `READY`, the button is back, and the next run closes #51806.
+  - Invariant "`DEPARTED` but bus not `TRAVELING`": 0 rows at the end of every run.
+- **Data safety (real DB):**
+  - My probes ran only on the clone. On the real DB only SELECTs ran, and `CHECKSUM TABLE` was identical from 17:20 to the end.
+  - **But** the owner's app on port 8080 (real DB, `dispatch.nightly.enabled=true`, devtools) restarted when VS Code compiled my edit of `TripRepository.java` at 17:10:35. Its start-up catch-up then ran the nightly job on the real DB and booked 30 simulated customers (17:10:59–17:11:18) onto 18 trips of 24/12 (slots 06/12/18; `tickets_sold` +1…+3).
+  - A row-by-row diff against the 16:33 dump showed nothing else: no trip changed status, bus, crew or time; no trip was created; `buses` and `drivers` were unchanged.
+  - Those customers were due today, so the 01:00 run would have booked them too.
+  - This was my mistake, not a new finding: the verify skill already says to check `:8080` first and, if the owner's app is running, to work in a scratchpad copy and copy into the main tree once at the end (P9-5, 2026-12-03). I edited the main tree directly. The skill now records this second occurrence.
+- **Docs:**
+  - `current_bugs_found.md`: the #29 ruling replaced, then #29 marked fixed with "Bản sửa" and "Kiểm chứng".
+  - `trip_lifecycle_fsm.md` (§2, §3, §8, new §8.2), `current_functional_spec.md`, `Proj_functions_summary.md`.
+  - `test_case.md`: TC_FSM_023a, TC_BK_016, and a note on TC_FSM_023.
+  - Lessons 05 (§2.4, the diagrams, the §3.1 trace, the code excerpt, §4, §5, §6, §9.3 item 0, §9.4) and 01 (§9.3 item 7), HTML rebuilt.
+  - This entry.
+- **Still open:** #41, #42, #43 (needs a ruling), #34, #40 (rulings recorded); `project_report.md` Warn #2, Warn #4, Incon #3, #2, #4.
+- **Next:** the owner tests and says when to commit. Then the #34/#40 docs, and directions for #41–#43.
+
+### 2026-12-18 (re-test) — The day's fixes re-tested together and committed: six fix commits and one docs commit — REAL DB UNTOUCHED, NOT PUSHED
+- **Ask:** *"test lại toàn bộ #37/#38, #39, #30, 🟣#3, #28 xem chuẩn chưa, còn bug hay lỗi gì chưa đồng nhất, nhất quán k. nếu ổn hết thì commit"*. Asked whether #29 goes in too, the owner said yes: one commit per defect, plus one docs commit.
+- **Tests:** full suite on a scratchpad copy of the working tree: **403 run, 0 failures, 0 errors, 1 skipped** (`NightRehearsalTest`, opt-in).
+- **Driven again on a clone of the real DB** (port 8098, job off; the owner's app on :8080 was not running). All pass:
+  - #37/#38, approved loop: edits of time, route or status are refused and the DB is unchanged. A bus change saves, with the warning naming the other leg. With a ticket on the other leg, the Hủy/Xóa buttons are gone and crafted POSTs are refused. With no tickets, the board's Hủy cancels both legs.
+  - #37/#38, pending loop: crew and status edits are refused, a price edit saves. Hủy rejects the whole loop; Xóa withdraws it (both legs soft-deleted).
+  - #38: a ticketed trip keeps its route and time; price saves; seats below tickets are refused. A trip without tickets still moves.
+  - #39: deleting a station that is the home of a bus and a driver is refused, naming both; the bus and driver lists still render; the station deletes once neither remains.
+  - #30: the create form's bus list for 10/01/2027 06:00 matches a hand computation from odometers and planned maintenance on routes 17, 2, 6, 8 and 9.
+  - 🟣#3: the edit forms of four trips offer none of the locked or expired drivers and assistants; the current assistant stays only in its own select.
+  - #28: missing arrival, negative seats or price, tickets ≥ seats, arrival = departure and a past departure are each refused with their message, and no row is written. A valid create with smuggled fields saves with 0 tickets, `saleOpenedAt` = now, no loop and no original trip.
+  - #29: situations A, B and C behave as in the entry above. The invariant "`DEPARTED` but bus not `TRAVELING`" is 0 rows.
+- **Commits** (on `temp`, not pushed). Each one compiles and passes the full suite on its own:
+  - `1ae2c7c` #37/#38 (378 tests), `c0a097d` #39 (383), `3836d32` #30 (384), `8182da3` 🟣#3 (387), `ab5a1d9` #28 (397), `e8b2a9d` #29 (403).
+  - Then the docs commit that carries this entry.
+- **Consistency fixes in the docs (no behaviour change):**
+  - Lesson line citations moved by the day's code were re-pointed by the usual diff against HEAD, in lessons 00a, 00b, 01, 03, 04, 05, 06 and 14. Most of the shift comes from #29 (`TripService` +89 lines after about line 650). HTML rebuilt; only digits changed.
+  - Citations the day's sessions wrote against the pre-#29 tree were mapped through that tree. Citations into rewritten code were set by hand: the dispatch-board buttons, the `updateTripStatus()` range, the `TRAVELING` check, the `DC` grouping.
+  - `Proj_functions_summary.md`: `TripService.java:1188` → `:1277`.
+  - The "chưa commit" notes in `current_bugs_found.md`, `project_report.md` and lessons 01 and 05 now name the commits.
+- **Found, not fixed (pre-existing):** many lesson citations were already stale at HEAD.
+  - Lessons 00a, 00b, 05 and 06 were last re-pointed at `afc27dd` (2026-11-25). The code commits after it (`fb6bc9b`, `b34aba3`, `3af072e` and others) did not re-point them, and `b2ff832` re-pointed only the dashboard templates.
+  - Example: lesson 06's header cited `validateBusForTrip()` as `TS:1106-1215`, the 2026-11-25 numbering. Shifted with today's diff it reads `TS:1195-1304`, but the method starts at line 1276.
+  - Scoring each cited window against older versions of the file puts several hundred citations across the lessons on older numbering (a rough heuristic count: about 880, most in lessons 05, 06 and 14).
+  - Not touched here: it is not this change set, and the lessons already say "lệch thì grep lại". A separate docs commit can re-point them if the owner wants.
+- **Data safety:** on the real DB only SELECT and `CHECKSUM TABLE`; checksums identical from 21:38 to the end. Probes ran only on `busmanagement_test`.
+- **Still open:** #41, #42, #43 (needs a ruling), #34, #40 (rulings recorded); `project_report.md` Warn #2, Warn #4, Incon #3, #2, #4.
+- **Next:** push to `origin/temp` when the owner says. Then the #34/#40 docs, directions for #41–#43, and the lesson-citation re-point if wanted.
 
 ---
 

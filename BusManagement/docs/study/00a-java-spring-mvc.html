@@ -477,7 +477,7 @@ if (bus == null) throw new RuntimeException("Không tìm thấy xe với ID: " +
 <code>ForecastService.java:401</code> gom các chuyến theo <code>new SlotKey(routeId, giờ)</code>. <code>SlotKey</code> còn
 <code>implements Comparable</code> để làm khóa của <code>TreeMap</code>, giữ các chuỗi theo thứ tự tuyến rồi giờ.</p>
 <h3 id="2-6-switch-expression-va-vi-sao-co-y-khong-co-default">2.6. Switch expression — và vì sao cố ý <strong>không có <code>default</code></strong></h3>
-<p><span class="tag tag-code">CODE</span> <code>…/service/TripService.java:1878-1899</code> (rút gọn):</p>
+<p><span class="tag tag-code">CODE</span> <code>…/service/TripService.java:1967-1988</code> (rút gọn):</p>
 <div class="code-wrap"><pre class="code"><code class="language-java">public String deleteRefusalReason(Trip trip) {
     return switch (trip.getStatus()) {                 // switch TRẢ VỀ một giá trị
         case DEPARTED  -&gt; "Chuyến ... đang trên đường ...";
@@ -996,7 +996,7 @@ ngưỡng bảo trì; luật nằm ở một chỗ duy nhất (entity).</p>
 <p>Nhiều logic của dự án chạy <strong>trên trình duyệt</strong>, sau khi HTML đã về. Khi trace một chức năng, phải
 tính cả tầng này.</p>
 <h3 id="7-1-day-du-lieu-server-vao-javascript-th-inline-javascript">7.1. Đẩy dữ liệu server vào JavaScript: <code>th:inline=&quot;javascript&quot;</code></h3>
-<p><span class="tag tag-code">CODE</span> <code>tpl/admin/trip-edit-form.html:252-257</code>:</p>
+<p><span class="tag tag-code">CODE</span> <code>tpl/admin/trip-edit-form.html:277-284</code>:</p>
 <div class="code-wrap"><pre class="code"><code class="language-html">&lt;script th:inline="javascript"&gt;
     /*&lt;![CDATA[*/
     const driversForJs = /*[[${driversForJs}]]*/[];
@@ -1005,7 +1005,7 @@ tính cả tầng này.</p>
 <ul>
 <li><code>/*[[${driversForJs}]]*/[]</code> — Thymeleaf thay cả cụm bằng dữ liệu thật dạng JSON khi render ở
 server <span class="tag tag-spring">SPRING</span>. Mở file tĩnh (không qua server) thì chỉ thấy <code>[]</code> — nên file vẫn là JS hợp lệ.</li>
-<li>Ba template dùng kỹ thuật này: <code>trip-edit-form.html:252</code>, <code>approve-form.html:355</code>,
+<li>Ba template dùng kỹ thuật này: <code>trip-edit-form.html:277</code>, <code>approve-form.html:355</code>,
 <code>dashboard-analytics.html:465</code>.</li>
 </ul>
 <p><strong>Không được đẩy thẳng entity vào JS.</strong> Controller luôn rút gọn thành <code>Map</code> phẳng trước:
@@ -1271,7 +1271,7 @@ class + <code>@EqualsAndHashCode.Include</code> trên field id;</li>
 <tr>
 <td>Switch expression</td>
 <td>switch trả về giá trị, dùng <code>-&gt;</code></td>
-<td><code>TripService.java:1878-1899</code></td>
+<td><code>TripService.java:1967-1988</code></td>
 </tr>
 <tr>
 <td>Text block <code>&quot;&quot;&quot;</code></td>
@@ -1441,7 +1441,7 @@ class + <code>@EqualsAndHashCode.Include</code> trên field id;</li>
 <tr>
 <td><code>th:inline=&quot;javascript&quot;</code> + <code>/*[[...]]*/</code></td>
 <td>Đẩy dữ liệu server vào JS</td>
-<td><code>trip-edit-form.html:252-256</code></td>
+<td><code>trip-edit-form.html:277-281</code></td>
 </tr>
 <tr>
 <td><code>fetch</code> / <code>async</code> / <code>await</code></td>
@@ -1549,7 +1549,7 @@ quả nghiệp vụ — đã dùng POST. Rủi ro được giảm nhờ guard �
 thì không xóa được — <code>BusService.deleteBus()</code>), nhưng hướng đúng là chuyển sang POST.</p>
 <p><strong>Q6. Dữ liệu từ server vào JavaScript bằng cách nào?</strong>
 Hai cách. (1) Lúc render: <code>th:inline=&quot;javascript&quot;</code> với cú pháp <code>/*[[${...}]]*/</code>, ví dụ
-<code>trip-edit-form.html:254</code>; controller luôn rút gọn thành <code>Map</code> phẳng trước vì đẩy thẳng entity gây
+<code>trip-edit-form.html:279</code>; controller luôn rút gọn thành <code>Map</code> phẳng trước vì đẩy thẳng entity gây
 vòng lặp <code>Driver.user ↔ User.driver</code> (lỗi #9). (2) Lúc người dùng thao tác: JS gọi <code>fetch()</code> tới
 <code>TripRestController</code> nhận JSON, ví dụ form tạo chuyến lấy danh sách xe/tài xế rảnh theo giờ đã chọn.</p>
 <p><strong>Q7. Kiểm tra ở JavaScript rồi, sao server còn kiểm lại?</strong>

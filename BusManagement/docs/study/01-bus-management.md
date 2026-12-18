@@ -61,7 +61,7 @@ sang bảo trì thay vì xóa.
 | Repository (mượn) | `…/repository/TripRepository.java:233, :350, :367-369` | Ba câu hỏi về chuyến của xe, phục vụ các guard |
 | Repository (mượn) | `…/repository/IncidentRepository.java:56` | "Xe có bản ghi sự cố nào không" — guard xóa |
 | Entity | `…/domain/Bus.java` | Bảng `buses` + 3 method nghiệp vụ về bảo trì; **bến nhà** `homeStation` (cột `home_station_id`, CT5a) đặt ở cuối lớp |
-| Luật thuần | `…/domain/LocationRule.java` | Xe đang ở bến nào, nhận thêm chuyến có vừa chuỗi không (QĐ-23). Từ CT5b gắn vào việc chọn xe (`TripService.java:1941`) |
+| Luật thuần | `…/domain/LocationRule.java` | Xe đang ở bến nào, nhận thêm chuyến có vừa chuỗi không (QĐ-23). Từ CT5b gắn vào việc chọn xe (`TripService.java:2030`) |
 | Entity | `…/domain/BusType.java` | Bảng `bus_types`: tên loại + số ghế |
 | Enum | `…/domain/BusStatus.java` | `READY`, `TRAVELING`, `REPAIRING` |
 | Test | `test/service/BusServiceTest.java` | 21 test ghim tạo/sửa, ba con số bảo trì, hai guard, bến nhà bắt buộc |
@@ -436,7 +436,7 @@ DB thật (CM-22), nên xe 6 nay `READY`; muốn tái hiện thì dùng một xe
 |---|---|---|---|
 | 1 | Bước 1–18 như luồng A; `existing` = xe 6 (managed) | — | [CODE] |
 | 2 | `form.getStatus() == REPAIRING` ⇒ vào guard | `BusService.java:135` | [CODE] |
-| 3 | `existsByBusIdAndStatusIn(6, [PENDING_APPROVAL, ACTIVE, DEPARTED])` ⇒ `true` vì chuyến 13 đang `DEPARTED`. [SUY LUẬN — SQL tương đương] `SELECT 1 FROM trips WHERE bus_id = 6 AND status IN ('PENDING_APPROVAL','ACTIVE','DEPARTED') AND is_deleted = false LIMIT 1` | `:136-137`, `TripRepository.java:393` | [CODE] |
+| 3 | `existsByBusIdAndStatusIn(6, [PENDING_APPROVAL, ACTIVE, DEPARTED])` ⇒ `true` vì chuyến 13 đang `DEPARTED`. [SUY LUẬN — SQL tương đương] `SELECT 1 FROM trips WHERE bus_id = 6 AND status IN ('PENDING_APPROVAL','ACTIVE','DEPARTED') AND is_deleted = false LIMIT 1` | `:136-137`, `TripRepository.java:400` | [CODE] |
 | 4 | **Ném `RuntimeException`** "Không thể chuyển trạng thái xe sang bảo trì vì xe đang được phân công cho chuyến xe chưa kết thúc (chờ duyệt / đang bán vé / đang trên đường). Hãy hoàn thành hoặc hủy các chuyến đó trước!" | `:139-140` | [CODE] |
 | 5 | Chưa setter nào chạy (setter bắt đầu ở `:182`) ⇒ hãng xe mới **chưa hề chạm** vào `existing` | — | [CODE] |
 | 6 | Exception là unchecked ⇒ proxy **rollback** (Bài 00b §4.1). Với `EntityManager` do OSIV giữ, Spring còn xóa sạch các thay đổi chưa ghi trong phiên khi rollback — sổ lỗi ghi đây là điểm "ĐÃ KIỂM, không phải lỗi" (`current_bugs_found.md` mục 2026-09-19) | — | [SPRING] |
@@ -512,8 +512,8 @@ có cho luật quan trọng; lớp không-mời có thì tốt. Ở màn này, c
 | Thêm xe | `buses` — thêm 1 dòng | `license_plate`, `brand`, `bus_type_id`, `status` như form; ba cột km như form hoặc mặc định `0 / 0 / 5000` |
 | Sửa xe | `buses` — đúng 1 dòng `id` trên URL | 4 cột chữ ghi như form; mỗi cột km chỉ đổi nếu ô có giá trị. Ví dụ "vừa bảo dưỡng xong": `last_maintenance_odometer` 4.000 → 8.000 (= odometer), `status` `REPAIRING` → `READY` |
 | Xóa xe | `buses` — xóa cứng 1 dòng | `DELETE`; không đụng `trips`/`incidents` (vì guard đã bảo đảm không còn dòng nào trỏ tới) |
-| *(chức năng 05, không thuộc màn này)* chuyến vào `DEPARTED` | `buses.status` | → `TRAVELING` (`TripService.java:677-679`) |
-| *(chức năng 05)* chuyến vào `COMPLETED` | `buses.status`, `buses.odometer` | → `READY`; odometer += `route.distanceKm` (`TripService.java:680-691`) |
+| *(chức năng 05, không thuộc màn này)* chuyến vào `DEPARTED` | `buses.status` | → `TRAVELING` (`TripService.java:750-752`) |
+| *(chức năng 05)* chuyến vào `COMPLETED` | `buses.status`, `buses.odometer` | → `READY`; odometer += `route.distanceKm` (`TripService.java:753-764`) |
 
 Hai dòng cuối nhắc để thấy: `buses` có **hai người ghi**. Màn này ghi mọi cột; FSM chỉ ghi
 `status` và `odometer`.
@@ -534,7 +534,7 @@ Hai dòng cuối nhắc để thấy: `buses` có **hai người ghi**. Màn nà
 | Dirty checking | Hibernate tự `UPDATE` field đã đổi của entity managed lúc commit (00b §4.3) | `updateBus` `:182-198` | — (`save()` ở `:198` về lý thuyết là thừa) |
 | `@Query` + `LEFT JOIN FETCH` | Nạp xe kèm loại xe trong một câu (00b §2.4) | `BusRepository.java:16-17` | N+1: mỗi dòng bảng thêm một câu `SELECT bus_types` |
 | Derived query `existsBy...` | Spring Data đọc tên method để sinh câu truy vấn (00b §2.2) | `TripRepository.java:233, :350`; `IncidentRepository.java:56` | Phải viết JPQL tay |
-| `@Query` trả số vô hướng | Chỉ lấy một con số, không nạp entity (Hidden Cost #4) | `findMaxTotalSeatsForBus` `TripRepository.java:410-412` | Nạp cả danh sách `Trip` chỉ để lấy max |
+| `@Query` trả số vô hướng | Chỉ lấy một con số, không nạp entity (Hidden Cost #4) | `findMaxTotalSeatsForBus` `TripRepository.java:417-419` | Nạp cả danh sách `Trip` chỉ để lấy max |
 | `@SQLRestriction` trên `Trip` | Tự thêm `is_deleted = false` vào mọi truy vấn chuyến (00b §1.5) | ảnh hưởng `existsByBusId` | Chuyến đã xóa mềm cũng được đếm |
 | `@EqualsAndHashCode(onlyExplicitlyIncluded = true)` + `@ToString.Exclude` | So sánh xe chỉ theo id; `toString` không đi vào loại xe (00a §9, 00b §1.7) | `Bus.java:20, :24, :29` | Nguy cơ đệ quy / LAZY load bất ngờ (Hidden Cost #9) |
 | `@ManyToOne(fetch = LAZY)` | Loại xe chỉ nạp khi cần | `Bus.java:30-32` | EAGER: luôn nạp loại xe kể cả khi không dùng |
@@ -556,7 +556,7 @@ Xe có: odometer = **8.000**, lastMaintenanceOdometer = **4.000**, maintenanceTh
 | Quá hạn chưa? | `km >= threshold` (`Bus.java:48-52`) | 4.000 ≥ 5.000? **Không** → huy hiệu "An Toàn" |
 | Cột "Chạy Từ Lần Bảo Trì Cuối" | `bus-list.html:64` | "4000 / 5000 km" |
 | Sắp đến hạn (không tính chuyến)? | `km + 0 >= threshold × 0,9` (`Bus.java:72-76`) | 4.000 ≥ 4.500? **Không** |
-| Gán vào chuyến tuyến 600 km? | `isNearMaintenance(600)` — trong `validateBusForTrip` nay viết `reachesNearMaintenance(km từ lần bảo trì + 600)` (`TripService.java:1193`; từ CT7d km này bằng 0 cho chuyến sau ngày bảo trì dự kiến) | 4.000 + 600 = 4.600 ≥ 4.500 ⇒ **bị chặn** "sẽ SẮP/QUÁ ngưỡng bảo trì" |
+| Gán vào chuyến tuyến 600 km? | `isNearMaintenance(600)` — trong `validateBusForTrip` nay viết `reachesNearMaintenance(km từ lần bảo trì + 600)` (`TripService.java:1282`; từ CT7d km này bằng 0 cho chuyến sau ngày bảo trì dự kiến) | 4.000 + 600 = 4.600 ≥ 4.500 ⇒ **bị chặn** "sẽ SẮP/QUÁ ngưỡng bảo trì" |
 | Gán vào chuyến tuyến 300 km? | `isNearMaintenance(300)` | 4.300 ≥ 4.500? Không ⇒ **được** |
 
 **Vì sao `validate()` cấm odometer < km bảo trì cuối** — tính lại đúng ca lỗi #16 cũ: ô odometer
@@ -633,7 +633,7 @@ gỡ được (javadoc `BusService.java:213-217`).
 1. **Form Sửa cho đặt tay `TRAVELING` và `READY` không kiểm gì.** Chỉ đích `REPAIRING` có guard.
    Admin có thể đặt `READY` cho một xe đang có chuyến `DEPARTED`, hoặc tạo xe mới với `TRAVELING`.
    Xe `TRAVELING` không chuyến nào giải thích sẽ bị `validateBusForTrip` từ chối
-   (`TripService.java:1146-1155`, lỗi #19) cho tới khi sửa lại. Gốc của chuyện này đã được roadmap
+   (`TripService.java:1316-1325`, lỗi #19) cho tới khi sửa lại. Gốc của chuyện này đã được roadmap
    §9 gọi tên — `Bus.status` có hai người ghi — và **đã có quyết định không tách cột**; roadmap dặn
    không coi đây là phát hiện mới. [SUY LUẬN] việc đặt tay `READY` giữa chuyến chưa thấy sổ lỗi
    đo riêng.
@@ -651,7 +651,7 @@ gỡ được (javadoc `BusService.java:213-217`).
    - `docs/development/Proj_functions_summary.md` §3 (bullet `deleteBus()`) chỉ nhắc guard chuyến,
      **thiếu** guard sự cố `BusService.java:258-261` (câu thiếu, không sai).
    - Comment `BusService.java:130` và roadmap §9 ghi dòng FSM là `TripService:615/618` / `:618` — số
-     dòng đã lệch; hiện là `TripService.java:678` và `:681`.
+     dòng đã lệch; hiện là `TripService.java:751` và `:754`.
    - Comment `BusService.java:242-243` nói chặn xóa "để giữ lịch sử giao dịch/vé" — hệ thống không có
      giao dịch hay vé thật (`ticketsSold` chỉ là một con số, Hidden Cost #3). Câu báo lỗi hiện cho
      người dùng thì không nhắc vé.
@@ -661,9 +661,10 @@ gỡ được (javadoc `BusService.java:213-217`).
    chứng, chưa thấy sổ lỗi ghi.
 6. **Đổi xe giữa đường không được mô hình hoá** — chuyến chỉ biết một xe; km và trạng thái đi theo
    xe cũ (`current_bugs_found.md` "Mục nhỏ 2026-09-23"). Có thể sửa tay odometer ở màn này.
-7. **Lỗi #29 (còn mở, thuộc chức năng 05):** xuất phát chuyến thứ hai khi xe còn chuyến `DEPARTED`,
-   rồi hoàn thành chuyến đầu ⇒ xe về `READY` trong lúc chuyến sau đang chạy. Màn Quản lý xe sẽ hiển
-   thị sai trạng thái trong ca đó.
+7. **Lỗi #29 (thuộc chức năng 05; ĐÃ SỬA 2026-12-18, commit `e8b2a9d`):** trước bản sửa, xuất phát chuyến thứ hai
+   khi xe còn chuyến `DEPARTED`, rồi hoàn thành chuyến đầu ⇒ xe về `READY` trong lúc chuyến sau đang chạy, và màn
+   Quản lý xe hiển thị sai trạng thái trong ca đó. Nay xe chưa về từ chuyến trước thì chưa xuất phát được chuyến sau,
+   và "Hoàn thành" chỉ trả xe về `READY` khi xe không còn chuyến nào đang chạy (Bài 05 §9.3 mục 0).
 
 ### 9.4. Test đang giữ chức năng này
 
@@ -741,7 +742,7 @@ Vì `save()` với object mang id là **merge**: mọi cột bị ghi đè bằn
 Muốn đặt 0 thì gõ số 0 (`BusServiceTest.update_explicitZeroIsStillWritten`).
 
 **4. (Vì sao) Sao không cho chuyển xe sang bảo trì khi xe còn chuyến?**
-Vì FSM của chuyến tự đặt xe về `READY` khi chuyến hoàn thành (`TripService.java:681`). Nếu cho
+Vì FSM của chuyến tự đặt xe về `READY` khi chuyến hoàn thành (`TripService.java:754`). Nếu cho
 đánh dấu bảo trì giữa chuyến, dấu đó sẽ bị xoá âm thầm — đúng lỗi #15. Guard chặn mọi chuyến chưa
 kết thúc `{PENDING_APPROVAL, ACTIVE, DEPARTED}` (`BusService.java:39-40, :135-142`), cùng tập mà
 `DriverService` dùng cho tài xế. Cái giá: xe hỏng giữa đường bị từ chối có thông báo, vì hệ thống
@@ -783,7 +784,7 @@ seed bởi `DataInitializer.java:58-60`. Form xe chỉ chọn trong danh sách c
 
 **11. (Thế nào) Trạng thái xe thay đổi tự động ở đâu?**
 Trong `TripService.updateTripStatus()`: chuyến vào `DEPARTED` thì xe thành `TRAVELING`, vào
-`COMPLETED` thì xe về `READY` và odometer cộng quãng đường tuyến (`TripService.java:676-692`).
+`COMPLETED` thì xe về `READY` và odometer cộng quãng đường tuyến (`TripService.java:749-765`).
 `REPAIRING` thì chỉ Admin đặt ở màn này. Cột `status` vì thế có hai người ghi; em chọn cho mỗi bên
 một "cửa sổ độc quyền" thay vì tách cột, vì tách cột cần đổi schema và sửa 12 chỗ đọc.
 
@@ -894,7 +895,7 @@ sai sự thật và không lưu được bất kỳ thay đổi nào khi để t
 
 (a) Km kể từ bảo trì = 12.000 − 8.000 = 4.000 ≥ ngưỡng 4.000 ⇒ `needsMaintenance()` đúng ⇒ huy hiệu
 đỏ "Cần bảo trì gấp!"; cột hiện "4000 / 4000 km".
-(b) Không — `validateBusForTrip` chặn ngay ở `needsMaintenance()` (`TripService.java:1173`), chưa
+(b) Không — `validateBusForTrip` chặn ngay ở `needsMaintenance()` (`TripService.java:1262`), chưa
 cần xét 100 km. (Từ CT7d chỉ trừ một trường hợp: Lịch thường lệ đã xếp cho xe một ngày bảo trì
 trước chuyến — xe trong bài không có ngày đó.)
 (c) Gõ **12000** vào ô "Km Lần Bảo Trì Cuối" (bằng odometer) ⇒ km kể từ bảo trì = 0 ⇒ hết cảnh

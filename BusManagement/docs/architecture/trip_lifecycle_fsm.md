@@ -19,23 +19,24 @@ Every `Trip` holds a `TripStatus` field that progresses through a defined set of
 
 ### `ACTIVE`
 - **Meaning:** Trip is live and open for ticket sales. `saleOpenedAt` is stamped once.
-- **When entered:** Manual trip creation (`createManualTrip` — also the door the regular timetable of CT6 saves its trips through, after the dry-run gates), manual approval (`approveTrip`), or AI-confirm (`confirmAutoAssignedTrip`), and via `updateTripStatus`.
+- **When entered:** Manual trip creation (`createManualTrip` — also the door the regular timetable of CT6 saves its trips through, after the dry-run gates; the create form reaches it through `createTripFromForm`, which first refuses a departure that has already passed — defect #28, 2026-12-18), manual approval (`approveTrip`), or AI-confirm (`confirmAutoAssignedTrip`), and via `updateTripStatus`.
 - **Validation rules (on approval entry):** Full bus + staff validation runs before activating. See Section 8.
 - **Side effects on entry:** `saleOpenedAt = now()` if not already set.
 
 ### `DEPARTED`
 - **Meaning:** Bus has left. Trip is underway.
-- **When entered:** Administrator action via `updateTripStatus(id, DEPARTED)`.
+- **When entered:** Administrator action via `updateTripStatus(id, DEPARTED)` (dispatch board, edit form), or the nightly job's simulated closing on its way to `COMPLETED`.
+- **Refused when the bus is still on an earlier trip (defect #29, ruling V3, 2026-12-18):** another `DEPARTED` trip of the same bus that left at or before this one. The rule is `TripService.departRefusalReason()`; see §8.2.
 - **Side effects on entry:** `bus.status = TRAVELING`, saved to DB.
 
 ### `COMPLETED`
 - **Meaning:** Trip finished. **Terminal state.**
 - **When entered:** Administrator action via `updateTripStatus(id, COMPLETED)`.
-- **Side effects on entry:** `bus.status = READY`; `bus.odometer += route.distanceKm`; bus saved.
+- **Side effects on entry:** `bus.status = READY` — or stays `TRAVELING` while another `DEPARTED` trip of the bus remains (defect #29, §8.2); `bus.odometer += route.distanceKm`; bus saved.
 
 ### `CANCELLED`
 - **Meaning:** Trip rejected or cancelled. **Terminal state.**
-- **When entered:** `rejectTrip()`, `cancelTrip()`, or admin setting status to CANCELLED on the edit form.
+- **When entered:** `rejectTrip()`, the "Hủy" buttons of the trip list and the dispatch board (both through `cancelTripOrLoop()`, which cancels a forecast loop as a whole — defect #37), or admin setting status to CANCELLED on the edit form (not offered for a forecast-loop leg).
 - **Side effects on entry:** None.
 
 ---
@@ -46,7 +47,7 @@ Every `Trip` holds a `TripStatus` field that progresses through a defined set of
 |--------------------|----------------------------------|-------------|----------------------------------------|
 | `PENDING_APPROVAL` | Admin approves                   | `ACTIVE`    | Bus + staff validation must pass       |
 | `PENDING_APPROVAL` | Admin rejects                    | `CANCELLED` | Whitelist only                         |
-| `ACTIVE`           | Admin marks departed             | `DEPARTED`  | Whitelist only                         |
+| `ACTIVE`           | Admin marks departed             | `DEPARTED`  | The bus has no other `DEPARTED` trip that left at or before this one (defect #29) |
 | `ACTIVE`           | Admin cancels                    | `CANCELLED` | No ticket sold — counted under a row lock (Phase 9, ĐV-3) |
 | `DEPARTED`         | Admin marks completed            | `COMPLETED` | Whitelist only                         |
 | *(any)*            | Same state set again             | *(same)*    | Always allowed (`from == to` guard) — **no-op, no side effects** |
@@ -71,6 +72,18 @@ Every `Trip` holds a `TripStatus` field that progresses through a defined set of
 > `deleteRefusalReason`, both with the ticket count read under a row lock (`TripRepository.lockTicketsSold`),
 > so a ticket sold after the trip was loaded still blocks the action. `PENDING_APPROVAL` trips cannot sell
 > tickets, so the rule is not needed for them.
+>
+> **Forecast loops are cancelled and deleted as a whole (defect #37, owner's ruling 2026-12-18).** The "Hủy"
+> buttons go through `cancelTripOrLoop()` and the "Xóa" button through `deleteTripOrLoop()`; the UI asks
+> `cancelTripOrLoopRefusalReason()` / `deleteTripOrLoopRefusalReason()`. A trip outside a loop is handled
+> exactly as above. A leg of a loop still `PENDING_APPROVAL`: "Hủy" is `rejectTrip()` (every leg `CANCELLED`;
+> the nightly job does not propose that slot again), "Xóa" soft-deletes every leg (the job may propose it
+> again). A leg of an approved loop: every leg not yet `CANCELLED` is checked under its row lock first, then
+> all of them change in one transaction — if one leg may not (tickets sold, already `DEPARTED`), none does.
+> `updateTripStatus()` and `deleteTrip()` themselves still act on one trip, because `cancelLoopPartners()`,
+> `SimulatedOperations` and the nightly job's withdrawal call them leg by leg. On the edit form a loop leg
+> offers no other status while its loop is pending (it is approved or rejected on the approval screen), and
+> never `CANCELLED` once approved; `DEPARTED` and `COMPLETED` stay per leg.
 
 > **Setting the same state again is a no-op, not a re-entry.** It is accepted (no
 > exception), but `updateTripStatus()` returns immediately without running any of
@@ -241,7 +254,7 @@ Because step 1 re-scans every `ACTIVE` trip on every 10-second tick, a trip that
 | Trip Transition        | Bus Status Change     |
 |------------------------|-----------------------|
 | `ACTIVE → DEPARTED`    | `READY → TRAVELING`   |
-| `DEPARTED → COMPLETED` | `TRAVELING → READY`   |
+| `DEPARTED → COMPLETED` | `TRAVELING → READY` — stays `TRAVELING` while another `DEPARTED` trip of the bus remains (defect #29) |
 | All others             | No change             |
 
 `PENDING_APPROVAL → ACTIVE` does **not** change bus status. The bus stays `READY` until departure.
@@ -299,3 +312,23 @@ but **no lower one**, so every `DEPARTED` trip reaches the board however old it 
 
 If a future change lets `trip.bus` move again while `DEPARTED` — by narrowing this policy, or by adding
 a new write path — the pairing breaks **silently**. There is no runtime check that would notice.
+
+### 8.2. One bus, one trip on the road (defect #29, ruling V3, 2026-12-18)
+
+Before the fix, a bus could be marked departed on a second trip while its first was still `DEPARTED`, and
+completing the first set the bus `READY` while the second was on the road. The owner first ruled "refuse
+`DEPARTED` while the bus has any other `DEPARTED` trip" (V1). Driven on a clone of the real DB, that rule broke
+the nightly job: the job closes a past slot by replaying `ACTIVE → DEPARTED → COMPLETED` hours later, and when
+the admin had already departed the same bus's 18:00 trip, the replay of its 12:00 trip was refused and the whole
+closing step rolled back, every night. The ruling became V3:
+
+| Rule | Where |
+|---|---|
+| `ACTIVE → DEPARTED` is refused while the bus has another `DEPARTED` trip that left **at or before** this one: the bus has not come back yet. A trip that left earlier than the one on the road may still be recorded — that is the job's replay | `TripService.departRefusalReason()` / `departRefusalReasons()`, enforced in `updateTripStatus()` |
+| `DEPARTED → COMPLETED` sets `READY` only when no other `DEPARTED` trip of the bus remains; otherwise the bus stays `TRAVELING` | `updateTripStatus()` |
+| The nightly closing asks the same rule for every not-yet-departed trip of a slot before closing it; a slot whose bus is still on an earlier trip (typically a hand-made trip on a route outside the timetable, departed and never completed) is skipped **as a whole** and reported on the Recommendation page; the other slots still close. It closes on a later run once that trip is completed | `SimulatedOperations.closeFinishedTrips()` |
+
+The edit form asks the rule before its first write, with the form's bus and departure time (defect #24 pattern),
+and the dispatch board shows "Xe chưa về" with the reason instead of a "Xuất phát" button that would be refused.
+Not covered: two departures of the same bus sent in the same instant (check-then-write, no row lock on the bus),
+and the bus edit form, which lets the admin set a bus status by hand.

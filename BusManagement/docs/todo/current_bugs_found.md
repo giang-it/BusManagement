@@ -3091,7 +3091,7 @@ này vì ở đó số ghế sửa được cùng lúc (xem mục nhỏ ngay dư
 
 ---
 
-# Rà soát toàn dự án lần năm (2026-09-24) — bốn lỗi mới #27–#30, hai mục cần ruling; CHƯA SỬA
+# Rà soát toàn dự án lần năm (2026-09-24) — bốn lỗi mới #27–#30, hai mục cần ruling; #27, #28 và #30 ĐÃ SỬA, #29 chưa sửa
 
 Chủ dự án: *"hãy đọc kỹ project xem hiện tại đang tồn đọng các lỗi gì… đọc tận gốc code thay vì
 docs"*, rồi *"rà soát lại, kiểm tra tận gốc vấn đề; đảm bảo lỗi 1 là chỉ cần sửa template… sau đó
@@ -3149,6 +3149,9 @@ trước). **DB thật byte-identical trước/sau** (`trips` 2225 / md5 `6e39d4
 
 ## 28. Tạo/Sửa chuyến không kiểm dữ liệu đầu vào ở tầng service — giờ đến NULL làm chuyến **vô hình** với mọi kiểm tra trùng lịch
 
+> **✅ ĐÃ SỬA (2026-12-18), commit `ab5a1d9`** — theo hướng đã ghi, cộng ruling 2026-12-18 chặn giờ đi đã qua ở lối
+> Tạo (mục "Cần ruling (2026-09-24)" bên dưới). Xem "Bản sửa" và "Kiểm chứng" cuối mục.
+
 - **Gốc:** `createManualTrip()` (`TripService:1006`) và `updateManualTrip()` (`:1031`) chỉ kiểm
   "giờ đến trước giờ khởi hành" **khi giờ đến khác null**; không kiểm giờ đến bắt buộc,
   `totalSeats ≥ 1`, `price` khác null và `≥ 0`. `createManualTrip()` không kiểm
@@ -3176,8 +3179,57 @@ trước). **DB thật byte-identical trước/sau** (`trips` 2225 / md5 `6e39d4
   `≥ 0`; `createManualTrip()` kiểm thêm `totalSeats ≥ ticketsSold` như bản sửa. Ở controller, đặt
   `ticketsSold = 0` và `saleOpenedAt = null` ngay cạnh `setStatus`/`setExtraTrip` (chuyến mới chưa
   bán vé nào; `changeStatusToActive()` chỉ đóng dấu khi `saleOpenedAt == null`). Kèm test.
+- **✅ Bản sửa (2026-12-18):**
+  - `TripService.validateTripInput(Trip)` (private static, cuối lớp, `:3158`) đúng các luật đã ghi: giờ khởi hành
+    và giờ đến bắt buộc; giờ đến **sau hẳn** giờ đi; `totalSeats ≥ 1`; `totalSeats ≥ ticketsSold`; giá khác null
+    và `≥ 0` (giá 0 được). Gọi ở đầu `createManualTrip` (`:1124`) và trong `updateManualTrip(Trip)` (`:1154`), ngay
+    sau khi đếm vé dưới khoá dòng. Hai đoạn kiểm cũ ("đến trước đi" khi có giờ đến; "ghế ≥ vé" của bản sửa) thay
+    bằng lời gọi này, giữ số dòng. Luật "ghế ≥ vé" nay áp cho cả lối Tạo, như hướng đã ghi.
+  - **Giờ đi đã qua (ruling 2026-12-18):** `TripService.createTripFromForm(Trip)` (`:3142`), lối lưu riêng của
+    form Tạo, từ chối `!departure.isAfter(now)` rồi gọi `createManualTrip`. Không đặt trong `createManualTrip`, vì
+    lịch thường lệ cũng lưu qua đó (CM-14) và tự bỏ khung đã qua theo `now` chụp **đầu** lượt chạy. Kiểm lại theo
+    đồng hồ lúc lưu thì một lượt vắt qua 06:00, 12:00 hay 18:00 sẽ ném lỗi ở khung vừa tới giờ, và
+    `assignAndActivate` để exception đó rollback cả lượt. Form Sửa không chặn: chuyến đang bán bị trễ vẫn đổi được
+    xe.
+  - `AdminTripManagementController.createTrip()` (`:181-185`) đặt cứng `ticketsSold = 0`, `saleOpenedAt`,
+    `forecastLoopId`, `forecastLoopHold`, `originalTrip` = `null`, rồi gọi `createTripFromForm`. **Rộng hơn hướng đã
+    ghi ba trường:** `forecastLoopId`, `forecastLoopHold` (CT8) và `originalTrip` có sau khi mục này được ghi, cùng
+    lỗ hổng bind. Javadoc của `Trip` nói chuyến tay có `forecastLoopId` null.
+  - `trip-create-form.html`: ô giờ khởi hành có `min` = phút kế tiếp, đặt lại mỗi lần bấm vào ô (lớp không-mời).
+  - **Hệ quả cho lịch thường lệ (biết trước, chưa với tới):** chuyến của lịch có ghế = sức chứa xe, hay xe chuẩn
+    của tuyến khi xe chưa gán loại. Chỉ khi xe **và** tuyến cùng không có loại thì ghế = 0: nay `createManualTrip`
+    từ chối và cả lượt rollback, thay vì lặng lẽ tạo chuyến 0 ghế. DB thật 2026-12-18: 0 xe và 0 tuyến không có
+    loại.
+- **Kiểm chứng (2026-12-18):**
+  - DB thật trước khi sửa (SELECT): 0 chuyến giờ đến NULL, 0 chuyến giờ đến ≤ giờ đi, 0 chuyến ghế ≤ 0, 0 chuyến
+    giá NULL hay âm, 0 chuyến giá 0, 0 chuyến vé > ghế. Luật chặt hơn không làm dòng nào đang có thành không hợp lệ.
+  - Test mới `TripServiceTripInputTest` (10 test). Gỡ hai lời gọi `validateTripInput` và chốt giờ đã qua thì đúng 7
+    test "phải từ chối" đỏ; 3 test "phải nhận" (chuyến hợp lệ kể cả giá 0; `createManualTrip` vẫn nhận giờ đã qua;
+    form Sửa vẫn lưu chuyến đã quá giờ) vẫn xanh.
+  - Test cũ phải sửa: `TripServiceValidationDryRunTest` — 3 test dùng `createManualTrip` làm "luồng throw" để so
+    câu báo với bản dry-run, mà chuyến mẫu không có giá. Thêm giá vào chuyến mẫu; không đổi luật.
+  - Bản sao DB thật (JVM 8098, job đêm tắt), POST tự chế tới `/trips/create`, xe 14, tài xế 3, tuyến 1:
+    - không giờ đến → *"Lỗi: Chuyến xe bắt buộc có thời gian khởi hành và thời gian đến dự kiến!"*;
+    - `totalSeats=-5&price=-1&ticketsSold=999` → *"Lỗi: Tổng số ghế phải từ 1 trở lên (đang là -5)!"*;
+    - giá −1, hay không gửi giá → *"Lỗi: Giá vé bắt buộc và không được âm!"*;
+    - giờ đến = giờ đi → *"Lỗi: Thời gian đến dự kiến phải sau thời gian khởi hành!"*;
+    - giờ đi 17/12 10:00 → *"Lỗi: Giờ khởi hành 10:00 17/12/2026 đã qua — chỉ tạo được chuyến khởi hành sau
+      thời điểm hiện tại!"*.
+
+    Cả sáu: số dòng `trips` không đổi. POST hợp lệ kèm `ticketsSold=7&saleOpenedAt=2020-01-01T00:00&
+    forecastLoopId=999&forecastLoopHold=true&originalTrip=51779` → chuyến #51909 `ACTIVE`, 0 vé, `sale_opened_at` =
+    lúc lưu, ba trường còn lại NULL. (Bản sao dựng lại hôm nay nên số #51909 trùng số chuyến tái hiện ngày 16/12 —
+    hai chuyến khác nhau, cùng chỉ có trên bản sao.)
+  - Form Sửa trên bản sao: #51909 giá −1, xoá giờ đến, ghế 0 → ba câu báo tương ứng, chuyến giữ nguyên; giá 0 →
+    lưu. Chuyến #51802 (`ACTIVE`, khởi hành 18/12 06:00, đã qua) đổi xe 6 → 7 → *"Cập nhật chuyến xe thành
+    công!"*.
+  - DB thật: `CHECKSUM TABLE` 6 bảng (`trips`, `drivers`, `buses`, `bookings`, `trip_co_drivers`, `users`) giống
+    hệt trước và sau.
 
 ## 29. Xuất phát chuyến thứ hai khi xe còn chuyến `DEPARTED` — hoàn thành chuyến đầu đặt xe về `READY` trong lúc chuyến sau đang chạy
+
+> **✅ ĐÃ SỬA (2026-12-18, tối), commit `e8b2a9d`** — theo ruling V3 (mục "Ruling mới cho #29" cuối file), thay cho
+> "Bản sửa đề xuất" bên dưới. Xem "Bản sửa" và "Kiểm chứng" cuối mục.
 
 - **Gốc:** `updateTripStatus()` vào `DEPARTED` (`TripService:660`) không xét xe còn chuyến
   `DEPARTED` khác; nhánh `COMPLETED` (`:663`) đặt `READY` vô điều kiện. Hai chuyến không giao giờ
@@ -3200,9 +3252,51 @@ trước). **DB thật byte-identical trước/sau** (`trips` 2225 / md5 `6e39d4
   chuyển còn là `ACTIVE`. `DispatchController` và `updateTrip()` đã bắt `IllegalStateException`; câu
   flash của form Sửa (*"ĐÃ được lưu, nhưng không đổi được trạng thái"*) vẫn đúng. Phương án ngược
   lại — giữ `TRAVELING` khi `COMPLETED` nếu còn chuyến `DEPARTED` — vá được cờ nhưng vẫn cho một xe
-  chạy hai chuyến; không đề xuất.
+  chạy hai chuyến; không đề xuất. *(2026-12-18 tối: đề xuất này là V1 và đã bị thay — nó làm hỏng bước đóng khung của
+  job đêm, ra đời sau mục này. Bản cài là V3, gồm cả vế "giữ `TRAVELING`" vừa bị gạt ở đây: job ghi bù chuyến 12:00 khi
+  chuyến 18:00 của cùng xe đã chạy, nên một xe có thể có hai chuyến `DEPARTED` một cách hợp lệ trong vài giờ.)*
+- **✅ Bản sửa (2026-12-18, tối, ruling V3):**
+  - **Luật một chỗ:** `TripService.departRefusalReason(tripId, busId, departure)` (`TripService:672`) và bản cho cả danh
+    sách `departRefusalReasons(trips)` (`:685`, một câu truy vấn) cùng gọi `departRefusal()` (`:711`): từ chối khi xe còn
+    chuyến `DEPARTED` khác khởi hành **trước hoặc cùng giờ** chuyến này; câu báo nêu biển số, chuyến đó và giờ đi của nó.
+    Truy vấn mới `TripRepository.findByBusIdInAndStatus` (`:395`).
+  - **Lớp chặn thật:** `updateTripStatus()` hỏi luật trước khi đổi trạng thái (`:817-823`) và ném
+    `IllegalStateException`; nhánh `COMPLETED` chỉ đặt `READY` khi xe không còn chuyến `DEPARTED` nào khác, còn thì giữ
+    `TRAVELING` (`:841-844`); odometer vẫn cộng km của chuyến vừa hoàn thành.
+  - **Form Sửa:** `AdminTripManagementController.updateTrip()` hỏi luật với xe và giờ đi **của form** trước bước 1
+    (`:452-461`, khuôn #24) — *"… Chưa có thay đổi nào được lưu."*
+  - **Bảng điều hành:** `DispatchController.viewBoard()` (`:94-105`) đưa `departRefusals` (một truy vấn cho cả trang);
+    `dispatch-board.html` thay form "Xuất phát" bằng nhãn "Xe chưa về" (di chuột xem lý do) ở cả nhóm Trễ giờ
+    (`:79-86`) lẫn Sắp khởi hành (`:206-213`); chú thích cuối trang ghi luật.
+  - **Job đêm:** `SimulatedOperations.closeFinishedTrips()` hỏi luật cho các chuyến `ACTIVE` của từng khung trước khi
+    đóng (`:160-164`, `departRefusal(slot)` `:208`); khung vướng bị bỏ qua cả khung, báo qua `Result.blockedSlots` →
+    `NightlyRunDto.blockedSlots` → trang Đề xuất (`recommendation.html:138-143`) và một dòng `WARN` trong log. Không
+    dùng try/catch: lỗi đi qua method `@Transactional` sẽ đánh dấu rollback cả bước đóng.
+- **Kiểm chứng (2026-12-18, tối):**
+  - **Test tự động** (6 ca mới): `TripServiceStatusTransitionTest` — từ chối khi xe còn chuyến trước (cả chuyến sau lẫn
+    chuyến cùng giờ, không đổi gì), đối trọng "hoàn thành chuyến trước rồi thì xuất phát được", ghi bù chuyến sớm khi
+    chuyến muộn đang chạy (xe giữ `TRAVELING`, odometer +120 rồi +240, cuối cùng `READY`), `departRefusalReasons` chỉ
+    đánh dấu đúng chuyến; `SimulatedOperationsTest` — tình huống B (chuyến tối đã xuất phát không chặn đóng khung trưa,
+    xe giữ `TRAVELING`) và C (chỉ khung của xe còn chuyến trước bị giữ, lần chạy sau khi chuyến đó hoàn thành thì đóng).
+    Kiểm "test không rỗng": tắt luật và vế `COMPLETED` → đúng 5 ca mới hỏng, đối trọng vẫn qua; chỉ tắt bước kiểm của
+    job → đúng ca C hỏng. Toàn bộ: **403 chạy, 0 hỏng, 1 bỏ qua** (397 + 6).
+  - **App thật trên bản sao DB thật** (dump 16:33, cổng 8098, job đêm tắt, "Chạy ngay" bấm tay; DB thật chỉ SELECT):
+    - A: Xuất phát #51813 → được; Xuất phát #51815 → *"Không thể đổi trạng thái: Xe 29A-001.14 vẫn đang chạy chuyến
+      #51813 (xuất phát 18:00 18/12): hãy Hoàn thành chuyến đó trước rồi mới cho xe chạy chuyến này."*; Hoàn thành #51813
+      → xe 14 `READY`.
+    - B: Xuất phát #51810, "Chạy ngay" → #51805 và #51808 `COMPLETED`; xe 5 giữ `TRAVELING`, odometer 311880 → 312060.
+    - C: Xuất phát #3340 → Bảng điều hành thay nút "Xuất phát" của #51806 và #51841 (xe 12) bằng nhãn "Xe chưa về";
+      POST tay Xuất phát #51806 → từ chối, không đổi gì; form Sửa #51806 chọn `DEPARTED` → *"… Chưa có thay đổi nào được
+      lưu."*, MD5 của dòng chuyến không đổi; "Chạy ngay" → #51805 đóng, #51806 còn `ACTIVE`, trang Đề xuất ghi *"Chưa
+      đóng 1 khung vì xe chưa về từ chuyến trước …: khung 12:00 18/12, tuyến #11: Xe 29A-001.12 vẫn đang chạy chuyến
+      #3340 …"*; Hoàn thành #3340 → xe 12 `READY`, #51806 có lại nút "Xuất phát"; "Chạy ngay" lần nữa → #51806 đóng.
+    - Câu bất biến *"DEPARTED mà xe không TRAVELING"* = 0 dòng ở cuối mọi lần chạy.
+  - **Không thuộc bản sửa** (đã ghi ở ruling): hai lệnh Xuất phát cùng lúc cho hai chuyến của một xe; trạng thái xe đặt
+    tay ở form Sửa xe.
 
 ## 30. API form Tạo mời những xe mà bước lưu CHẮC CHẮN từ chối vì ngưỡng bảo trì
+
+> **✅ ĐÃ SỬA (2026-12-18), commit `3836d32`** — theo ruling 2026-12-18. Xem "Bản sửa" và "Kiểm chứng" cuối mục.
 
 - **Gốc:** `getAvailableBusesForTimeRange()` (`TripService:1557`) lọc `isNearMaintenance(0)`
   (`:1566`) với lý do ở javadoc (`:1544-1550`) *"route/distanceKm CHƯA được biết"* — **đã sai**: JS
@@ -3216,12 +3310,33 @@ trước). **DB thật byte-identical trước/sau** (`trips` 2225 / md5 `6e39d4
 - **Cùng họ** "mời thứ sẽ từ chối" với #12/#13/#19/#26.
 - **Bản sửa đề xuất (chưa làm):** `available-resources` nhận thêm `routeId` (JS có sẵn
   `routeSelect.value`), service dùng `distanceKm` của tuyến trong `isNearMaintenance`; sửa javadoc cũ.
+- **✅ Bản sửa (2026-12-18):** từ CT5b (2026-11-17) API đã nhận `routeId` và JS gọi lại khi đổi tuyến, nên chỉ
+  sửa service. `TripService.getAvailableBusesForTimeRange(departure, arrival, route)` — bản form Tạo dùng — trừ
+  thêm xe có `reachesNearMaintenance(kmSinceMaintenanceAt(bus, departure) + km tuyến)`, đúng biểu thức của
+  `validateBusForTrip` (kể cả "0 km sau ngày bảo trì dự kiến" của CT7d). Km tuyến qua `distanceOf(Route)` mới
+  ở cuối lớp; `distanceOf(Trip)` gọi lại nó (một định nghĩa). `route == null` → 0 km, như bản hai tham số.
+  Sửa javadoc "route chưa được biết" tại chỗ (giữ số dòng), chú thích ở `TripRestController`, và câu báo khi
+  danh sách xe rỗng ở `trip-create-form.html` (nay nói "bận, hay sẽ chạm mốc bảo trì sau tuyến này" — với
+  tuyến 9 mọi xe đều bị loại).
+- **Kiểm chứng (2026-12-18):**
+  - Test `TripServiceMaintenancePlanTest.theCreateFormOffersABus_exactlyWhenTheGateWouldTakeItForThatRoute`:
+    mốc 9.000, tuyến 100 km — xe 8.950 không được mời và cổng từ chối; xe 8.850 được mời và cổng nhận; bản
+    hai tham số và `route == null` vẫn mời xe 8.950; xe 8.950 có ngày bảo trì ngày mai được mời cho chuyến
+    ngày kia và cổng nhận. Bỏ dòng `removeIf` thì test này đỏ.
+  - Bản sao DB thật (JVM 8098, job đêm tắt), khởi hành 10/01/2027 06:00 (xe rảnh cả): không `routeId` → 17 xe;
+    tuyến 6 → bỏ đúng 2, 10, 11, 12, 20, 23; tuyến 8 → bỏ thêm xe 1; tuyến 9 → 0 xe; tuyến 2 (300 km) → không
+    bỏ xe nào. Xe 15 (3.600 km, ngày bảo trì 19/12) vẫn được mời. Khớp từng xe với số liệu tính bằng SQL ngày
+    2026-12-17 ở mục "#30 — vẫn mở trong code" bên dưới.
+  - Bước lưu khớp: POST tạo chuyến tuyến 6 với xe 12 (bị bỏ) → *"Xe 29A-001.12 (Odo: 2890km) sẽ SẮP/QUÁ ngưỡng
+    bảo trì…"*; với xe 1 (được mời, 2.740 + 1.700 < 4.500) → *"Tạo chuyến xe thành công!"*.
 
 ## Cần ruling (2026-09-24) — chưa phải lỗi, không tự sửa
 
 - **Duyệt / tạo chuyến có giờ khởi hành trong quá khứ vẫn được.** Không lối nào kiểm
   `departureTime > now` (chỉ scanner AI có gate này). Trên clone, chuyến 8 (khởi hành 20/07) được
   kích hoạt và mở bán. Không tài liệu nào phát biểu luật ⇒ ruling: chặn, cảnh báo, hay để nguyên.
+  **→ Ruling 2026-12-18: chặn ở lối Tạo — ĐÃ LÀM cùng bản sửa #28** (`TripService.createTripFromForm`). Không chặn
+  ở form Sửa. Lối **Duyệt** không thuộc ruling này, vẫn như cũ.
 - **MODE A (AUTO) của màn Duyệt không có lối sửa khi Xác nhận thất bại.** Nếu tài nguyên AI chọn đã
   thành không hợp lệ (tài xế bị khoá, xe quá hạn…), `confirmAutoAssigned()` báo lỗi rồi quay lại đúng
   trang đó — chỉ có Xác nhận (sẽ lại thất bại) hoặc Từ chối; form Sửa chuyến sửa được chuyến
@@ -3451,3 +3566,469 @@ không mục nào trùng. Mỗi mục qua phép thử ba ngả.
   - **Phát hiện khi làm ô "Bến Nhà" của CT5a.** Ô đó ban đầu mắc đúng lỗi này (xe mới âm thầm nhận bến Mỹ Đình).
     Đã sửa ngay cho ô bến nhà bằng `name` + `th:selected`, có comment ở template giải thích lý do.
   - Ô loại xe để nguyên, vì nằm ngoài phạm vi CT5a. Muốn sửa thì dùng đúng cách đó.
+
+# Rà soát toàn bộ trên code và app thật (2026-12-16) — ba lỗi mới #37–#39, một hạn chế vận hành #40, kiểm lại các lỗi còn mở; đã có ruling (2026-12-18); #37, #38, #39 và #30 ĐÃ SỬA 2026-12-18 (chưa commit), các mục khác chưa sửa
+
+> **Rà lại 2026-12-17 (phiên sau).** Đọc lại code từng mục và chạy SELECT trên DB thật lẫn bản sao hôm 16/12:
+> #37, #38, #39 đứng vững; #40 **không phải lỗi code** (đổi nhãn, bỏ ba câu nói quá); số liệu #30 sai (tuyến dài
+> có dính); hai "mục nhỏ" đã nằm trong danh sách ĐÃ LOẠI từ tháng 8 nên đã xoá khỏi mục này. Các chỗ đó đã được sửa
+> ngay trong từng mục bên dưới. Ruling của chủ dự án ở mục **"Ruling của chủ dự án (2026-12-18)"** cuối phần này.
+
+Chủ dự án yêu cầu kiểm lại cả dự án "dựa trực tiếp từ code chứ không chỉ tài liệu". Họ nêu một ví dụ đã tự gặp:
+tài xế bị khoá vẫn hiện trong ô chọn, chọn thì bị từ chối (xem mục "Kiểm lại" bên dưới — đó là form **Sửa**,
+không phải form Tạo). Đã grep cả `current_bugs_found.md` lẫn `docs/reports/project_report.md`: #37–#40 chưa có
+ở đâu. Mỗi mục qua phép thử ba ngả.
+
+**Cách kiểm:**
+- `mvnw test` trên `b2ff832`, chạy trong worktree riêng (app của chủ dự án đang chạy ở 8080): **370 test,
+  0 hỏng, 0 lỗi, 1 bỏ qua** (`NightRehearsalTest`, chỉ chạy khi bật cờ).
+- Bản sao DB thật lúc 23:14 ngày 16/12 vào `busmanagement_test`; `CHECKSUM TABLE` của trips, bookings, buses,
+  drivers khớp DB thật. App từ worktree chạy trên bản sao, cổng 8098, `-Ddispatch.nightly.enabled=false`.
+  `processlist` chỉ thấy pool trên `busmanagement_test`. Mọi thao tác ghi chỉ làm trên bản sao.
+- DB thật `busmanagement`: chỉ chạy SELECT. `CHECKSUM TABLE` của bốn bảng trên **giống hệt** trước và sau.
+
+## 37. Form Sửa, nút "Hủy" và nút "Xóa" của danh sách chuyến đổi từng lượt của vòng dự báo — đi vòng qua luật "duyệt / từ chối cả vòng" (CM-27); job đêm sau đó xoá lượt về, xe kẹt ở bến xa — ĐÃ SỬA 2026-12-18 cùng #38, commit `1ae2c7c`
+
+- **Gốc:**
+  - CM-27 (`route_pairs_decisions.md`, chốt 2026-11-25): *"Duyệt một lượt là duyệt cả vòng … từ chối một lượt
+    là hủy cả vòng"*, và *"đường duyệt tay (đổi xe) không nhận lượt của vòng"*. Luật này chỉ được cài ở màn
+    Duyệt: `requireNotForecastLoop` (`TripService.java:1037`, `:2758`), `confirmLoopPartners`, và
+    `rejectTrip` → `cancelLoopPartners` (`:1537-1541`).
+  - Form Sửa (`AdminTripManagementController.updateTrip`) lưu các ô bằng `updateManualTrip` (`:453`) rồi đổi
+    trạng thái bằng `updateTripStatus` (`:459`). Không bước nào xét `forecastLoopId`. Từ `PENDING_APPROVAL`,
+    ô trạng thái mời cả `ACTIVE` lẫn `CANCELLED`. Form này cũng đổi được xe, tài xế của một lượt.
+  - Nút "Hủy" của danh sách chuyến (`trip-list.html:476` → `cancelTrip`, `AdminTripManagementController.java:489-492`)
+    gọi thẳng `updateTripStatus(CANCELLED)`, không qua `rejectTrip`, nên không hủy các lượt còn lại.
+  - Nút "Xóa" xoá mềm từng lượt: chuyến chờ duyệt xoá được không điều kiện (`TripService.java:1990-1991`).
+    *(Thêm 2026-12-17, đọc code.)*
+  - Job đêm coi một lượt đi kèm còn chờ duyệt mà chuyến thêm của nó không còn chờ là "lượt lẻ", và rút nó ngay
+    (`ForecastLoopService.java:93`).
+- **Phân loại (ba ngả):** **sai sót thật.** CM-27 là quyết định còn hiệu lực. Form Sửa và nút Hủy có từ trước
+  CT8b nhưng không được nối vào luật đó.
+- **Bằng chứng (bản sao, 2026-12-16):**
+  - Vòng #51905: chuyến thêm #51905 (tuyến 2, Miền Đông → Đà Lạt, 19/12 18:00) và lượt về #51906 (tuyến 12,
+    Đà Lạt → Miền Đông, 20/12 06:00), cùng xe 2, tài xế 30. Trên DB thật cả hai đã `ACTIVE` (chủ dự án duyệt cả
+    vòng lúc 23:07 ngày 16/12). Trên bản sao, đưa cả hai về `PENDING_APPROVAL` bằng SQL.
+  - POST `/admin/trip-management/trips/update`, `id=51905`, `status=ACTIVE` → *"Cập nhật chuyến xe thành
+    công!"*. #51905 `ACTIVE`, #51906 vẫn `PENDING_APPROVAL`.
+  - "Chạy ngay" job đêm trên bản sao → #51906 `is_deleted = 1`.
+  - Chuyến kế tiếp của xe 2 là #51859 (tuyến 10, Miền Đông → Vũng Tàu, 21/12 12:00, `ACTIVE`), xuất phát từ
+    Miền Đông, trong khi xe đang ở Đà Lạt: **đứt chuỗi vị trí**, đúng kiểu xe 29A-001.15 mà CM-27 đặt ra để chặn.
+- **Hậu quả:**
+  - Lịch ghi xe chạy một chuyến mà xe không có mặt ở bến đi. Không màn nào báo, vì vị trí chỉ được tính khi
+    chọn tài nguyên cho chuyến mới.
+  - Đường "Hủy" một lượt đi kèm rồi Xác nhận chuyến thêm cho cùng kết quả: `confirmLoopPartners` chỉ kích hoạt
+    các lượt còn chờ duyệt. Đường này mới đọc code, chưa chạy thử.
+- **Bổ sung khi rà lại (2026-12-17, đọc code, chưa chạy):**
+  - "Xóa" lượt đi kèm rồi Xác nhận chuyến thêm: cùng kết quả với "Hủy".
+  - Hủy hay Xóa **chuyến thêm** cũng không vô hại: tới đêm, lượt đi kèm vẫn nằm ở hàng chờ duyệt với nút "✅ Xác
+    nhận" riêng của nó. Hủy thì khung còn bị ghi là Admin đã từ chối (`refusedSlots`), nên không bao giờ được đề
+    xuất lại.
+  - **Vòng đã duyệt** cũng dính: Hủy, Xóa hay Sửa tuyến, xe một lượt thì lượt kia vẫn `ACTIVE` mãi (job chỉ xử
+    lý vòng chờ duyệt). Lượt kia đã có vé thì không hủy được nữa (ĐV-3). Vòng #51616 trên DB thật đã chạy với 21
+    và 22 vé, nên trường hợp này có thật.
+  - Đổi **giờ** chuyến thêm của vòng chờ duyệt sang giờ khác (18:00 → 19:00): job nhận vòng theo khung hiện tại
+    của chuyến thêm (`pendingKey`, `ForecastLoopService.java:275`). Khung 19h không có trong kế hoạch (khung chỉ
+    có 6h, 12h, 18h), nên đêm đó job rút vòng với nhãn "dự báo không còn cần", rồi lập vòng mới ở khung 18h.
+  - Đổi **xe** một lượt của vòng chờ duyệt: job vẫn giữ vòng (khoá không xét xe), và Xác nhận không kiểm vị trí
+    (QĐ-23 cách B: `validateBusForTrip` không chặn theo vị trí), nên một vòng lệch xe được kích hoạt.
+  - Câu báo của `confirmLoopPartners` (`TripService.java:2741`) khuyên *"hãy từ chối cả vòng; job đêm sẽ lập
+    lại"*. Câu này sai: khung đã bị từ chối thì job không lập lại (`ForecastLoopService.java:148`).
+  - DB thật (2026-12-17): 10 vòng, 0 vòng bị vỡ.
+- **Hướng sửa:** đã có ruling 2026-12-18, xem mục "Ruling của chủ dự án (2026-12-18)".
+- **Bổ sung khi sửa (2026-12-18):** còn lối thứ tư — nút "Hủy" của Bảng điều hành (`DispatchController.changeStatus`)
+  cũng gọi thẳng `updateTripStatus(CANCELLED)` cho từng lượt của vòng đã duyệt. Đã sửa cùng.
+- **✅ Bản sửa (2026-12-18, theo đúng bảng luật của ruling; sửa chung với #38):**
+  - `TripService`, phần mới ở cuối lớp "CHUYẾN BỊ RÀNG BUỘC" (không dời dòng nào bài học trích):
+    - `updateManualTrip(trip, EditBaseline before)` — lối lưu duy nhất của form Sửa. Đếm vé dưới khoá dòng (cùng
+      khoá F-1), so với bản chụp `before` (tuyến, giờ tới phút, xe, tài xế, phụ xe, tập tài xế phụ), ném
+      `IllegalArgumentException` "… Chưa có thay đổi nào được lưu." **trước** khi ghi. Bản một tham số cũ thành
+      `private`, chỉ còn là phần chung. Lượt của vòng đã duyệt: trả cảnh báo khi lượt kia không còn cùng xe, cùng kíp.
+    - `routeTimeLockReason()`, `crewLockReason()`, `loopStatusRefusalReason()` — cho tầng UI hỏi.
+    - `cancelTripOrLoop()` / `deleteTripOrLoop()` và hai hàm `…RefusalReason` của chúng. Vòng chờ duyệt: Hủy →
+      `rejectTrip()`, Xóa → xoá mềm mọi lượt. Vòng đã duyệt: kiểm mọi lượt chưa hủy dưới khoá **trước**, rồi đổi hết
+      trong một giao dịch. Chuyến ngoài vòng: y như trước. `updateTripStatus()` và `deleteTrip()` vẫn làm một chuyến,
+      vì `cancelLoopPartners()`, `SimulatedOperations` và job đêm gọi chúng cho từng lượt.
+    - Câu báo của `confirmLoopPartners` (`:2741`) nay bảo "hãy Xóa cả vòng để job đêm lập lại".
+  - `AdminTripManagementController`: danh sách hỏi hai hàm `…OrLoopRefusalReason`; form Sửa nhận lý do khoá và bỏ
+    trạng thái bị cấm khỏi select; `updateTrip()` kiểm trạng thái của lượt vòng trước bước 1 (như #24), chụp `before`
+    trước khi chép ô; nút Hủy, Xóa gọi `cancelTripOrLoop()` / `deleteTripOrLoop()` và câu báo liệt kê các lượt.
+  - `DispatchController`: nút Hủy hiện theo `cancelTripOrLoopRefusalReason()`, `CANCELLED` đi qua `cancelTripOrLoop()`.
+  - Template: `trip-edit-form.html` hiện ô bị khoá ở dạng chỉ đọc kèm lý do (ô `disabled` gửi giá trị cũ bằng ô ẩn;
+    ô tài xế phụ không tự thêm, không xoá khi kíp bị khoá); `trip-list.html`, `dispatch-board.html`: hộp xác nhận
+    nói rõ khi thao tác chạm cả vòng (`data-confirm`).
+- **Kiểm chứng (2026-12-18):**
+  - Test: 8 test mới — 6 trong `ForecastLoopServiceTest` (#37), 2 trong `TripServiceTicketGuardTest` (#38, giao dịch
+    thật, vé bán SAU khi nạp chuyến). `./mvnw -o clean test`: 378 chạy, 0 lỗi, 1 bỏ qua (trước: 370).
+  - Thử làm hỏng: tắt từng luật một (7 lần) thì đúng các test của luật đó đỏ — khoá tuyến/giờ → 3 test; khoá kíp →
+    1; cảnh báo lệch kíp → 1; Hủy vòng chờ duyệt = Từ chối → 1; Xóa cả vòng → 2; kiểm cả vòng trước khi ghi → 1;
+    vé ràng buộc chuyến → 2.
+  - Bản sao DB thật (`busmanagement_test`, JVM 8098, job đêm tắt):
+    - vòng đã duyệt #51905/#51906: form Sửa khoá tuyến, giờ, chỉ mời `ACTIVE`/`DEPARTED`. POST tự chế
+      `status=CANCELLED`, dời 06:00 → 06:20, đổi tuyến → bị từ chối, DB không đổi. Đổi xe 2 → 14 → lưu, cảnh báo
+      *"lượt #51905 (xe 29A-001.02) không còn cùng xe, cùng kíp…"*.
+    - đặt 1 vé cho #51905 (SQL trên bản sao): nút Hủy, Xóa biến mất ở cả hai lượt; POST Hủy, Xóa, Hủy ở Bảng điều hành
+      → bị từ chối, nêu vé của #51905; không lượt nào đổi. Trả về 0 vé → Hủy ở Bảng điều hành → *"Đã hủy cả vòng
+      dự báo: chuyến #51905, #51906."*; lượt đã hủy #51906 Xóa riêng được.
+    - "Chạy ngay" trên bản sao lập 3 vòng chờ duyệt: form Sửa của #51946 khoá cả xe, tài xế, phụ xe, trạng thái chỉ
+      còn `PENDING_APPROVAL`; POST đổi tài xế, đổi xe, `status=ACTIVE` → bị từ chối; đổi giá → lưu. Xóa #51946 →
+      *"Đã xóa cả vòng dự báo: chuyến #51946, #51945."*; Hủy #51948 → *"Đã hủy cả vòng dự báo: chuyến #51948,
+      #51947."*. Chạy ngay lần hai: khung của vòng bị Xóa được lập lại (#51951), khung bị Hủy thì không (*"Không đề
+      xuất lại 1 khung mà Admin đã từ chối vòng dự báo."*). Xác nhận #51950 ở màn Duyệt vẫn kích hoạt cả vòng, và
+      form Sửa sau đó mở lại ô xe, kíp.
+  - DB thật: `CHECKSUM TABLE` của `trips`, `bookings`, `buses`, `drivers`, `trip_co_drivers` trước và sau bằng nhau.
+  - Lúc kiểm còn bắt được một lỗi biên dịch (trùng tên biến trong `showEditTripForm`) mà `mvnw compile` không báo,
+    vì VS Code đã ghi `.class` lỗi mới hơn mã nguồn. Đã sửa, và ghi vào skill `verify`.
+
+## 38. Sửa được tuyến và giờ của chuyến đã bán vé — vé của khách vẫn ghi tuyến, khung cũ — ĐÃ SỬA 2026-12-18 cùng #37, commit `1ae2c7c`
+
+- **Gốc:** `AdminTripManagementController.updateTrip` chép tuyến, giờ đi, giờ đến từ form vào chuyến (`:422`
+  trở đi). `TripService.updateManualTrip` (`:1140`) chỉ kiểm "ghế ≥ vé" và các luật xe, kíp. Không luật nào
+  khoá tuyến hay khung giờ khi chuyến đã có vé. Dòng `Booking` giữ `route` và `slotStart` riêng (ĐV, P9-1).
+- **Phân loại (ba ngả):** **quyết định hết hạn** *(sửa 2026-12-17; bản ghi 16/12 xếp là "sai sót thật")*.
+  - Luật của #18 (chốt 2026-08-11): chuyến sửa được cho tới khi xuất phát. Luật ra đời khi số vé chỉ là một con
+    số gõ tay.
+  - Phase 9 làm tiền đề đó hết đúng: mỗi vé là một dòng `Booking` ghi cứng tuyến và khung. ĐV-3 / F-4 đã chặn
+    **hủy** và **xoá** chuyến có vé (*"chuyến đã có vé thì phải chạy; hỏng xe thì đổi xe ở form Sửa"*), và F-1
+    xem lại form Sửa nhưng chỉ cho phần số vé. Không quyết định nào cho phép đổi tuyến hay đổi khung của chuyến
+    có vé, và sau khi đổi, dòng vé và chuyến tự mâu thuẫn.
+- **Bằng chứng (bản sao, 2026-12-16):** chuyến #51779 (tuyến 2, Miền Đông → Đà Lạt, 17/12 06:00, 21 vé, 21
+  dòng `bookings`). POST form Sửa với `routeId=5` (Cần Thơ → Miền Đông), các ô khác giữ nguyên →
+  *"Cập nhật chuyến xe thành công!"*. Sau đó `trips.route_id = 5`, `tickets_sold = 21`, nhưng cả 21 dòng
+  `bookings` của chuyến vẫn `route_id = 2`, `slot_start = 17/12 06:00`.
+- **Hậu quả:**
+  - 21 khách mua vé đi Đà Lạt nằm trên một chuyến tuyến Cần Thơ → Miền Đông.
+  - Số liệu theo khung lệch nhau: dòng vé ở khung tuyến 2, còn vé của chuyến tính ở khung tuyến 5.
+  - Đổi giờ sang khung khác cho cùng kiểu lệch. Đường đổi giờ mới đọc code, chưa chạy thử.
+- **Hướng sửa:** đã có ruling 2026-12-18 (khoá tuyến và giờ; không khoá giá), xem mục "Ruling của chủ dự án
+  (2026-12-18)".
+- **✅ Bản sửa (2026-12-18):** chung với #37 — `TripService.updateManualTrip(trip, before)` đếm vé dưới khoá và từ
+  chối mọi thay đổi tuyến, giờ đi, giờ đến khi chuyến đã có vé, trước khi ghi; giá, số ghế (≥ vé), xe và kíp vẫn đổi
+  được. Form Sửa hiện ô tuyến, giờ ở dạng chỉ đọc kèm lý do. Ghi thêm vào ĐV-3 (`booking_decisions.md`).
+- **Kiểm chứng (2026-12-18):** `TripServiceTicketGuardTest` — vé bán SAU khi form nạp chuyến (bản đã nạp còn 0 vé,
+  ô giờ còn mở) vẫn chặn được dời giờ; đổi tuyến của chuyến 3 vé bị chặn và không ô nào được ghi, kể cả ô giá đi kèm.
+  Bản sao DB thật: bán 2 vé qua quầy vào #51823 (tuyến 10, 19/12 12:00) → form khoá tuyến, giờ; POST dời 12:00 →
+  13:00 và đổi tuyến 10 → 2 → *"Lỗi: Chuyến #51823 đã có 2 vé: không đổi tuyến, giờ đi, giờ đến — … Chưa có thay
+  đổi nào được lưu."*, DB không đổi; đổi giá → lưu. Chuyến tự do #51825 (0 vé) dời 12:00 → 12:30 vẫn lưu như trước.
+
+## 39. Xoá một bến đang là bến nhà của xe hay tài xế — trang Quản lý xe và Quản lý tài xế bị cắt ngang — ĐÃ SỬA 2026-12-18, commit `c0a097d`
+
+- **Gốc:** `StationService.deleteById` (`:61-73`) chỉ chặn khi bến thuộc lộ trình một tuyến (`:67`). Cột
+  `home_station_id` của `buses` và `drivers` (CT5a, CM-12) không được kiểm. JDBC URL đặt
+  `foreign_key_checks=0`, nên DB cũng không chặn.
+- **Phân loại (ba ngả):** **sai sót thật.** CM-12 (ghi ở QĐ-23, `route_pairs_decisions.md:208-212`) biến bến
+  nhà thành ô bắt buộc (*"service cũng từ chối khi thiếu"*), nhưng guard xoá bến không được cập nhật theo.
+- **Bằng chứng (bản sao, 2026-12-16):**
+  - Thêm bến #13 (không thuộc tuyến nào), đặt làm bến nhà cho xe 12 và tài xế 7 bằng SQL. Qua form xe thì cũng
+    đặt được, vì ô "Bến Nhà" liệt kê mọi bến.
+  - GET `/admin/stations/delete/13` → *"Xóa bến xe thành công!"*.
+  - `/admin/buses` và `/admin/drivers` vẫn trả **200** nhưng thân trang bị cắt (không có `</html>`; trang tài
+    xế không còn dòng nào). Log: `ObjectNotFoundException: No row with the given identifier exists for entity
+    [Station with id '13']` ở `bus-list.html:84` và `driver-list.html:82`.
+  - Form Sửa xe 12, form Sửa tài xế 7, API form Tạo, Lịch thường lệ, Đề xuất vẫn trả 200. Chỉ kiểm mã trả
+    về, chưa kiểm hết nội dung của các trang này.
+- **Hậu quả:**
+  - Hai trang danh mục chính hỏng tới khi sửa tay bến nhà trong DB.
+  - Xe không bao giờ được xếp ngày bảo trì ở bến nhà (`TripService.java:2676`), và quãng về bến nhà tính sai
+    (`:2604`).
+  - *(Sửa 2026-12-17.)* Bản ghi 16/12 viết "máy không bao giờ chọn họ". Câu này sai: bến nhà chỉ được dùng khi
+    xe hay người **chưa có lượt nào** (`LocationRule.java:83-86`), nên xe đã có lịch sử vẫn được chọn bình thường.
+- **Bán kính hôm nay:** 0. Mọi xe và tài xế có bến nhà Miền Đông (#3), và bến này thuộc tuyến nên không xoá
+  được. Tuy vậy, lỗi làm được hoàn toàn bằng giao diện.
+- **Hướng sửa (ruling 2026-12-18: sửa):** `deleteById` từ chối thêm khi còn xe hay tài xế có bến nhà là bến
+  này, cùng khuôn với guard lộ trình. Kèm test (`StationService` chưa có lớp test nào).
+- **✅ Bản sửa (2026-12-18):**
+  - `StationService.deleteById` gọi `refuseIfHomeStation(station)` ngay sau guard lộ trình (`:72-73`). Hàm này,
+    hai repository nó dùng và `firstFew` đặt ở cuối lớp, nên các dòng Bài 02 trích không dời (trừ lời gọi
+    `delete` `:72` → `:75`, đã trỏ lại).
+  - `BusRepository.findByHomeStationId`, `DriverRepository.findByHomeStationId` (kèm `JOIN FETCH` tài khoản để in
+    tên), thêm ở cuối hai interface.
+  - Từ chối cả khi tài xế đã khoá: hồ sơ khoá vẫn hiện ở trang Quản Lý Tài Xế, nên xoá bến nhà của họ vẫn làm
+    trang gãy.
+  - Câu báo nêu số và tối đa năm biển số, năm tên: *"Không thể xóa bến xe này vì đang là bến nhà của 1 xe
+    (29A-001.12) và 1 tài xế (TX Rảnh 0h (A6)). Hãy đổi bến nhà của họ ở màn Quản Lý Xe, Quản Lý Tài Xế
+    trước!"*. Lối ra: đổi bến nhà ở form xe, form tài xế rồi xoá.
+  - `station-list.html:56`: hộp xác nhận nói cả luật này (sửa tại chỗ).
+- **Kiểm chứng (2026-12-18):**
+  - Test mới `StationServiceDeleteTest` (5): bến nhà của xe; của tài xế đã khoá; đếm đủ và chỉ nêu năm tên;
+    đổi bến nhà đi thì xoá được; bến thuộc tuyến vẫn bị guard lộ trình chặn trước. Bỏ lời gọi
+    `refuseIfHomeStation` thì 4 test đỏ.
+  - Bản sao DB thật (JVM 8098, job đêm tắt), làm lại đúng kịch bản 16/12 nhưng **hoàn toàn qua giao diện**: tạo
+    bến #13 ở form Thêm bến; form Sửa xe 12 và form Sửa tài xế 7 chọn bến nhà #13 (so DB: chỉ cột
+    `home_station_id` đổi); Xóa bến #13 → câu báo trên, bến còn; `/admin/buses`, `/admin/drivers` trả đủ trang
+    (có `</html>`). Đổi xe 12 về #3 → Xóa vẫn bị chặn, chỉ còn nêu tài xế 7; đổi tài xế 7 về #3 → *"Xóa bến xe
+    thành công!"*. Xóa bến #3 → vẫn là câu báo lộ trình như cũ. Log không có `ObjectNotFoundException`.
+
+## 40. Khoá tài xế, chuyển xe sang `REPAIRING` phải gỡ họ khỏi từng chuyến chưa xong trước — hạn chế vận hành, không phải lỗi code; câu báo của xe đã lỗi thời
+
+*(Đổi nhãn 2026-12-17. Bản ghi 16/12 đặt tên "Gần như không khoá được…" và xếp là "quyết định hết hợp".)*
+
+- **Gốc:** `DriverService.updateDriver` từ chối khoá tài xế còn chuyến `PENDING_APPROVAL` / `ACTIVE` /
+  `DEPARTED` ở bất kỳ vai nào (`DriverService.java:107`). `BusService.updateBus` làm y như vậy với
+  `REPAIRING` (ràng buộc 1A, `BusService.java:135-141`). Từ CT6, job đêm giữ lịch thường lệ đủ tới D+7, nên
+  gần như ai và xe nào cũng luôn có chuyến tương lai.
+- **Phân loại (ba ngả):** **không phải lỗi code.**
+  - Mục đích của luật vẫn đúng tới hôm nay: không để một chuyến mang người đã bị khoá hay xe đang sửa.
+  - Phần về xe khớp quy trình hiện hành: ĐV-3 (2026-12-02, sau khi đã có lịch thường lệ) chốt *"xe hỏng thì
+    đổi xe ở form Sửa"* (`TripService.java:1985-1986`).
+  - **Một chỗ lệch nhỏ có thật:** câu báo của xe (`BusService.java:140`) vẫn khuyên *"Hãy hoàn thành hoặc hủy
+    các chuyến đó trước!"*. Từ Phase 9, chuyến đã có vé không hủy được, nên lời khuyên này lỗi thời.
+- **Bằng chứng (SELECT trên DB thật, 23:15 ngày 16/12; đo lại 2026-12-17 khớp):** **27/33** tài xế đang hoạt
+  động có ít nhất một chuyến chưa xong (mọi vai). Hai người nhiều nhất (#5, #9) mỗi người 15 chuyến ở vai tài xế
+  chính hay phụ xe. **17/19** xe `READY` có chuyến chưa xong.
+- **Hậu quả:** muốn khoá tài xế #9 thì phải mở form Sửa thay người ở 15 chuyến rồi mới khoá được. Tốn công nhưng
+  làm được. *(Bỏ 2026-12-17 ba câu nói quá của bản ghi 16/12: "gần như không khoá được"; "mỗi đêm job lại xếp họ
+  vào ngày mới" — chỉ xảy ra nếu gỡ dần qua nhiều đêm; "kịch bản thường gặp gần như không làm được" — tài xế ốm
+  vài ngày thì không cần khoá, chỉ cần thay người ở các chuyến của mấy ngày đó.)*
+- **Ruling 2026-12-18: hướng (c).** Giữ luật, ghi thành hạn chế đã biết trong báo cáo, sửa câu báo của xe cho
+  khớp ĐV-3. Hướng phát triển: (a) cho khoá, rồi đưa các chuyến tương lai của họ về chờ duyệt không kíp hay không
+  xe để chọn lại (cùng khuôn CM-17). Hai hướng không chọn: (a) bây giờ; (b) chỉ chặn khi còn chuyến `DEPARTED`.
+
+## Kiểm lại các mục còn mở (2026-12-16)
+
+- **Form Sửa mời tài xế bị khoá, hết bằng — `project_report.md` 🟣#3, nửa form sửa, vẫn mở** *(đã sửa
+  2026-12-18, xem mục 🟣#3 trong `project_report.md`)*. Đây là lỗi chủ dự án gặp hôm nay.
+  - DB thật: 3 tài xế bị khoá (#4, #22, #34) và 2 người hết hạn bằng lái (#35, #36).
+  - API form Tạo (tuyến 10, hai khung 17/12 06:00 và 16/12 23:30) **không** mời ai trong 5 người đó.
+  - Form Sửa chuyến #51779 mời cả 5 ở cả ô Tài xế chính lẫn ô Phụ xe (`AdminTripManagementController.java:291`
+    đổ `driverRepository.findAllWithUser()`). Lưu với #34 → *"Lỗi: Tài xế chính TX Bị Khóa đã bị khóa (ngừng
+    hoạt động)!"*. Không mất dữ liệu.
+  - Đã thêm số đo hôm nay vào chính mục 🟣#3.
+- **#28 — vẫn mở, tái hiện lại được** *(đã sửa 2026-12-18, xem mục #28)*. POST tự chế tới `/admin/trip-management/trips/create`, không gửi giờ
+  đến, `totalSeats=-5&price=-1&ticketsSold=999` → *"Tạo chuyến xe thành công!"*. Chuyến #51909 trên bản sao:
+  `ACTIVE`, giờ đến NULL, −5 ghế, giá −1, 999 vé. Mục #28 ghi *"Phase 9 sẽ đọc `ticketsSold`/`totalSeats` nên
+  cần đóng trước"*. Phase 9 đã xong mà #28 chưa đóng. Vẫn chỉ với tới bằng POST tự chế.
+- **#29 — vẫn mở.** Code không đổi: nhánh vào `DEPARTED` không xét chuyến `DEPARTED` khác của xe, nhánh
+  `COMPLETED` đặt `READY` vô điều kiện (`TripService.java:751`, `:755`). Lần này không chạy lại. Job đêm đóng
+  từng chuyến ngay (xuất phát rồi hoàn thành), nên chỉ dính khi bấm tay ở Bảng điều hành.
+- **#30 — vẫn mở trong code** *(đã sửa 2026-12-18, xem mục #30)*. `getAvailableBusesForTimeRange` vẫn không cộng km của tuyến
+  (`TripService.java:1685`), dù từ CT5b API đã nhận `routeId`. Javadoc *"route chưa được biết"* đã sai thêm
+  lần nữa.
+  - **Bán kính (sửa 2026-12-17).** Bản ghi 16/12 viết "hôm nay 0 xe", vì chỉ tính các tuyến ≤ 300 km. Câu đó
+    sai: các tuyến dài vẫn còn trong DB và vẫn hiện ở form Tạo. Tính cho các ngày sau 19/12, bằng SQL viết theo
+    luật (chưa gọi API), số xe form mời rồi bước lưu từ chối:
+    - tuyến 6 (Mỹ Đình → Miền Đông, 1.700 km): 6 xe (10, 11, 2, 20, 12, 23);
+    - tuyến 8 (Mỹ Đình → Đà Nẵng → Cần Thơ, 1.800 km): 7 xe (thêm xe 1);
+    - tuyến 9 ("A → b → c → d", 4.500 km, dữ liệu thử): mọi xe form mời (17), vì kể cả xe vừa bảo trì cũng
+      thành 0 + 4.500 ≥ 4.500;
+    - các tuyến ≤ 300 km: 0 xe.
+- **#34 — vẫn mở trong code** (`TripService.java:829`). Chuyến thường lệ không qua nửa đêm (Đà Lạt 18:00 tới
+  đúng 00:00). Chỉ chuyến thêm +30 phút lệch 0,5 giờ.
+- **"Cần ruling (2026-09-24)":** tạo hay duyệt chuyến có giờ đi trong quá khứ vẫn được. **Ruling 2026-12-18:**
+  chặn ở lối **Tạo**, gộp vào bản sửa #28. Không chặn ở form Sửa: chuyến đang bán bị trễ vẫn cần đổi được xe.
+
+## Ruling của chủ dự án (2026-12-18)
+
+Chủ dự án duyệt toàn bộ hướng sửa sau buổi giải thích ngày 17–18/12. #37 + #38, rồi #39 và #30, rồi 🟣#3 và #28
+(kèm chặn giờ đi đã qua ở lối Tạo), đã sửa ngày 2026-12-18 (xem từng mục; mỗi lỗi một commit, mã ghi ở từng mục); các mục còn lại chưa sửa.
+
+**#37 + #38 — một luật cho chuyến "bị ràng buộc" (đã có vé, hoặc là một lượt của vòng dự báo):**
+
+| Ô trong form Sửa | Vòng chờ duyệt | Vòng đã duyệt | Chuyến có vé (ngoài vòng) | Chuyến tự do (0 vé, ngoài vòng) |
+|---|---|---|---|---|
+| Tuyến | khoá | khoá | khoá | đổi được |
+| Giờ đi, giờ đến | khoá | khoá | khoá | đổi được |
+| Xe, tài xế chính, tài xế phụ, phụ xe | khoá; muốn kíp khác thì Xóa cả vòng để job lập lại | đổi được, kèm cảnh báo rằng lượt kia của vòng vẫn dùng kíp cũ | đổi được | đổi được |
+| Giá, số ghế | đổi được | đổi được | đổi được (ghế ≥ vé) | đổi được |
+| Trạng thái | khoá; Duyệt / Từ chối cả vòng ở màn Duyệt | Xuất phát, Hoàn thành từng lượt; Hủy theo cả vòng | như hiện nay | như hiện nay |
+
+- **Không cho đổi giờ, kể cả trong cùng khung.** Chủ dự án bỏ phương án "đổi trong cùng khung (06:00 → 06:20)":
+  - máy chỉ xếp giờ tròn;
+  - chuyến không có ô giờ xuất phát thực tế (xe trễ thì bấm Xuất phát lúc xe chạy);
+  - dời lớn (18:00 → 20:00) thì phương án nào cũng không cho.
+
+  Không khoá giá: dòng vé không lưu giá.
+- **Vì sao vòng chờ duyệt khoá kíp:**
+  - máy chọn một xe và một tài xế cho cả vòng và kiểm cứng (QĐ-23: máy chọn thì cứng);
+  - Xác nhận không kiểm vị trí;
+  - lối Duyệt tay đã từ chối vòng (`requireNotForecastLoop`).
+
+  Vòng đã duyệt là chuyến thật: người chọn thì mềm (QĐ-23), và xe hỏng phải đổi được (ĐV-3).
+- **Vì sao khoá giờ của vòng chờ duyệt:** job nhận vòng theo khung hiện tại của chuyến thêm (`pendingKey`), nên
+  đổi giờ làm job rút vòng rồi lập vòng mới ở khung cũ.
+- **Hủy, Xóa một lượt của vòng:**
+  - **Vòng chờ duyệt:**
+    - Hủy = Từ chối cả vòng (`CANCELLED`, khung không được đề xuất lại);
+    - Xóa = rút cả vòng (xoá mềm, job được lập lại).
+  - **Vòng đã duyệt:** Hủy, Xóa theo cả vòng. Nếu một lượt nào đã có vé thì không hủy, không xoá được lượt nào
+    (ĐV-3: có vé thì phải chạy).
+- Sửa câu báo của `confirmLoopPartners` (`TripService.java:2741`) cho khớp: khung bị từ chối không được lập lại;
+  muốn máy lập lại thì Xóa cả vòng.
+- Kiểm ở service, **trước** bước 1 của form Sửa (lỗi #24). Giao diện hiện ô bị khoá ở dạng chỉ đọc, kèm một dòng
+  giải thích.
+- **Khi thật sự cần giờ khác:**
+  - vòng chờ duyệt: Từ chối (hay Xóa) rồi tạo chuyến tay;
+  - chuyến 0 vé: Hủy rồi tạo chuyến mới;
+  - chuyến có vé: phải chạy đúng giờ đã bán. Ghi là hạn chế; hướng phát triển là dời chuyến kèm báo khách,
+    chuyển vé.
+- Sửa #37 và #38 trước.
+
+**Các mục còn lại:**
+- #39, #30, 🟣#3 (`project_report.md`): sửa theo hướng đã ghi, không cần ruling thêm.
+- #28: sửa theo hướng đã ghi, thêm chặn giờ đi trong quá khứ ở lối Tạo (ruling cho mục "Cần ruling (2026-09-24)").
+- #29: cho sửa trong `TripService.updateTripStatus`. Nhánh vào `DEPARTED` từ chối khi xe còn chuyến `DEPARTED`
+  khác. *(Đã thay 2026-12-18 tối bằng ruling V3 — xem mục "Ruling mới cho #29" cuối file: thử trên bản sao cho thấy
+  luật này làm hỏng bước đóng khung của job đêm.)*
+- #34: không sửa trước buổi bảo vệ; ghi thành hạn chế đã biết trong báo cáo.
+- #40: hướng (c); sửa câu báo `BusService.java:140`.
+- **Thứ tự:** #37 + #38 → #39, #30, 🟣#3 → #28, #29 → phần tài liệu của #34, #40.
+
+# Rà soát lần hai trên code và app thật (2026-12-18, sau các bản sửa trong ngày) — CHƯA SỬA, CHƯA COMMIT
+
+Chủ dự án hỏi *"đọc kỹ project, còn lỗi nào nữa"*. Đọc lại phần diff chưa commit của ngày 18/12 (#37, #38, #39, #30,
+🟣#3, #28) và các cửa còn lại chưa rà ở đợt 16/12 (màn Duyệt, Lịch thường lệ, Quản lý tuyến, Bán vé tại quầy, job
+đêm). Đã grep cả `current_bugs_found.md` lẫn `docs/reports/project_report.md`: #41–#43 chưa có ở đâu. Mỗi mục qua
+phép thử ba ngả.
+
+**Cách kiểm:**
+- Bản code chưa commit được chép sang scratchpad và `mvnw -o clean test-compile` sạch (tránh `.class` cũ của IDE).
+- Bản sao DB thật lúc 15:25 ngày 18/12 vào `busmanagement_test`; `CHECKSUM TABLE` của trips, bookings, buses,
+  drivers khớp DB thật. App (bản code chưa commit) chạy trên bản sao, cổng 8098, `-Ddispatch.nightly.enabled=false`;
+  `processlist` chỉ thấy pool trên `busmanagement_test`. Mọi thao tác ghi chỉ làm trên bản sao.
+- DB thật `busmanagement`: chỉ chạy SELECT. `CHECKSUM TABLE` của trips, bookings, buses, drivers, trip_co_drivers,
+  routes, route_stations, stations **giống hệt** trước và sau.
+- Không có bản sửa đầu ngày nào (#37, #38, #39, #30, 🟣#3, #28) lộ lỗi khi đọc lại; #41 là một cửa mà #37 chưa
+  đóng.
+
+## 41. Nút "Từ chối" (`/admin/trips/reject/{id}`) hủy được một lượt của vòng dự báo ĐÃ DUYỆT — lượt kia vẫn `ACTIVE`, xe kẹt ở bến xa, câu báo nói sai "cả vòng đã hủy"
+
+- **Gốc:**
+  - `TripService.rejectTrip` (`TripService.java:1537-1541`) gọi thẳng `updateTripStatus(CANCELLED)` rồi
+    `cancelLoopPartners`. Không có tiền điều kiện `PENDING_APPROVAL`. Hai lối anh em ở cùng màn Duyệt —
+    `confirmAutoAssignedTrip` (`:992`) và `approveTrip` (`:1036`) — đều gọi `requirePendingApproval` (lỗi #20).
+  - FSM cho `ACTIVE → CANCELLED`, nên lượt đã duyệt qua được bước 1.
+  - `cancelLoopPartners` (`:2767-2776`) chỉ hủy các lượt **còn chờ duyệt** (`pendingLoopPartners`). Vòng đã duyệt
+    không còn lượt nào chờ, nên lượt kia giữ nguyên `ACTIVE`.
+  - Câu báo của controller (`AdminTripController.java:220` → `loopNote`, `:228-236`) liệt kê **mọi** lượt của vòng
+    (`forecastLoopLegIds`), không xét lượt nào thật sự bị hủy.
+  - Bản sửa #37 (2026-12-18) đã đưa form Sửa, nút "Hủy" và nút "Xóa" về `cancelTripOrLoop` / `deleteTripOrLoop`;
+    nút "Từ chối" của màn Duyệt không nằm trong ba cửa đó.
+- **Phân loại (ba ngả): lỗi thường.** Javadoc của chính hàm ghi *"Trạng thái hợp lệ để từ chối: PENDING_APPROVAL →
+  CANCELLED"*; code không làm đúng câu đó. Không có quyết định nào cho phép từ chối chuyến đã duyệt; CM-27 và ruling
+  #37 chốt: vòng đã duyệt thì Hủy theo **cả vòng**.
+- **Lối vào:** nút chỉ hiện với chuyến chờ duyệt (`pending-trips.html:155-163`, `approve-form.html:199, 336`), nên
+  cần một trong hai: tab cũ / nút Back của trình duyệt sau khi đã Xác nhận vòng, rồi bấm "Từ chối cả vòng"; hoặc
+  POST tự chế.
+- **Tái hiện trên bản sao (18/12):** vòng #51905 (chiều đi #51905 tuyến 2, 18:00 19/12; chiều về #51906 tuyến 12,
+  06:00 20/12; xe 2, tài xế 30; cả hai `ACTIVE`, 0 vé). `POST /admin/trips/reject/51906` → 302 về màn Duyệt, câu báo
+  *"Đã từ chối chuyến tăng cường #51906. Cả vòng dự báo cũng được hủy: #51905, #51906."* DB sau đó: #51905
+  **`ACTIVE`**, #51906 `CANCELLED`.
+- **Hậu quả:**
+  - Đúng tác hại của #37: xe 2 vẫn chạy Miền Đông → Đà Lạt lúc 18:00 19/12 mà không còn chuyến về; ngày 21/12 xe 2
+    lại có chuyến thường lệ #51859 xuất phát ở tuyến 10.
+  - Câu báo khiến Admin tin cả vòng đã hủy, nên không ai đi tìm lượt còn sót.
+  - Chuyến thêm bị hủy là dấu "Admin đã từ chối khung này" (`ForecastLoopService.refusedSlots()`), nên job không
+    đề xuất lại khung đó.
+  - Nếu lượt bị bấm đã có vé thì `updateTripStatus` từ chối nhờ ĐV-3 (`cancelRefusal`), không mất vé.
+- **Bán kính hôm nay (SELECT trên DB thật):** một vòng đã duyệt, #51905 / #51906 (0 vé). Vòng nào Admin duyệt về sau
+  cũng dính.
+- **Hướng sửa (chờ chủ dự án duyệt):** thêm `requirePendingApproval(trip)` đầu `rejectTrip`, cùng khuôn hai lối anh
+  em, và sửa `loopNote` để chỉ liệt kê lượt thật sự đổi trạng thái (hoặc giữ nguyên, vì sau khi có tiền điều kiện thì
+  từ chối luôn hủy đủ vòng). Kèm test: từ chối một lượt `ACTIVE` của vòng đã duyệt → ném, cả hai lượt giữ `ACTIVE`.
+
+## 42. Bấm "Tạo lịch" hai lần liền (hay bấm lúc job đêm đang chạy) tạo hai chuyến chính cho mỗi khung — cùng xe, cùng tài xế, cùng giờ
+
+- **Gốc:**
+  - `RegularTimetableService.generate` (`RegularTimetableService.java:148-…`) đọc các khung đã có chuyến chính một
+    lần ở đầu (`taken`, `:179-182`, qua `TripRepository.findMainTripDeparturesBetween`), rồi mới tạo chuyến cho các
+    khung còn trống (`:201`). Xe và người được chọn từ `buildTimetableContext` (`:185`), cũng chụp một lần ở đầu.
+  - Không có khoá nào: không `synchronized`, không khoá dòng, không ràng buộc unique trên `trips`. Cờ `running` của
+    `NightlyDispatchService` (`:63`, `:99`) chỉ chặn job chạy chồng **chính nó**; nút "Tạo lịch"
+    (`AdminTimetableController.java:37-41`) gọi thẳng `generate`, ngoài cờ đó.
+  - Nút bấm (`timetable.html:197-209`) là form POST trần, không khoá sau khi bấm. Một lần tạo 7 ngày mất khoảng
+    20 giây (`route_pairs_progress.md:624`: 19,6 s) mà trang không báo gì trong lúc chờ.
+- **Phân loại (ba ngả): lỗi thường.** CM-18 chốt *"bấm lại không tạo trùng"* và code đã làm đúng cho lần bấm **sau
+  khi** lần trước xong (`route_pairs_progress.md:624`: bấm lại 0 + 0). Hai request chạy chồng thì cả hai cùng đọc
+  "khung trống" trước khi bên kia ghi. Cùng khuôn lỗi #6 (double-click là hai request thật).
+- **Tái hiện trên bản sao (18/12):** bản sao chưa có lịch từ 24/12. Hai `POST /admin/timetable/generate`
+  (`from=2026-12-24`, `days=2`) cách nhau 0,3 giây → cả hai 302. DB sau đó:
+  - 72 chuyến chính cho 36 khung: **36/36 khung có hai chuyến chính**, đều `ACTIVE`, mở bán;
+  - mỗi cặp **cùng một xe** (ví dụ khung tuyến 2, 06:00 24/12: #51909 và #51910, cả hai xe 15);
+  - đếm chồng giờ: **36 cặp trùng xe, 36 cặp trùng tài xế**.
+- **Hậu quả:**
+  - Một xe, một tài xế ở hai chuyến cùng lúc — đúng thứ mọi luật chống trùng của `validateBusForTrip` /
+    `validateStaffForTrip` muốn chặn.
+  - Cả hai chuyến đều mở bán. Đêm sau khách ảo đặt vé vào cả hai (máy xếp theo `PLACEMENT_ORDER`); từ lúc có vé thì
+    không hủy, không xoá được nữa (ĐV-3), Admin chỉ còn cách đổi xe, đổi người từng chuyến.
+  - Vận hành mô phỏng đóng cả hai chuyến (`SimulatedOperations.close`), nên odometer của xe cộng km hai lần.
+  - Màn Đề xuất và job đếm khung đó đã có hai chuyến chưa hủy (cách 2a), nên đề xuất ít chuyến thêm hơn thực tế.
+- **Lối vào:** double-click nút "Tạo lịch"; hoặc bấm lại vì trang im 20 giây; hoặc bấm đúng lúc job đêm (01:00, lúc
+  khởi động bắt kịp, hay nút "Chạy ngay") đang ở bước "Lịch thường lệ".
+- **Bán kính hôm nay:** DB thật chưa có khung nào hai chuyến chính chưa hủy trên sáu tuyến lịch thường lệ (SELECT
+  18/12, mọi ngày). Lỗi tiềm ẩn, xảy ra ở lần bấm chồng đầu tiên.
+- **Hướng sửa (chờ chủ dự án duyệt):** cho `generate` chạy một lần một — ví dụ một khoá trong JVM (app chạy một
+  instance) dùng chung cho nút và job; lần bấm thứ hai báo "đang xếp lịch, thử lại sau", như "Chạy ngay" đã làm. Khoá
+  nút ở giao diện chỉ là phần phụ: không chặn được nút + job chạy cùng lúc. Kèm test hai luồng gọi `generate` cùng
+  lúc → mỗi khung đúng một chuyến chính.
+
+## 43. Form Sửa tuyến đổi được bến đầu, bến cuối của tuyến đã có chuyến — lịch sử, chuyến đang bán và cặp tuyến của lịch thường lệ đổi theo — CẦN RULING
+
+- **Gốc:** `RouteService.updateRoute` (`RouteService.java:117-152`) xoá toàn bộ lộ trình cũ rồi dựng lại theo form,
+  không xét tuyến đã có chuyến. Chỉ có một cảnh báo khi **quãng đường** đổi lúc còn chuyến `DEPARTED` (Group C(c),
+  ruling 2026-09-23: cảnh báo, không chặn). Trong khi đó `deleteRoute` (`:186-197`) chặn xoá tuyến *"đã có chuyến
+  xe sử dụng (dữ liệu lịch sử vận hành và doanh thu phải được giữ nguyên)"*.
+- **Phân loại (ba ngả): chưa rõ — cần ruling.** Đổi bến đầu, bến cuối của tuyến đã dùng thực chất là xoá tuyến cũ
+  rồi tạo tuyến mới dưới cùng id, tức đi vòng qua guard xoá. Nhưng chưa có quyết định nào nói về lộ trình; lý do
+  "không phân biệt được sửa lỗi gõ với đổi thật" của Group C(c) có thể áp ở đây.
+- **Tái hiện trên bản sao (18/12, đã hoàn nguyên):** form Sửa tuyến 2 (Miền Đông → Đà Lạt), giữ mọi ô, đổi bến cuối
+  thành Cần Thơ → *"Cập nhật tuyến đường thành công!"*, không cảnh báo. Sau đó:
+  - 35 chuyến chưa xong và 1.040 dòng đặt vé của tuyến 2 giờ hiện là Miền Đông → Cần Thơ; các chuyến lịch sử của tuyến
+    2 (4.558 còn hiện, 4.266 xoá mềm) cũng đổi nhãn, và chuỗi dự báo của tuyến 2 thành của "Miền Đông → Cần Thơ";
+  - trang Lịch thường lệ báo 4 vấn đề: tuyến 12 *"không có tuyến chiều ngược"*, tuyến 5 *"có 2 tuyến chiều ngược
+    (#2, #13)"*, tuyến 2 và 13 bị loại theo. **4 trên 6 tuyến** rời lịch thường lệ, nên job đêm thôi xếp lịch cho
+    chúng;
+  - xe của các chuyến tuyến 2 sắp chạy vẫn có chuyến kế tiếp xuất phát ở Đà Lạt (ví dụ xe 2: #51905 tuyến 2 rồi
+    #51906 tuyến 12, Đà Lạt → Miền Đông).
+- **Bán kính hôm nay (SELECT trên DB thật):** 8 tuyến còn chuyến chưa xong (1, 2, 5, 6, 10, 11, 12, 13); tuyến 1 có
+  một chuyến `ACTIVE` đã bán 21 vé (#3492, dữ liệu thử của chủ dự án).
+- **Các hướng (chờ chủ dự án chọn):** (a) chặn đổi danh sách bến khi tuyến đã có chuyến (cùng điều kiện với guard
+  xoá); muốn đổi lộ trình thì tạo tuyến mới — gợi ý; (b) chỉ chặn khi còn chuyến chưa xong; (c) cho đổi, kèm cảnh
+  báo như quãng đường. Các ô quãng đường, thời lượng, loại xe, hướng dòng khách không thuộc mục này.
+
+## Ruling mới cho #29 (2026-12-18, tối): V3 thay cho luật cũ
+
+Chủ dự án hỏi #29 có thật không và luật đã chốt sáng 18/12 có giải quyết được không. Thử ba tình huống trên bản sao DB
+thật (lúc 16:33 ngày 18/12, `CHECKSUM TABLE` khớp; app chạy trên bản sao, cổng 8098, job đêm tắt; DB thật chỉ SELECT và
+giống hệt trước sau). Ba bản code thử nằm trong scratchpad; code thật không đổi lúc thử.
+
+- **A. Bấm tay:** xe 14 có #51813 (18:00 18/12) và #51815 (06:00 19/12). Xuất phát #51813, Xuất phát #51815, rồi Hoàn
+  thành #51813.
+- **B. Job đêm, chuyến tối đã Xuất phát:** xe 5 có #51808 (12:00, chưa được job đóng) và #51810 (18:00). Admin bấm
+  Xuất phát #51810, rồi job chạy ("Chạy ngay"). #51805 (xe 11, cùng giờ 12:00) cũng chờ đóng, để thấy ảnh hưởng lan.
+- **C. Job đêm, chuyến quá hạn ngoài lịch đã Xuất phát:** Admin bấm Xuất phát #3340 (tuyến 1, 22/09, xe 12 — Bảng
+  điều hành đang mời nút này, cùng #14, #2535, #3492, #3493), không Hoàn thành; xe 12 có #51806 (12:00 18/12) chờ đóng.
+
+Ở B và C, ba chuyến 12:00 (#51805, #51806, #51808) được đưa về `ACTIVE` bằng SQL **trên bản sao**, để dựng lại cảnh
+"job 01:00 chưa chạy" (job của chủ dự án đã đóng chúng chiều 18/12).
+
+| Tình huống | Code hiện tại | V1 (luật sáng 18/12) | V2 | V3 |
+|---|---|---|---|---|
+| A | ❌ xe 14 `READY` khi #51815 đang chạy | ✅ chặn | ✅ chặn | ✅ chặn |
+| B | ❌ job đóng #51808 → xe 5 `READY` khi #51810 đang chạy | ❌ job từ chối #51808 → **cả bước đóng rollback**, #51805 của xe 11 cũng không đóng | ✅ đóng đủ, xe 5 giữ `TRAVELING`, odometer +180 km | ✅ |
+| C | ❌ xe 12 `READY` khi #3340 đang chạy | ❌ (suy từ code, như V2) | ❌ cả bước đóng rollback | ✅ chỉ bỏ qua khung của xe 12; #51805 vẫn đóng |
+
+Bộ test có sẵn chạy trên V2: 397, 0 hỏng, 1 bỏ qua.
+
+**Gốc của B:** job đêm ghi bù quá khứ — đêm mới đóng chuyến trưa, sau khi chuyến tối của cùng xe đã xuất phát. Luật V1
+chỉ hỏi "xe có chuyến nào khác đang chạy", không hỏi chuyến nào chạy trước. B xảy ra mỗi khi Admin bấm Xuất phát chuyến
+chiều tối của một xe mà chưa Hoàn thành trước 01:00 — thao tác tự nhiên nhất khi demo Bảng điều hành.
+
+**Ruling (chủ dự án duyệt 2026-12-18 tối): V3.**
+1. **Xuất phát** bị từ chối khi xe còn chuyến `DEPARTED` khác **khởi hành trước hoặc cùng giờ** chuyến này — xe chưa về
+   từ chuyến trước. Câu báo nêu chuyến đó và bảo Hoàn thành nó trước. Thay cho luật "còn bất kỳ chuyến `DEPARTED`
+   nào" của V1; tình huống A vẫn bị chặn y như V1.
+2. **Hoàn thành** chỉ trả xe về `READY` khi xe không còn chuyến `DEPARTED` nào khác; còn thì giữ `TRAVELING`. Odometer
+   vẫn cộng quãng đường của chuyến vừa hoàn thành.
+3. **Job đêm** kiểm từng khung bằng đúng luật 1 trước khi đóng. Khung vướng thì bỏ qua riêng khung đó (cả khung, để dự
+   báo không đọc nửa khung) và báo lý do trên trang Đề xuất; các khung khác vẫn đóng. Khung bị bỏ qua tự đóng ở lần
+   chạy sau khi chuyến kia được hoàn thành.
+
+**Cách cài, theo khuôn sẵn có:** luật nằm một chỗ trong `TripService`; `updateTripStatus` là lớp chặn thật. Form Sửa hỏi
+trước bước 1 (khuôn #24, ruling #37); Bảng điều hành không mời nút "Xuất phát" sẽ bị từ chối mà hiện lý do (khuôn nút
+Hủy, lớp không-mời).
+
+**Không thuộc bản sửa:** hai lệnh Xuất phát cho hai chuyến của cùng một xe gửi đúng cùng lúc (kiểm rồi ghi, không khoá
+dòng xe — rất khó gặp); form Sửa xe cho Admin tự đặt trạng thái xe (sửa tay có chủ ý). V2 cố ý cho Xuất phát một chuyến
+khởi hành sớm hơn chuyến đang chạy: đó là ghi bù một chuyến đã chạy, như job làm; xe vẫn giữ `TRAVELING`.
+
+**Đã cài 2026-12-18 tối, commit `e8b2a9d`** — xem "Bản sửa" và "Kiểm chứng" ở mục #29.

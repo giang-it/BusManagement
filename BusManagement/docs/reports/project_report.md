@@ -7,7 +7,7 @@
 | **4/4** | 🔴 Lỗi logic nghiêm trọng — **đã fix hết** |
 | **4/5** | 🟡 Cảnh báo thiết kế — đã fix 4, còn mở 1 (Warn #5 đã fix ở Phase 0) |
 | **2/3** | 🔵 Thiếu nhất quán — đã fix 2, còn mở 1 |
-| **1/4** | 🟣 Vấn đề Phụ xe (Codex review) — đã fix 1, còn mở 3 *(trong đó #3 chỉ còn mở một nửa — nửa form tạo đã xong, xem đính chính 2026-09-19)* |
+| **2/4** | 🟣 Vấn đề Phụ xe (Codex review) — đã fix 2, còn mở 2 *(#3: nửa form tạo xong từ 2026-06-17, nửa form sửa xong 2026-12-18)* |
 
 ---
 
@@ -75,12 +75,42 @@ Vẫn tồn tại trong `TripRepository`, chưa được gọi ở đâu trong `
 ### #2: Mâu thuẫn hiển thị vs validate khi thiếu phụ xe (chuyến >8h) — ⚠️ **CÒN MỞ**
 `approve-form.html` (khu vực hiển thị kết quả AI auto-assign) vẫn hiện thông báo "Chuyến vẫn có thể chạy nhưng không có phụ xe" mà **không** disable nút "Xác nhận & Kích hoạt", trong khi `validateStaffForTrip()` sẽ chặn cứng (`throw IllegalArgumentException`) nếu chuyến >8h thiếu assistant. Cần đồng bộ: disable nút + ghi rõ đây là hard block khi rơi vào trường hợp này.
 
-### #3: `trip-create-form.html`/`trip-edit-form.html` hiển thị toàn bộ DB thay vì lọc động — ⚠️ **CÒN MỞ MỘT NỬA** (form tạo ✅ từ 2026-06-17; form sửa còn mở)
+### #3: `trip-create-form.html`/`trip-edit-form.html` hiển thị toàn bộ DB thay vì lọc động — ✅ **ĐÃ FIX** (form tạo từ 2026-06-17; form sửa 2026-12-18, commit `8182da3`)
 *(Câu gốc, giữ nguyên để không xoá dấu vết:)* Chưa gọi API `/api/admin/trips/available-resources` để lọc xe/tài xế rảnh theo thời gian như wizard đã làm ở nơi khác.
 
 **Đính chính 2026-09-19 — mục này đã cũ nửa câu ngay từ lúc được đưa vào `docs/`.** Form **tạo** đã gọi API lọc động từ commit `27f38de` (2026-06-17), tức trước cả khi câu trên vào repo docs (`07af949`, 2026-07-14). Từ 2026-09-11 (lỗi #13 trong `docs/todo/current_bugs_found.md`, commit `a6e28af`) API đó còn trả thêm danh sách `assistants` riêng, nên nửa "form tạo" **đóng**.
 
 Nửa **form sửa** thì vẫn đúng đến hôm nay, đo trên code và DB thật: `AdminTripManagementController.showEditTripForm():232` đổ `driverRepository.findAllWithUser()` — **36/36** hồ sơ, kể cả **3** tài xế đã khóa và **2** tài xế hết bằng lái, tức 5 người `validateStaffForTrip()` từ chối ngay khi submit — vào cả dropdown Tài xế chính lẫn Phụ xe (`trip-edit-form.html:95` và `:108`, không `th:if` nào), chưa kể ai trùng lịch / quá giờ tuỳ từng chuyến. Trong khi ô **Xe** của chính màn đó **có** lọc (`:222`, qua `tripService.getAvailableBusesForTrip(id)`). Đây là chiều ngược với lỗi #13: màn sửa **mời người sẽ bị từ chối** — validator vẫn chặn ở bước lưu nên không mất dữ liệu, chỉ là khoảng trống ở lớp "không-mời" mà project đã nêu thành nguyên tắc từ #12/#18/#19/#20. Xử lý là một quyết định riêng của chủ dự án (xem `THESIS_ROADMAP.md` §8 mục 2026-09-19), không gộp vào bản sửa nào đang có.
+
+**Đo lại 2026-12-16 — vẫn mở; chủ dự án tự gặp lỗi này khi thử app.** Dòng code nay là `AdminTripManagementController.java:291` (`withPeopleAtStartFirst(trip, driverRepository.findAllWithUser())`; CT5b chỉ thêm phần xếp theo vị trí). Trên bản sao DB thật: form Sửa chuyến #51779 mời đủ 3 tài xế bị khóa (#4, #22, #34) và 2 người hết bằng (#35, #36) ở cả hai ô; lưu với #34 → *"Lỗi: Tài xế chính TX Bị Khóa đã bị khóa (ngừng hoạt động)!"*. API của form Tạo (tuyến 10, hai khung giờ) không mời ai trong 5 người đó. Chi tiết ở `docs/todo/current_bugs_found.md`, mục "Rà soát toàn bộ … (2026-12-16)".
+
+**Ruling 2026-12-18: sửa.** Form Sửa dùng cùng hai danh sách đã lọc của màn Duyệt tay (tài xế riêng, phụ xe riêng — bài học #13), luôn kèm người đang được gán, giống ô Xe. Với lượt của vòng dự báo còn chờ duyệt, các ô kíp bị khoá theo ruling #37 nên không cần lọc. Thứ tự: sau #37 + #38. Xem mục "Ruling của chủ dự án (2026-12-18)" trong `current_bugs_found.md`.
+
+**✅ Bản sửa (2026-12-18, commit `8182da3`).**
+- **Code.** `AdminTripManagementController.showEditTripForm()` (`:303-307`): ô Tài xế chính lấy `tripService.getAvailableDriversForTrip(id)`, ô Phụ xe lấy `getAvailableAssistantsForTrip(id)`. Đây là hai danh sách của màn Duyệt tay: cùng luật active, bằng còn hạn vào ngày khởi hành, không trùng lịch; phụ xe không chịu trần 8 giờ. Các ô Tài xế phụ (`driversForJs`, `:338`) dùng danh sách tài xế.
+- **Kíp đang gán.** Mỗi ô được cộng người **đang** giữ đúng vai đó qua `withAssigned()` (`:584`, so theo `userId`), kể cả khi nay không hợp lệ, để ô chọn hiện đúng lựa chọn hiện tại, như ô Xe.
+- **Template.** `trip-edit-form.html`: ô Phụ xe lặp `${assistants}` thay vì `${drivers}`.
+- **Dọn code.** `withPeopleAtStartFirst()` trong `TripService` không còn ai gọi nên đã xoá: hai danh sách lọc đã xếp người đứng ở bến đi lên đầu.
+- **Hạn chế, giống ô Xe.** Danh sách tính theo giờ đã lưu; Admin đổi giờ trên form thì danh sách không tính lại. Bước lưu vẫn kiểm lại đủ luật.
+
+**Kiểm chứng (2026-12-18).**
+- **Test tự động.** `AdminTripManagementEditFormPeopleTest` có 3 test, gọi thẳng `showEditTripForm` trong Spring context:
+  - người bị khoá, hết bằng, bận đều không được mời;
+  - người đã lái 6 giờ có ở ô Phụ xe nhưng không có ở ô Tài xế chính;
+  - mọi người được mời đều qua `validateStaffForTripDryRun` ở đúng vai;
+  - kíp của một chuyến đã hủy (nay không hợp lệ) chỉ hiện ở vai của chính họ.
+- **Thử phá.** Đổ lại `findAllWithUser()` thì cả 3 test đỏ; test luật một chiều in đúng câu *"… đã bị khóa (ngừng hoạt động)!"*. Bỏ `withAssigned` thì test kíp đang gán đỏ. Cho ô Phụ xe dùng danh sách tài xế thì test trần 8 giờ đỏ.
+- **Bản sao DB thật, chuyến #51779** (cổng 8098, job đêm tắt; code HEAD trên cổng 8097 cùng bản sao để đối chứng):
+
+  | | Tài xế chính | Phụ xe | Có người bị khoá (#4, #22, #34), hết bằng (#35, #36)? | Thời gian trang |
+  |---|---|---|---|---|
+  | Trước | 36 | 36 | có | 3,6–3,7 s |
+  | Sau | 13 | 15 | không | 5,3–5,5 s |
+
+  Trang chậm thêm khoảng 1,8 giây, ngang màn Duyệt tay (6–6,7 s sau lỗi #35), vì tính đúng hai danh sách đó.
+- **Chuyến #51802** (khởi hành hôm nay, nên giờ lái trong ngày được tính): 12 tài xế, 21 phụ xe — khác biệt của bài học #13.
+- **Lượt vòng dự báo.** Lượt đã duyệt (#51905) mở bình thường. Trên bản sao, chuyển vòng đó về chờ duyệt bằng SQL thì trang vẫn mở: các ô xe, kíp `disabled`, kèm lý do. Log 0 lỗi template.
+- **DB thật** giống hệt trước và sau (`CHECKSUM TABLE` 6 bảng).
 
 ### #4: Dropdown co-driver không loại trừ lẫn nhau trên FE — ⚠️ **CÒN MỞ**
 Admin có thể chọn trùng tài xế phụ trên giao diện, chỉ bị chặn khi submit lên server.
@@ -91,7 +121,7 @@ Admin có thể chọn trùng tài xế phụ trên giao diện, chỉ bị ch�
 
 1. **#2 (Phụ xe)** — đồng bộ UI/validate khi thiếu phụ xe cho chuyến >8h (rủi ro UX cao nhất, dễ gây hoang mang Admin).
 2. **Warn #2** — quyết định rõ trip thủ công có qua `PENDING_APPROVAL` không.
-3. **#3, #4 (Phụ xe)** — lọc động tài nguyên + loại trừ trùng lặp trên `trip-create-form`/`trip-edit-form`. *(Đính chính 2026-09-19: nửa `trip-create-form` của #3 đã xong từ 2026-06-17 — chỉ còn `trip-edit-form`; xem mục #3.)*
+3. **#3, #4 (Phụ xe)** — lọc động tài nguyên + loại trừ trùng lặp trên `trip-create-form`/`trip-edit-form`. *(Đính chính 2026-09-19: nửa `trip-create-form` của #3 đã xong từ 2026-06-17 — chỉ còn `trip-edit-form`; xem mục #3.)* *(Cập nhật 2026-12-18: nửa `trip-edit-form` của #3 đã sửa — chỉ còn #4.)*
 4. **Warn #4** — refactor `AdminTripManagementController` để không inject Repository trực tiếp.
 5. **Incon #3** — dọn dead code `countBusyTripsAnyRole`/`findAllTripsByDriverOnDate`.
 6. ~~**Warn #5** — tách profile `dev`/`prod` cho `ddl-auto`~~ — **đã làm ở Phase 0** (xem Warn #5 ở trên). Hóa ra không thể "để cuối": đây là điều kiện tiên quyết cho toàn bộ pillar Decision Support (`docs/development/THESIS_ROADMAP.md`, Phase 5-7), không chỉ ảnh hưởng khi deploy thật.
