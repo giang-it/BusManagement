@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -68,6 +69,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * lỗi này không nằm ở việc ném hay không ném: nó nằm ở chỗ con trỏ xe bị dời
  * (họ lỗi #14) và ở chỗ một chuyến COMPLETED sống lại rồi được hoàn thành lần
  * hai, cộng odometer lần hai (họ lỗi #6).
+ *
+ * ---------------------------------------------------------------------------
+ * NHÓM THỨ BA (lỗi #29, ruling V3) — XE CHƯA VỀ THÌ CHƯA XUẤT PHÁT CHUYẾN SAU.
+ *
+ * Trước bản sửa, chuyến thứ hai của một xe xuất phát được khi chuyến đầu còn
+ * DEPARTED, và hoàn thành chuyến đầu đặt xe về READY trong lúc chuyến sau đang
+ * chạy. Luật mới chỉ xét chuyến khởi hành TRƯỚC: job đêm ghi bù chuyến 12:00 khi
+ * chuyến 18:00 của cùng xe đã xuất phát, và việc đó phải được phép — xe giữ
+ * TRAVELING tới khi chuyến cuối cùng hoàn thành.
  */
 @SpringBootTest
 @Transactional
@@ -368,5 +378,107 @@ class TripServiceStatusTransitionTest {
 
         assertEquals(TripStatus.ACTIVE,
                 tripRepository.findById(pending.getId()).orElseThrow().getStatus());
+    }
+
+    // =========================================================================
+    // Lỗi #29 (ruling V3)
+    // =========================================================================
+
+    /** Một chuyến nữa của chính {@code bus}, cùng tuyến với {@code trip} (đang DEPARTED, xuất phát 3 giờ trước). */
+    private Trip tripOnSameBus(LocalDateTime departure, TripStatus status) {
+        Trip other = new Trip();
+        other.setRoute(trip.getRoute());
+        other.setBus(bus);
+        other.setDepartureTime(departure);
+        other.setArrivalTimeExpected(departure.plusHours(2));
+        other.setTotalSeats(40);
+        other.setStatus(status);
+        return tripRepository.save(other);
+    }
+
+    private BusStatus busStatus() {
+        return busRepository.findById(bus.getId()).orElseThrow().getStatus();
+    }
+
+    /**
+     * Tình huống A: xe còn ở chuyến khởi hành trước (DEPARTED) thì Xuất phát chuyến sau bị từ chối, câu báo nêu
+     * chuyến đó; chuyến sau giữ ACTIVE, xe giữ TRAVELING. Cùng giờ khởi hành cũng bị từ chối.
+     */
+    @Test
+    void departingWhileTheBusIsStillOnAnEarlierTrip_isRefusedAndChangesNothing() {
+        Trip later = tripOnSameBus(LocalDateTime.now().plusHours(1), TripStatus.ACTIVE);
+        Trip sameTime = tripOnSameBus(trip.getDepartureTime(), TripStatus.ACTIVE);
+
+        IllegalStateException e = assertThrows(IllegalStateException.class,
+                () -> tripService.updateTripStatus(later.getId(), TripStatus.DEPARTED));
+        assertTrue(e.getMessage().contains("#" + trip.getId()), e.getMessage());
+        assertThrows(IllegalStateException.class,
+                () -> tripService.updateTripStatus(sameTime.getId(), TripStatus.DEPARTED));
+
+        assertEquals(TripStatus.ACTIVE, tripRepository.findById(later.getId()).orElseThrow().getStatus());
+        assertEquals(TripStatus.ACTIVE, tripRepository.findById(sameTime.getId()).orElseThrow().getStatus());
+        assertEquals(BusStatus.TRAVELING, busStatus());
+        assertEquals(START_ODOMETER, odometer(), 0.0001);
+    }
+
+    /** ĐỐI TRỌNG của A: hoàn thành chuyến trước rồi thì chuyến sau xuất phát được. */
+    @Test
+    void afterTheEarlierTripIsCompleted_theLaterTripDeparts() {
+        Trip later = tripOnSameBus(LocalDateTime.now().plusHours(1), TripStatus.ACTIVE);
+        tripService.updateTripStatus(trip.getId(), TripStatus.COMPLETED);
+        assertEquals(BusStatus.READY, busStatus());
+
+        assertDoesNotThrow(() -> tripService.updateTripStatus(later.getId(), TripStatus.DEPARTED));
+
+        assertEquals(BusStatus.TRAVELING, busStatus());
+    }
+
+    /**
+     * Tình huống B: chuyến khởi hành SỚM HƠN chuyến đang chạy được ghi bù (job đêm làm thế) — đi qua DEPARTED →
+     * COMPLETED, cộng km, nhưng xe vẫn TRAVELING vì chuyến kia còn trên đường. Hoàn thành nốt chuyến kia thì xe về
+     * READY, km cộng đủ hai lần.
+     */
+    @Test
+    void recordingAnEarlierTrip_whileALaterOneIsOnTheRoad_keepsTheBusTravelling() {
+        Trip earlier = tripOnSameBus(trip.getDepartureTime().minusHours(4), TripStatus.ACTIVE);
+
+        tripService.updateTripStatus(earlier.getId(), TripStatus.DEPARTED);
+        tripService.updateTripStatus(earlier.getId(), TripStatus.COMPLETED);
+
+        assertEquals(TripStatus.COMPLETED, tripRepository.findById(earlier.getId()).orElseThrow().getStatus());
+        assertEquals(BusStatus.TRAVELING, busStatus(), "chuyến kia vẫn đang chạy");
+        assertEquals(START_ODOMETER + DISTANCE_KM, odometer(), 0.0001);
+
+        tripService.updateTripStatus(trip.getId(), TripStatus.COMPLETED);
+
+        assertEquals(BusStatus.READY, busStatus());
+        assertEquals(START_ODOMETER + 2 * DISTANCE_KM, odometer(), 0.0001);
+    }
+
+    /**
+     * Bảng điều hành hỏi cả trang một lần: chỉ chuyến mà xe chưa về từ chuyến trước bị đánh dấu; chuyến khởi hành sớm
+     * hơn chuyến đang chạy và chuyến của xe khác thì không. Cùng câu với lời hỏi từng chuyến.
+     */
+    @Test
+    void departRefusalReasons_marksOnlyTripsWhoseBusIsStillOnAnEarlierTrip() {
+        Trip later = tripOnSameBus(LocalDateTime.now().plusHours(1), TripStatus.ACTIVE);
+        Trip earlier = tripOnSameBus(trip.getDepartureTime().minusHours(4), TripStatus.ACTIVE);
+        Bus otherBus = new Bus();
+        otherBus.setLicensePlate("FSM-ODO-02");
+        otherBus.setBrand("TestBrand");
+        otherBus.setOdometer(START_ODOMETER);
+        otherBus.setLastMaintenanceOdometer(START_ODOMETER);
+        otherBus.setMaintenanceThreshold(10000.0);
+        otherBus.setStatus(BusStatus.READY);
+        otherBus = busRepository.save(otherBus);
+        Trip elsewhere = tripOnSameBus(LocalDateTime.now().plusHours(1), TripStatus.ACTIVE);
+        elsewhere.setBus(otherBus);
+        tripRepository.save(elsewhere);
+
+        java.util.Map<Long, String> refusals = tripService.departRefusalReasons(List.of(later, earlier, elsewhere));
+
+        assertEquals(java.util.Set.of(later.getId()), refusals.keySet());
+        assertEquals(tripService.departRefusalReason(later.getId(), bus.getId(), later.getDepartureTime()),
+                refusals.get(later.getId()));
     }
 }

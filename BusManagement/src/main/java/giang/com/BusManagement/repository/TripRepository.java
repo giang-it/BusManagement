@@ -388,6 +388,13 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
        boolean existsByBusIdAndStatusIn(Long busId, List<TripStatus> statuses);
 
        /**
+        * Các chuyến của những xe cho trước đang ở một trạng thái — lỗi #29 dùng với DEPARTED: "xe nào đang trên đường,
+        * ở chuyến nào". Mỗi xe thường chỉ có 0–1 chuyến DEPARTED, nên Bảng điều hành hỏi cả trang bằng một câu. Chuyến xoá
+        * mềm tự bị loại nhờ @SQLRestriction.
+        */
+       List<Trip> findByBusIdInAndStatus(Collection<Long> busIds, TripStatus status);
+
+       /**
         * Số ghế LỚN NHẤT mà các chuyến của xe này đang mở bán, xét trên các trạng
         * thái cho trước. Trả về {@code null} khi xe không có chuyến nào khớp —
         * {@code MAX()} trên tập rỗng là NULL, nên tầng service phải xử lý null

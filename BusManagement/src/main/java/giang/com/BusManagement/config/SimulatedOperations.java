@@ -41,6 +41,12 @@ import java.util.TreeMap;
  * odometer cộng quãng đường tuyến. {@code Trip} mang {@code @DynamicUpdate}, nên đổi trạng thái không ghi lại cột
  * vé. Không ai thêm vé vào khung lúc này: quầy chỉ bán chuyến chưa tới giờ chạy, khách ảo đặt ở bước trước trong
  * cùng lần chạy, và job đêm không chạy chồng.</li>
+ * <li>Lỗi #29 (ruling V3): trước khi đóng, mỗi chuyến chưa xuất phát của khung được hỏi đúng luật Xuất phát của
+ * {@link TripService#departRefusalReason}. Xe còn chuyến khởi hành trước mà vẫn DEPARTED (Admin bấm Xuất phát rồi
+ * quên Hoàn thành, thường ở tuyến ngoài lịch) thì bỏ qua CẢ khung — dự báo không đọc nửa khung — và báo lý do; các khung
+ * khác vẫn đóng. Không bỏ qua thì updateTripStatus ném giữa vòng lặp và cả bước rollback. Khung đó tự đóng ở lần chạy
+ * sau khi chuyến kia được hoàn thành. Chuyến 18:00 đã được bấm Xuất phát thì KHÔNG chặn việc ghi bù chuyến 12:00 của
+ * cùng xe: xe vẫn giữ TRAVELING (xem updateTripStatus).</li>
  * <li>Ngày bảo trì dự kiến (CT7d) đã qua: xe đã đứng ở bến nhà cả ngày đó như lịch xếp, nên lần bảo trì được ghi
  * nhận ({@link BusService#recordPlannedService}) đúng thứ tự thời gian giữa các chuyến của xe.</li>
  * <li>Chuyến chờ duyệt đã qua giờ khởi hành (không ai duyệt) → CANCELLED, qua FSM.</li>
@@ -75,12 +81,13 @@ public class SimulatedOperations {
      * @param cancelledPending số chuyến chờ duyệt đã qua giờ, vừa hủy
      * @param serviced        các lần bảo trì vừa ghi nhận ("biển số dd/MM")
      * @param waitingSlots    khung đã khởi hành nhưng còn chuyến chưa tới nơi — để lần sau
+     * @param blockedSlots    khung chưa đóng vì xe còn chuyến trước đang chạy (lỗi #29): "khung …: lý do" — để lần sau
      * @param skipped         lý do không làm gì, hay null
      */
     public record Result(int closedTrips, int closedSlots, int tickets, int cancelledPending, List<String> serviced,
-            int waitingSlots, String skipped) {
+            int waitingSlots, List<String> blockedSlots, String skipped) {
         static Result skipped(String reason) {
-            return new Result(0, 0, 0, 0, List.of(), 0, reason);
+            return new Result(0, 0, 0, 0, List.of(), 0, List.of(), reason);
         }
     }
 
@@ -142,11 +149,17 @@ public class SimulatedOperations {
         int closedSlots = 0;
         int tickets = 0;
         List<String> serviced = new ArrayList<>();
+        List<String> blockedSlots = new ArrayList<>();
         for (Step step : steps) {
             if (step.serviced() != null) {
                 serviced.add(step.serviced().getLicensePlate() + " "
                         + String.format("%02d/%02d", step.at().getDayOfMonth(), step.at().getMonthValue()));
                 busService.recordPlannedService(step.serviced());
+                continue;
+            }
+            String blocked = departRefusal(step.slot());
+            if (blocked != null) {
+                blockedSlots.add(blocked);
                 continue;
             }
             tickets += close(step.slot());
@@ -155,9 +168,10 @@ public class SimulatedOperations {
         }
 
         log.info("🌙 [Job đêm] Vận hành mô phỏng: đóng {} chuyến ({} khung, {} vé), hủy {} chuyến chờ duyệt đã qua giờ, "
-                + "bảo trì {}, {} khung chờ chuyến tới nơi", closedTrips, closedSlots, tickets, cancelledPending,
-                serviced, waiting);
-        return new Result(closedTrips, closedSlots, tickets, cancelledPending, serviced, waiting, null);
+                + "bảo trì {}, {} khung chờ chuyến tới nơi, {} khung chờ xe về", closedTrips, closedSlots, tickets,
+                cancelledPending, serviced, waiting, blockedSlots.size());
+        blockedSlots.forEach(blocked -> log.warn("🌙 [Job đêm] Chưa đóng {}", blocked));
+        return new Result(closedTrips, closedSlots, tickets, cancelledPending, serviced, waiting, blockedSlots, null);
     }
 
     /**
@@ -185,6 +199,21 @@ public class SimulatedOperations {
         }
         Integer minutes = trip.getRoute().getEstimatedDuration();
         return trip.getDepartureTime().plusMinutes(minutes != null ? minutes : 0);
+    }
+
+    /**
+     * Lỗi #29: khung có chuyến chưa xuất phát mà xe chưa về từ chuyến trước → "khung HH:mm dd/MM, tuyến #id: lý do";
+     * không thì null. Hỏi đúng luật của {@link TripService#departRefusalReasons}, một câu truy vấn cho cả khung.
+     */
+    private String departRefusal(List<Trip> slot) {
+        List<Trip> notDeparted = slot.stream().filter(trip -> trip.getStatus() == TripStatus.ACTIVE).toList();
+        java.util.Map<Long, String> refusals = tripService.departRefusalReasons(notDeparted);
+        if (refusals.isEmpty()) {
+            return null;
+        }
+        Trip first = slot.get(0);
+        return "khung " + slotStart(first).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm dd/MM"))
+                + ", tuyến #" + first.getRoute().getId() + ": " + refusals.values().iterator().next();
     }
 
     private static LocalDateTime slotStart(Trip trip) {

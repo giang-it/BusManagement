@@ -129,6 +129,7 @@ public class NightlyDispatchService {
                         result.setCancelledPending(ops.cancelledPending());
                         result.setServiced(ops.serviced());
                         result.setWaitingSlots(ops.waitingSlots());
+                        result.setBlockedSlots(ops.blockedSlots());
                         if (ops.skipped() != null) {
                             result.getErrors().add("Vận hành mô phỏng: bỏ qua — " + ops.skipped());
                         }

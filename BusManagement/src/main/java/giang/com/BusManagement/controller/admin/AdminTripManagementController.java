@@ -449,6 +449,16 @@ public class AdminTripManagementController {
                 redirectAttributes.addFlashAttribute("error", loopStatusRefusal + " Chưa có thay đổi nào được lưu.");
                 return "redirect:/admin/trip-management/trips/edit/" + trip.getId();
             }
+            // Lỗi #29: Xuất phát khi xe chưa về từ chuyến trước bị từ chối ở bước 2 — cùng lý do, chặn trước bước 1. Hỏi
+            // với xe và giờ đi của FORM, vì bước 1 sẽ lưu chúng; lớp chặn thật vẫn ở updateTripStatus().
+            if (newStatus == TripStatus.DEPARTED) {
+                String departRefusal = tripService.departRefusalReason(existingTrip.getId(), busId,
+                        trip.getDepartureTime());
+                if (departRefusal != null) {
+                    redirectAttributes.addFlashAttribute("error", departRefusal + " Chưa có thay đổi nào được lưu.");
+                    return "redirect:/admin/trip-management/trips/edit/" + trip.getId();
+                }
+            }
 
             // Lỗi #37, #38: chụp tuyến, giờ, xe, kíp TRƯỚC khi chép các ô của form vào entity — bước 1 so với bản này
             // để từ chối đổi tuyến, giờ của chuyến bị ràng buộc (và kíp của vòng chờ duyệt), dưới khoá, trước khi ghi.

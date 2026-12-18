@@ -135,6 +135,13 @@
                             vòng dự báo: tạo <strong th:text="${#lists.size(nightly.loopsCreated)}">0</strong>, giữ
                             <span th:text="${nightly.loopsKept}">0</span>, rút
                             <span th:text="${#lists.size(nightly.loopsWithdrawnByForecast) + #lists.size(nightly.loopsWithdrawnByDeadline)}">0</span>.
+                            <div th:unless="${#lists.isEmpty(nightly.blockedSlots)}" class="text-warning">
+                                Chưa đóng <span th:text="${#lists.size(nightly.blockedSlots)}">0</span> khung vì xe chưa
+                                về từ chuyến trước (đóng ở lần chạy sau, khi chuyến đó được Hoàn thành ở Bảng điều hành):
+                                <ul class="mb-0 ps-3">
+                                    <li th:each="blocked : ${nightly.blockedSlots}" th:text="${blocked}"></li>
+                                </ul>
+                            </div>
                             <div th:if="${nightly.loopsSkipped != null}" class="text-warning">
                                 Không tự tạo vòng: <span th:text="${nightly.loopsSkipped}">—</span>.
                             </div>

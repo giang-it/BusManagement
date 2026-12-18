@@ -76,7 +76,11 @@
                                 <td><span class="badge bg-secondary"
                                         th:text="${trip.ticketsSold} + '/' + ${trip.totalSeats}"></span></td>
                                 <td class="text-center">
-                                    <form th:action="@{/admin/dispatch/status}" method="post" class="d-inline">
+                                    <span th:if="${departRefusals.containsKey(trip.id)}" class="badge bg-warning text-dark"
+                                        th:title="${departRefusals.get(trip.id)}"><i class="bi bi-hourglass-split"></i>
+                                        Xe chưa về</span>
+                                    <form th:unless="${departRefusals.containsKey(trip.id)}"
+                                        th:action="@{/admin/dispatch/status}" method="post" class="d-inline">
                                         <input type="hidden" name="tripId" th:value="${trip.id}">
                                         <input type="hidden" name="newStatus" value="DEPARTED">
                                         <button type="submit" class="btn btn-sm btn-success"><i
@@ -199,7 +203,11 @@
                                 <td><span class="badge bg-secondary"
                                         th:text="${trip.ticketsSold} + '/' + ${trip.totalSeats}"></span></td>
                                 <td class="text-center">
-                                    <form th:action="@{/admin/dispatch/status}" method="post" class="d-inline">
+                                    <span th:if="${departRefusals.containsKey(trip.id)}" class="badge bg-warning text-dark"
+                                        th:title="${departRefusals.get(trip.id)}"><i class="bi bi-hourglass-split"></i>
+                                        Xe chưa về</span>
+                                    <form th:unless="${departRefusals.containsKey(trip.id)}"
+                                        th:action="@{/admin/dispatch/status}" method="post" class="d-inline">
                                         <input type="hidden" name="tripId" th:value="${trip.id}">
                                         <input type="hidden" name="newStatus" value="DEPARTED">
                                         <button type="submit" class="btn btn-sm btn-outline-success"><i
@@ -227,7 +235,8 @@
             <i class="bi bi-info-circle"></i>
             Mọi thay đổi trạng thái đều đi qua FSM của <code>TripService</code>: chuyển sang
             <strong>DEPARTED</strong> sẽ tự đặt xe thành <em>TRAVELING</em>, chuyển sang <strong>COMPLETED</strong>
-            trả xe về <em>READY</em> và cộng quãng đường vào odometer.
+            trả xe về <em>READY</em> (nếu xe không còn chuyến nào khác đang chạy) và cộng quãng đường vào odometer.
+            Xe chưa về từ chuyến trước thì chưa xuất phát được chuyến sau: Hoàn thành chuyến trước đã.
         </p>
     </div>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>

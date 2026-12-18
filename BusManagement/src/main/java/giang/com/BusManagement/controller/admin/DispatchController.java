@@ -92,10 +92,17 @@ public class DispatchController {
             }
         }
 
+        // Nút "Xuất phát" chỉ MỜI khi TripService sẽ nhận — lỗi #29: xe chưa về từ chuyến trước thì chưa xuất phát
+        // chuyến sau; thay nút bằng lý do. Lớp chặn thật ở updateTripStatus(); một câu truy vấn cho cả trang.
+        List<Trip> waiting = new java.util.ArrayList<>(overdue);
+        waiting.addAll(upcoming);
+        java.util.Map<Long, String> departRefusals = tripService.departRefusalReasons(waiting);
+
         model.addAttribute("inProgressTrips", inProgress);
         model.addAttribute("overdueTrips", overdue);
         model.addAttribute("upcomingTrips", upcoming);
         model.addAttribute("cancellableIds", cancellableIds);
+        model.addAttribute("departRefusals", departRefusals);
         model.addAttribute("windowHours", UPCOMING_WINDOW_HOURS);
         model.addAttribute("now", now);
         return "admin/dispatch-board";

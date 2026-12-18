@@ -17,6 +17,7 @@ import giang.com.BusManagement.repository.RouteRepository;
 import giang.com.BusManagement.repository.RouteStationRepository;
 import giang.com.BusManagement.repository.StationRepository;
 import giang.com.BusManagement.repository.TripRepository;
+import giang.com.BusManagement.service.TripService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -56,6 +57,7 @@ class SimulatedOperationsTest {
     @Autowired private RouteStationRepository routeStationRepository;
     @Autowired private StationRepository stationRepository;
     @Autowired private EntityManager em;
+    @Autowired private TripService tripService;
 
     private BusType type;
     private Station home;
@@ -181,6 +183,83 @@ class SimulatedOperationsTest {
         assertEquals(1300.0, after.getOdometer(), 1e-9);
         assertEquals(1200.0, after.getLastMaintenanceOdometer(), 1e-9, "bảo trì sau hai chuyến trước ngày đó");
         assertEquals(100.0, after.getKmSinceLastMaintenance(), 1e-9, "chỉ chuyến sau ngày bảo trì tính vào km mới");
+    }
+
+    /**
+     * Lỗi #29, tình huống B: chuyến 18:00 hôm qua của xe đã được Admin bấm Xuất phát và chưa tới nơi. Chuyến 12:00
+     * cùng ngày của xe đó vẫn được đóng (ghi bù một chuyến đã chạy trước): không khung nào bị chặn, xe giữ TRAVELING
+     * vì chuyến 18:00 còn trên đường, odometer cộng 100 km của chuyến 12:00.
+     */
+    @Test
+    void aLaterTripAlreadyDeparted_doesNotStopClosingTheEarlierSlot_andTheBusStaysTravelling() {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDate yesterday = now.toLocalDate().minusDays(1);
+        Bus bus = bus("SO-E");
+        bus.setStatus(BusStatus.TRAVELING);
+        busRepository.save(bus);
+        Trip noon = tripRepository.save(trip(out, yesterday.atTime(12, 0), TripStatus.ACTIVE, bus, false));
+        Trip lateEvening = trip(back, yesterday.atTime(18, 0), TripStatus.DEPARTED, bus, false);
+        lateEvening.setArrivalTimeExpected(now.plusHours(1));
+        Trip evening = tripRepository.save(lateEvening);
+        flushAndClear();
+
+        SimulatedOperations.Result result = simulatedOperations.closeFinishedTrips(now, routeIds);
+        flushAndClear();
+
+        assertEquals(1, result.closedTrips());
+        assertTrue(result.blockedSlots().isEmpty(), result.blockedSlots().toString());
+        assertEquals(1, result.waitingSlots(), "khung 18:00 chờ chuyến tới nơi");
+        assertEquals(TripStatus.COMPLETED, tripRepository.findById(noon.getId()).orElseThrow().getStatus());
+        assertEquals(TripStatus.DEPARTED, tripRepository.findById(evening.getId()).orElseThrow().getStatus());
+        Bus after = busRepository.findById(bus.getId()).orElseThrow();
+        assertEquals(BusStatus.TRAVELING, after.getStatus(), "xe còn ở chuyến 18:00");
+        assertEquals(1100.0, after.getOdometer(), 1e-9);
+    }
+
+    /**
+     * Lỗi #29, tình huống C: xe còn một chuyến tay ở tuyến ngoài lịch, bấm Xuất phát ba ngày trước rồi quên Hoàn
+     * thành. Khung 06:00 hôm qua có chuyến của xe đó thì bị bỏ qua CẢ khung (kể cả chuyến tăng cường 06:30 của xe
+     * khác) và báo lý do; khung khác vẫn đóng — không để cả bước rollback. Hoàn thành chuyến bị quên rồi chạy lại thì
+     * khung đó tự đóng và xe về READY.
+     */
+    @Test
+    void aBusStillOnAnEarlierTrip_holdsBackOnlyItsSlot_untilThatTripIsCompleted() {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDate yesterday = now.toLocalDate().minusDays(1);
+        Bus stuck = bus("SO-F");
+        stuck.setStatus(BusStatus.TRAVELING);
+        busRepository.save(stuck);
+        Bus free = bus("SO-G");
+        Trip forgotten = tripRepository.save(trip(outside, now.toLocalDate().minusDays(3).atTime(9, 0),
+                TripStatus.DEPARTED, stuck, false));
+        Trip stuckTrip = tripRepository.save(trip(out, yesterday.atTime(6, 0), TripStatus.ACTIVE, stuck, false));
+        Trip sameSlot = tripRepository.save(trip(out, yesterday.atTime(6, 30), TripStatus.ACTIVE, free, true));
+        Trip otherSlot = tripRepository.save(trip(back, yesterday.atTime(12, 0), TripStatus.ACTIVE, free, false));
+        flushAndClear();
+
+        SimulatedOperations.Result first = simulatedOperations.closeFinishedTrips(now, routeIds);
+        flushAndClear();
+
+        assertEquals(1, first.closedTrips());
+        assertEquals(1, first.closedSlots());
+        assertEquals(1, first.blockedSlots().size());
+        assertTrue(first.blockedSlots().get(0).contains("#" + forgotten.getId()), first.blockedSlots().get(0));
+        assertEquals(TripStatus.ACTIVE, tripRepository.findById(stuckTrip.getId()).orElseThrow().getStatus());
+        assertEquals(TripStatus.ACTIVE, tripRepository.findById(sameSlot.getId()).orElseThrow().getStatus(),
+                "cả khung chờ, để dự báo không đọc nửa khung");
+        assertEquals(TripStatus.COMPLETED, tripRepository.findById(otherSlot.getId()).orElseThrow().getStatus());
+        assertEquals(BusStatus.TRAVELING, busRepository.findById(stuck.getId()).orElseThrow().getStatus());
+
+        tripService.updateTripStatus(forgotten.getId(), TripStatus.COMPLETED);
+        flushAndClear();
+        SimulatedOperations.Result second = simulatedOperations.closeFinishedTrips(now, routeIds);
+        flushAndClear();
+
+        assertEquals(2, second.closedTrips());
+        assertTrue(second.blockedSlots().isEmpty(), second.blockedSlots().toString());
+        assertEquals(TripStatus.COMPLETED, tripRepository.findById(stuckTrip.getId()).orElseThrow().getStatus());
+        assertEquals(TripStatus.COMPLETED, tripRepository.findById(sameSlot.getId()).orElseThrow().getStatus());
+        assertEquals(BusStatus.READY, busRepository.findById(stuck.getId()).orElseThrow().getStatus());
     }
 
     // =====================================================================

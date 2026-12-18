@@ -650,6 +650,79 @@ public class TripService {
     }
 
     /**
+     * Lỗi #29 (ruling V3, 2026-12-18) — chính sách XUẤT PHÁT, phát biểu thành dữ liệu như {@link #cancelRefusalReason}:
+     * câu từ chối, hoặc {@code null} nếu chuyến xuất phát được với xe và giờ đi cho trước. Từ chối khi xe còn một chuyến
+     * DEPARTED khác khởi hành TRƯỚC hoặc CÙNG GIỜ chuyến này: xe chưa về từ chuyến trước thì chưa lăn bánh chuyến sau.
+     *
+     * Chỉ xét chuyến khởi hành trước, không xét mọi chuyến DEPARTED của xe: job đêm ghi bù quá khứ — đêm mới đưa chuyến
+     * 12:00 qua DEPARTED → COMPLETED, trong khi chuyến 18:00 của cùng xe có thể đã được Admin bấm Xuất phát. Ghi bù một
+     * chuyến đã chạy trước đó là hợp lệ; luật "còn bất kỳ chuyến DEPARTED nào" từ chối nó và làm cả bước đóng khung
+     * rollback (đã tái hiện trên bản sao, xem mục #29 của current_bugs_found.md). Vế còn lại của #29 — Hoàn thành không
+     * trả xe về READY khi xe còn chuyến DEPARTED khác — nằm trong {@link #updateTripStatus}.
+     *
+     * Bốn chỗ dùng cùng luật này: updateTripStatus (lớp chặn thật), form Sửa (hỏi trước bước 1, với xe và giờ đi của
+     * form), Bảng điều hành (không mời nút "Xuất phát" sẽ bị từ chối — {@link #departRefusalReasons}) và job đêm
+     * (SimulatedOperations bỏ qua khung vướng thay vì để cả bước rollback).
+     *
+     * @param tripId    chuyến sẽ xuất phát — bị loại khỏi phép so
+     * @param busId     xe sẽ chạy chuyến đó; null thì không có gì để từ chối
+     * @param departure giờ đi của chuyến đó
+     */
+    @Transactional(readOnly = true)
+    public String departRefusalReason(Long tripId, Long busId, LocalDateTime departure) {
+        if (busId == null) {
+            return null;
+        }
+        return departRefusal(tripId, departure,
+                tripRepository.findByBusIdInAndStatus(List.of(busId), TripStatus.DEPARTED));
+    }
+
+    /**
+     * {@link #departRefusalReason} cho cả một danh sách chuyến, mỗi chuyến với xe và giờ đi của chính nó, bằng một câu
+     * truy vấn — cho Bảng điều hành và job đêm. Trả id chuyến → câu từ chối; chuyến xuất phát được thì không có trong map.
+     */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, String> departRefusalReasons(java.util.Collection<Trip> trips) {
+        java.util.Set<Long> busIds = trips.stream()
+                .filter(trip -> trip.getBus() != null)
+                .map(trip -> trip.getBus().getId())
+                .collect(Collectors.toSet());
+        if (busIds.isEmpty()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<Long, List<Trip>> departedByBus = tripRepository
+                .findByBusIdInAndStatus(busIds, TripStatus.DEPARTED).stream()
+                .collect(Collectors.groupingBy(trip -> trip.getBus().getId()));
+        java.util.Map<Long, String> reasons = new java.util.HashMap<>();
+        for (Trip trip : trips) {
+            if (trip.getBus() == null) {
+                continue;
+            }
+            String refusal = departRefusal(trip.getId(), trip.getDepartureTime(),
+                    departedByBus.getOrDefault(trip.getBus().getId(), List.of()));
+            if (refusal != null) {
+                reasons.put(trip.getId(), refusal);
+            }
+        }
+        return reasons;
+    }
+
+    /** Luật #29 trên danh sách chuyến DEPARTED của đúng xe đó — nơi DUY NHẤT phát biểu luật. */
+    private static String departRefusal(Long tripId, LocalDateTime departure, List<Trip> departedOfBus) {
+        if (departure == null) {
+            return null;
+        }
+        return departedOfBus.stream()
+                .filter(other -> !other.getId().equals(tripId))
+                .filter(other -> !other.getDepartureTime().isAfter(departure))
+                .min(Comparator.comparing(Trip::getDepartureTime))
+                .map(other -> String.format("Xe %s vẫn đang chạy chuyến #%d (xuất phát %s): hãy Hoàn thành chuyến đó "
+                        + "trước rồi mới cho xe chạy chuyến này.", other.getBus().getLicensePlate(), other.getId(),
+                        other.getDepartureTime().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm dd/MM"))))
+                .orElse(null);
+    }
+
+    /**
      * Phase 9 (ĐV-3) — khoá dòng chuyến và trả số vé mới nhất đã commit ({@link TripRepository#lockTicketsSold}).
      * Ba cổng dùng: hủy ({@link #updateTripStatus}), xoá ({@link #deleteTrip}), sửa ({@link #updateManualTrip}).
      * Cùng một khoá dòng với BookingService, nên cổng chờ lượt đặt vé đang chạy xong rồi mới đếm, và giữ khoá tới
@@ -692,8 +765,11 @@ public class TripService {
      * DEPARTED, COMPLETED, CANCELLED — và cancelLoopPartners() — hằng số CANCELLED; cả
      * hai đều không truyền ACTIVE, nên kết luận "chỉ hai lối truyền tùy ý" vẫn đúng.)
      *
-     * Ràng buộc DUY NHẤT method này tự kiểm ngoài FSM (Phase 9, ĐV-3): ACTIVE →
-     * CANCELLED bị từ chối khi chuyến đã có vé, đếm dưới khoá — xem cancelRefusalReason().
+     * Hai ràng buộc DUY NHẤT method này tự kiểm ngoài FSM: (1) Phase 9, ĐV-3: ACTIVE →
+     * CANCELLED bị từ chối khi chuyến đã có vé, đếm dưới khoá — xem cancelRefusalReason();
+     * (2) lỗi #29: vào DEPARTED bị từ chối khi xe chưa về từ chuyến trước — xem
+     * departRefusalReason(). Cũng vì #29, COMPLETED chỉ trả xe về READY khi xe không còn
+     * chuyến DEPARTED nào khác.
      * Nếu bạn thêm lối gọi mới có thể truyền ACTIVE, PHẢI validate trước — đây
      * chính là lỗ hổng #10 trong docs/todo/current_bugs_found.md.
      */
@@ -738,6 +814,14 @@ public class TripService {
             }
         }
 
+        // Lỗi #29 (ruling V3): xe chưa về từ chuyến trước thì chưa xuất phát chuyến này. Luật ở departRefusalReason().
+        if (newStatus == TripStatus.DEPARTED && trip.getBus() != null) {
+            String refusal = departRefusalReason(tripId, trip.getBus().getId(), trip.getDepartureTime());
+            if (refusal != null) {
+                throw new IllegalStateException(refusal);
+            }
+        }
+
         if (newStatus == TripStatus.ACTIVE) {
             changeStatusToActive(trip);
         } else {
@@ -746,13 +830,18 @@ public class TripService {
 
         // Đồng bộ BusStatus theo vòng đời của trip:
         // ACTIVE → DEPARTED: xe lên đường, không thể gán cho chuyến khác
-        // DEPARTED → COMPLETED: xe hoàn thành, trả về sẵn sàng
+        // DEPARTED → COMPLETED: xe hoàn thành, trả về sẵn sàng — trừ khi xe còn chuyến khác đang chạy (lỗi #29)
         if (trip.getBus() != null) {
             if (newStatus == TripStatus.DEPARTED) {
                 trip.getBus().setStatus(BusStatus.TRAVELING);
                 busRepository.save(trip.getBus());
             } else if (newStatus == TripStatus.COMPLETED) {
-                trip.getBus().setStatus(BusStatus.READY);
+                // Lỗi #29 (ruling V3): job đêm ghi bù chuyến 12:00 khi chuyến 18:00 của cùng xe đã xuất phát — xe vẫn
+                // đang trên đường ở chuyến 18:00, nên chỉ về READY khi không còn chuyến DEPARTED nào khác.
+                boolean stillOnTheRoad = tripRepository
+                        .findByBusIdInAndStatus(List.of(trip.getBus().getId()), TripStatus.DEPARTED).stream()
+                        .anyMatch(other -> !other.getId().equals(tripId));
+                trip.getBus().setStatus(stillOnTheRoad ? BusStatus.TRAVELING : BusStatus.READY);
 
                 // Cộng quãng đường chuyến này vào odometer thực tế
                 if (trip.getRoute() != null && trip.getRoute().getDistanceKm() != null) {

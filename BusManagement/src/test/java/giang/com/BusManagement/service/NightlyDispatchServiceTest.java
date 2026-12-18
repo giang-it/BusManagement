@@ -70,7 +70,7 @@ class NightlyDispatchServiceTest {
             @Override
             public Result closeFinishedTrips(LocalDateTime now) {
                 calls.add("đóng khung");
-                return new Result(2, 1, 7, 0, List.of(), 0, null);
+                return new Result(2, 1, 7, 0, List.of(), 0, List.of(), null);
             }
         };
         RegularTimetableService timetable = new RegularTimetableService(null, null, null, null, null) {
