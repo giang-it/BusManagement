@@ -83,11 +83,11 @@ public class DispatchController {
                 .sorted(Comparator.comparing(Trip::getDepartureTime))
                 .toList();
 
-        // Nút "Hủy" chỉ MỜI khi TripService sẽ nhận — Phase 9 (ĐV-3): chuyến đang bán đã có vé không hủy được.
-        // Lớp chặn thật vẫn ở updateTripStatus(); đây là lớp không-mời, cùng khuôn với danh sách chuyến.
+        // Nút "Hủy" chỉ MỜI khi TripService sẽ nhận — Phase 9 (ĐV-3): chuyến đang bán đã có vé không hủy được; lỗi
+        // #37: lượt của vòng dự báo hủy theo cả vòng. Lớp chặn thật ở cancelTripOrLoop(); đây là lớp không-mời.
         java.util.Set<Long> cancellableIds = new java.util.HashSet<>();
         for (Trip trip : boardTrips) {
-            if (tripService.cancelRefusalReason(trip) == null) {
+            if (tripService.cancelTripOrLoopRefusalReason(trip) == null) {
                 cancellableIds.add(trip.getId());
             }
         }
@@ -123,9 +123,17 @@ public class DispatchController {
             return "redirect:/admin/dispatch";
         }
         try {
-            tripService.updateTripStatus(tripId, newStatus);
-            redirectAttributes.addFlashAttribute("success",
-                    "Đã cập nhật chuyến #" + tripId + " sang trạng thái " + newStatus + ".");
+            // Hủy đi chung lối với nút Hủy của danh sách chuyến: lượt của vòng dự báo hủy theo cả vòng (lỗi #37).
+            List<Long> cancelled = List.of();
+            if (newStatus == TripStatus.CANCELLED) {
+                cancelled = tripService.cancelTripOrLoop(tripId);
+            } else {
+                tripService.updateTripStatus(tripId, newStatus);
+            }
+            redirectAttributes.addFlashAttribute("success", cancelled.size() > 1
+                    ? "Đã hủy cả vòng dự báo: chuyến " + cancelled.stream().map(id -> "#" + id)
+                            .collect(java.util.stream.Collectors.joining(", ")) + "."
+                    : "Đã cập nhật chuyến #" + tripId + " sang trạng thái " + newStatus + ".");
         } catch (IllegalStateException e) {
             redirectAttributes.addFlashAttribute("error", "Không thể đổi trạng thái: " + e.getMessage());
         } catch (Exception e) {

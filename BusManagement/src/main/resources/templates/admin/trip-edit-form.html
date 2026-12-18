@@ -33,6 +33,18 @@
             <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
         </div>
 
+        <!-- Lỗi #37, #38: ô bị khoá hiện chỉ đọc, kèm lý do. Đây là lớp KHÔNG-MỜI; lớp chặn thật là
+             TripService.updateManualTrip(trip, before) và kiểm trạng thái trong updateTrip(). -->
+        <div th:if="${routeTimeLock != null or crewLock != null or statusLock != null}"
+            class="alert alert-warning mt-3" role="alert">
+            <i class="fas fa-lock"></i> <strong>Một số ô bị khoá:</strong>
+            <ul class="mb-0">
+                <li th:if="${routeTimeLock != null}" th:text="${routeTimeLock}"></li>
+                <li th:if="${crewLock != null}" th:text="${crewLock}"></li>
+                <li th:if="${statusLock != null}" th:text="${statusLock}"></li>
+            </ul>
+        </div>
+
         <div class="card shadow mt-3">
             <div class="card-header bg-primary text-white">
                 <h5 class="mb-0">
@@ -52,7 +64,9 @@
                             <label class="form-label">
                                 Tuyến đường <span class="text-danger">*</span>
                             </label>
-                            <select name="routeId" class="form-select" required>
+                            <!-- Ô bị khoá (disabled) không được gửi đi, nên gửi kèm giá trị cũ bằng ô ẩn. -->
+                            <input type="hidden" name="routeId" th:if="${routeTimeLock != null}" th:value="${trip.route?.id}">
+                            <select name="routeId" class="form-select" required th:disabled="${routeTimeLock != null}">
                                 <option value="">-- Chọn tuyến --</option>
                                 <option th:each="route : ${routes}" th:value="${route.id}"
                                     th:text="${route.departurePointDisplay} + ' → ' + ${route.destinationPointDisplay}"
@@ -80,7 +94,8 @@
                             <!-- Loại xe của tuyến là GỢI Ý, không phải luật (Group C(a)): dropdown mời mọi
                                  loại, xe đúng loại tuyến được xếp đầu và đánh ★. Kèm sức chứa vì ô
                                  "Tổng số ghế" bên dưới phải vừa xe được chọn (luật #22). -->
-                            <select name="busId" class="form-select" required
+                            <input type="hidden" name="busId" th:if="${crewLock != null}" th:value="${trip.bus?.id}">
+                            <select name="busId" class="form-select" required th:disabled="${crewLock != null}"
                                 th:with="preferredType=${trip.route?.suitableBusType}">
                                 <option value="">-- Chọn xe --</option>
                                 <option th:each="bus : ${buses}" th:value="${bus.id}"
@@ -100,7 +115,9 @@
                             <label class="form-label">
                                 <i class="fas fa-user-tie"></i> Tài xế chính <span class="text-danger">*</span>
                             </label>
-                            <select id="mainDriverSelect" name="driverId" class="form-select" required>
+                            <input type="hidden" name="driverId" th:if="${crewLock != null}" th:value="${trip.driver?.userId}">
+                            <select id="mainDriverSelect" name="driverId" class="form-select" required
+                                th:disabled="${crewLock != null}">
                                 <option value="">-- Chọn tài xế --</option>
                                 <option th:each="driver : ${drivers}" th:value="${driver.userId}"
                                     th:text="${driver.user?.fullName + (personNotes[driver.userId] != null ? ' — ⚠ ' + personNotes[driver.userId] : '')}"
@@ -113,7 +130,10 @@
                             <label class="form-label">
                                 <i class="fas fa-user"></i> Phụ xe (tùy chọn)
                             </label>
-                            <select id="assistantSelect" name="assistantId" class="form-select">
+                            <input type="hidden" name="assistantId" th:if="${crewLock != null and trip.assistant != null}"
+                                th:value="${trip.assistant.userId}">
+                            <select id="assistantSelect" name="assistantId" class="form-select"
+                                th:disabled="${crewLock != null}">
                                 <option value="">-- Không có --</option>
                                 <option th:each="driver : ${drivers}" th:value="${driver.userId}"
                                     th:text="${driver.user?.fullName + (personNotes[driver.userId] != null ? ' — ⚠ ' + personNotes[driver.userId] : '')}"
@@ -134,7 +154,10 @@
                             </div>
                         </div>
                         <div id="coDriverSlots"></div>
-                        <button type="button" class="btn btn-outline-secondary btn-sm mt-1"
+                        <!-- Kíp bị khoá: các ô tài xế phụ chỉ đọc, giá trị cũ đi bằng ô ẩn. -->
+                        <input type="hidden" name="coDriverIds" th:if="${crewLock != null}"
+                            th:each="savedId : ${savedCoDriverIds}" th:value="${savedId}">
+                        <button type="button" class="btn btn-outline-secondary btn-sm mt-1" th:if="${crewLock == null}"
                             onclick="addCoDriverSlot(null)">
                             <i class="fas fa-plus"></i> Thêm tài xế phụ
                         </button>
@@ -151,6 +174,7 @@
                                     class="text-danger">*</span>
                             </label>
                             <input type="datetime-local" name="departureTime" class="form-control" required
+                                th:readonly="${routeTimeLock != null}" th:classappend="${routeTimeLock != null} ? 'bg-light'"
                                 th:value="${#temporals.format(trip.departureTime, 'yyyy-MM-dd''T''HH:mm')}">
                         </div>
 
@@ -160,6 +184,7 @@
                                     class="text-danger">*</span>
                             </label>
                             <input type="datetime-local" name="arrivalTimeExpected" class="form-control" required
+                                th:readonly="${routeTimeLock != null}" th:classappend="${routeTimeLock != null} ? 'bg-light'"
                                 th:value="${#temporals.format(trip.arrivalTimeExpected, 'yyyy-MM-dd''T''HH:mm')}">
                         </div>
                     </div>
@@ -254,6 +279,8 @@
         const driversForJs = /*[[${driversForJs}]]*/[];
         // Dữ liệu coDrivers đã được lưu vào chuyến này
         const savedCoDriverIds = /*[[${savedCoDriverIds}]]*/[];
+        // Lỗi #37: vòng chờ duyệt khoá kíp — ô tài xế phụ chỉ đọc, không tự thêm, không xoá được.
+        const crewLocked = /*[[${crewLock != null}]]*/ false;
         /*]]>*/
 
         let coDriverCount = 0;
@@ -283,7 +310,7 @@
             section.style.display = 'block';
             info.textContent = `(Chuyến ${durationHours.toFixed(1)}h → cần ít nhất ${requiredDrivers} tài xế, tối thiểu ${neededCoDrivers} tài xế phụ)`;
 
-            while (coDriverCount < neededCoDrivers) {
+            while (!crewLocked && coDriverCount < neededCoDrivers) {
                 addCoDriverSlot(null);
             }
         }
@@ -307,12 +334,12 @@
             div.innerHTML = `
                 <div class="col">
                     <label class="form-label"><i class="fas fa-user-shield"></i> Tài xế phụ ${idx}</label>
-                    <select name="coDriverIds" class="form-select form-select-sm">
+                    <select name="coDriverIds" class="form-select form-select-sm"${crewLocked ? ' disabled' : ''}>
                         ${options}
                     </select>
                     <div class="codriver-error text-danger small mt-1" style="display:none;"></div>
                 </div>
-                <div class="col-auto" style="padding-top:28px">
+                <div class="col-auto" style="padding-top:28px"${crewLocked ? ' hidden' : ''}>
                     <button type="button" class="btn btn-outline-danger btn-sm" onclick="removeCoDriverSlot(${idx})">
                         <i class="fas fa-trash"></i>
                     </button>

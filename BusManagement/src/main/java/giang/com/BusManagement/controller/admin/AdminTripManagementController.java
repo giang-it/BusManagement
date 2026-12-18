@@ -78,20 +78,20 @@ public class AdminTripManagementController {
      * Mỗi tập được suy từ đúng chính sách mà tầng chấp nhận sẽ áp:
      * <ul>
      * <li>sửa — {@link #editRefusalReason} (lỗi #18), cùng method mà GET/POST sửa dùng;</li>
-     * <li>hủy — {@code TripService.cancelRefusalReason(trip)} == null: FSM cho sang
+     * <li>hủy — {@code TripService.cancelTripOrLoopRefusalReason(trip)} == null: FSM cho sang
      * CANCELLED, chuyến chưa ở CANCELLED (FSM cho same-state qua như một no-op, nhưng
-     * nút "Hủy" trên chuyến đã hủy là nút vô nghĩa), và từ Phase 9 (ĐV-3) chuyến đang
-     * bán chưa có vé — đúng chính sách mà updateTripStatus() sẽ thực thi;</li>
-     * <li>xóa — {@code TripService.deleteRefusalReason(trip)} == null, tức đúng
-     * chính sách mà deleteTrip() sẽ thực thi.</li>
+     * nút "Hủy" trên chuyến đã hủy là nút vô nghĩa), từ Phase 9 (ĐV-3) chuyến đang bán chưa có vé,
+     * và lượt của vòng dự báo hủy theo cả vòng (#37) — đúng chính sách mà cancelTripOrLoop() thực thi;</li>
+     * <li>xóa — {@code TripService.deleteTripOrLoopRefusalReason(trip)} == null, tức đúng
+     * chính sách mà deleteTripOrLoop() sẽ thực thi.</li>
      * </ul>
      * Trước đây nút Hủy hiện cả trên DEPARTED (FSM cấm DEPARTED → CANCELLED) và nút
      * Xóa hiện theo {@code ticketsSold == 0} — chỉ đúng cho nhánh ACTIVE — nên vừa
      * mời thứ bị từ chối (10 nút trên dữ liệu thật) vừa giấu thứ được phép (136
      * chuyến). Đây là lớp KHÔNG-MỜI; lớp chặn thật vẫn ở service và không đổi.
      *
-     * Ba lần lặp trên danh sách đã nạp sẵn, không truy vấn thêm — rẻ kể cả với
-     * hơn hai nghìn dòng.
+     * Ba lần lặp trên danh sách đã nạp sẵn, không truy vấn thêm — trừ lượt của vòng
+     * dự báo (một truy vấn đọc các lượt cùng vòng) — rẻ kể cả với hơn hai nghìn dòng.
      */
     private void populateTripList(Model model, List<Trip> trips) {
         java.util.Set<Long> editableIds = new java.util.HashSet<>();
@@ -101,10 +101,10 @@ public class AdminTripManagementController {
             if (editRefusalReason(trip) == null) {
                 editableIds.add(trip.getId());
             }
-            if (tripService.cancelRefusalReason(trip) == null) {
+            if (tripService.cancelTripOrLoopRefusalReason(trip) == null) {
                 cancellableIds.add(trip.getId());
             }
-            if (tripService.deleteRefusalReason(trip) == null) {
+            if (tripService.deleteTripOrLoopRefusalReason(trip) == null) {
                 deletableIds.add(trip.getId());
             }
         }
@@ -304,7 +304,20 @@ public class AdminTripManagementController {
         if (trip.getStatus() != TripStatus.CANCELLED && tripService.cancelRefusalReason(trip) != null) {
             statuses.remove(TripStatus.CANCELLED);
         }
+        // Lỗi #37, #38: lượt của vòng dự báo không đổi trạng thái từng lượt ở đây (duyệt / từ chối / hủy cả vòng ở chỗ
+        // khác); chuyến bị ràng buộc giữ tuyến, giờ; vòng chờ duyệt giữ cả xe và kíp. Ô bị khoá hiện chỉ đọc, kèm lý do.
+        String statusLock = null;
+        for (TripStatus status : List.copyOf(statuses)) {
+            String loopRefusal = tripService.loopStatusRefusalReason(trip, status);
+            if (loopRefusal != null) {
+                statuses.remove(status);
+                statusLock = loopRefusal;
+            }
+        }
         model.addAttribute("statuses", statuses);
+        model.addAttribute("statusLock", statusLock);
+        model.addAttribute("routeTimeLock", tripService.routeTimeLockReason(trip));
+        model.addAttribute("crewLock", tripService.crewLockReason(trip));
 
         List<Map<String, Object>> driversForJs = drivers.stream().map(d -> {
             Map<String, Object> map = new HashMap<>();
@@ -326,7 +339,8 @@ public class AdminTripManagementController {
      *
      * Tách biệt 2 luồng:
      * 1. Cập nhật thông tin chuyến (route, bus, driver, thời gian, giá...) qua
-     * updateManualTrip().
+     * updateManualTrip(trip, before) — từ lỗi #37, #38 nó còn từ chối đổi tuyến, giờ của
+     * chuyến đã có vé hay thuộc vòng dự báo, và đổi xe, kíp của vòng chờ duyệt.
      * 2. Chuyển trạng thái (nếu có thay đổi) qua updateTripStatus() để FSM được
      * thực thi.
      *
@@ -413,6 +427,16 @@ public class AdminTripManagementController {
                     return "redirect:/admin/trip-management/trips/edit/" + trip.getId();
                 }
             }
+            // Lỗi #37: lượt của vòng dự báo không đổi trạng thái kiểu từng lượt ở form Sửa — cùng lý do, chặn trước bước 1.
+            String loopStatusRefusal = tripService.loopStatusRefusalReason(existingTrip, newStatus);
+            if (loopStatusRefusal != null) {
+                redirectAttributes.addFlashAttribute("error", loopStatusRefusal + " Chưa có thay đổi nào được lưu.");
+                return "redirect:/admin/trip-management/trips/edit/" + trip.getId();
+            }
+
+            // Lỗi #37, #38: chụp tuyến, giờ, xe, kíp TRƯỚC khi chép các ô của form vào entity — bước 1 so với bản này
+            // để từ chối đổi tuyến, giờ của chuyến bị ràng buộc (và kíp của vòng chờ duyệt), dưới khoá, trước khi ghi.
+            TripService.EditBaseline before = TripService.EditBaseline.of(existingTrip);
 
             // Cập nhật các trường thông tin (KHÔNG setStatus)
             Route route = routeRepository.findById(routeId).orElseThrow();
@@ -450,7 +474,7 @@ public class AdminTripManagementController {
             }
 
             // Bước 1: Lưu thông tin chuyến (status không đổi ở bước này)
-            String warning = tripService.updateManualTrip(existingTrip);
+            String warning = tripService.updateManualTrip(existingTrip, before);
 
             // Bước 2: Nếu admin muốn đổi trạng thái → delegate qua FSM
             // updateTripStatus() re-fetch trip từ DB, chạy canTransition(), đồng bộ
@@ -480,8 +504,8 @@ public class AdminTripManagementController {
 
     /**
      * Hủy trip.
-     * Delegate sang tripService.updateTripStatus() để FSM canTransition() được thực
-     * thi.
+     * Delegate sang tripService.cancelTripOrLoop(): chuyến thường đi qua updateTripStatus() để FSM
+     * canTransition() được thực thi; lượt của vòng dự báo hủy theo cả vòng (lỗi #37).
      * Các trạng thái hợp lệ để hủy: PENDING_APPROVAL, ACTIVE.
      * COMPLETED và CANCELLED là terminal states — FSM sẽ reject và ném
      * IllegalStateException.
@@ -489,8 +513,10 @@ public class AdminTripManagementController {
     @PostMapping("/trips/cancel/{id}")
     public String cancelTrip(@PathVariable Long id, RedirectAttributes redirectAttributes) {
         try {
-            tripService.updateTripStatus(id, TripStatus.CANCELLED);
-            redirectAttributes.addFlashAttribute("success", "Hủy chuyến thành công!");
+            List<Long> cancelled = tripService.cancelTripOrLoop(id);
+            redirectAttributes.addFlashAttribute("success", cancelled.size() > 1
+                    ? "Đã hủy cả vòng dự báo: chuyến " + legList(cancelled) + "."
+                    : "Hủy chuyến thành công!");
         } catch (IllegalStateException e) {
             // FSM từ chối transition không hợp lệ (ví dụ: COMPLETED → CANCELLED)
             redirectAttributes.addFlashAttribute("error", "Không thể hủy: " + e.getMessage());
@@ -502,7 +528,8 @@ public class AdminTripManagementController {
 
     /**
      * Xóa mềm chuyến xe — toàn bộ kiểm tra nghiệp vụ nằm trong
-     * TripService.deleteTrip().
+     * TripService.deleteTrip(), gọi qua deleteTripOrLoop(): lượt của vòng dự báo xoá
+     * theo cả vòng (lỗi #37).
      *
      * Các trường hợp lỗi được phân biệt rõ ràng:
      * IllegalStateException → Vi phạm quy tắc nghiệp vụ (chuyến đang chạy, đã bán
@@ -513,9 +540,10 @@ public class AdminTripManagementController {
     @PostMapping("/trips/delete/{id}")
     public String deleteTrip(@PathVariable Long id, RedirectAttributes redirectAttributes) {
         try {
-            tripService.deleteTrip(id);
-            redirectAttributes.addFlashAttribute("success",
-                    "✅ Đã xóa chuyến xe #" + id + " thành công.");
+            List<Long> deleted = tripService.deleteTripOrLoop(id);
+            redirectAttributes.addFlashAttribute("success", deleted.size() > 1
+                    ? "✅ Đã xóa cả vòng dự báo: chuyến " + legList(deleted) + "."
+                    : "✅ Đã xóa chuyến xe #" + id + " thành công.");
         } catch (IllegalStateException e) {
             // Vi phạm ràng buộc nghiệp vụ → thông báo rõ ràng cho Admin
             redirectAttributes.addFlashAttribute("error", "⛔ Không thể xóa: " + e.getMessage());
@@ -525,5 +553,10 @@ public class AdminTripManagementController {
             redirectAttributes.addFlashAttribute("error", "❌ Lỗi hệ thống: " + e.getMessage());
         }
         return "redirect:/admin/trip-management/trips";
+    }
+
+    /** "#51905, #51906" — các lượt vừa hủy / xoá cùng vòng, để câu báo nói rõ không chỉ một chuyến đổi. */
+    private static String legList(List<Long> tripIds) {
+        return tripIds.stream().map(tripId -> "#" + tripId).collect(java.util.stream.Collectors.joining(", "));
     }
 }

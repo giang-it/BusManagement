@@ -618,7 +618,7 @@ public class TripService {
 
     /**
      * Chính sách HỦY một chuyến, phát biểu thành dữ liệu như {@link #deleteRefusalReason}: câu từ chối, hoặc
-     * {@code null} nếu chuyến hủy được. Tầng UI HỎI hàm này để mời nút "Hủy" (danh sách chuyến, bảng điều hành)
+     * {@code null} nếu chuyến hủy được. Tầng UI HỎI hàm này để mời nút "Hủy" (qua cancelTripOrLoopRefusalReason)
      * và lựa chọn CANCELLED ở form Sửa; {@link #updateTripStatus} THỰC THI cùng chính sách với số vé đọc dưới
      * khoá. Gồm:
      * <ul>
@@ -680,7 +680,7 @@ public class TripService {
      * (validate đầy đủ) TRƯỚC khi gọi vào đây;</li>
      * <li>DispatchController.changeStatus() — chặn ACTIVE bằng allow-list
      * BOARD_ACTIONS;</li>
-     * <li>AdminTripManagementController.cancelTrip() và TripService.rejectTrip()
+     * <li>TripService.cancelTripOrLoop() (nút Hủy, từ lỗi #37) và TripService.rejectTrip()
      * — truyền HẰNG SỐ CANCELLED, không bao giờ chạm tới nhánh ACTIVE. (Bản trước
      * của dòng này gọi lối thứ tư là "TripService.cancelTrip()" — method không tồn
      * tại; đính chính 2026-09-19. Một tên sai ngay trong tripwire đếm call site là
@@ -1134,10 +1134,10 @@ public class TripService {
     }
 
     /**
-     * Admin cập nhật chuyến thủ công từ form
+     * Phần chung của lần lưu form Sửa — chỉ gọi qua updateManualTrip(Trip, EditBaseline) (lỗi #37, #38)
      */
-    @Transactional
-    public String updateManualTrip(Trip existingTrip) {
+    // Không @Transactional: chạy trong giao dịch của updateManualTrip(Trip, EditBaseline), dưới cùng khoá dòng.
+    private String updateManualTrip(Trip existingTrip) {
         // Phase 9 (F-1): form Sửa nạp chuyến NGOÀI giao dịch rồi mới gọi vào đây, nên số vé nó mang có thể cũ hơn
         // một lượt đặt vé vừa commit. Khoá dòng chuyến và lấy số vé mới nhất TRƯỚC mọi kiểm tra: "ghế ≥ vé" và
         // "xe đủ chỗ" bên dưới so với đúng số đó, và không lượt đặt nào chen vào cho tới khi lưu xong.
@@ -2748,7 +2748,7 @@ public class TripService {
         for (Trip leg : pendingLoopPartners(trip)) {
             if (leg.getBus() == null || leg.getDriver() == null) {
                 throw new IllegalStateException("Lượt #" + leg.getId() + " của vòng dự báo #" + trip.getForecastLoopId()
-                        + " chưa có xe hay tài xế — hãy từ chối cả vòng; job đêm sẽ lập lại nếu dự báo vẫn cần.");
+                        + " chưa có xe hay tài xế — hãy Xóa cả vòng để job đêm lập lại nếu dự báo vẫn cần.");
             }
             String legWarning = validateBusForTrip(leg.getBus(), leg, leg.getId());
             validateStaffForTrip(leg, leg.getId());
@@ -2794,5 +2794,329 @@ public class TripService {
         }
         return tripRepository.findByForecastLoopIdOrderByDepartureTimeAsc(trip.getForecastLoopId()).stream()
                 .map(Trip::getId).toList();
+    }
+
+    // =========================================================================
+    // CHUYẾN BỊ RÀNG BUỘC — lỗi #37, #38 (ruling của chủ dự án 2026-12-18)
+    // =========================================================================
+    //
+    // Hai thứ buộc một chuyến vào tuyến và giờ của nó:
+    // - vé đã bán: mỗi dòng Booking ghi cứng tuyến và khung giờ lúc khách mua (Phase 9) — đổi tuyến hay giờ thì vé
+    //   và chuyến tự mâu thuẫn (#38);
+    // - vòng dự báo: lượt kia của vòng chờ xe ở đúng bến, đúng giờ, và job đêm nhận một vòng chờ duyệt theo khung
+    //   HIỆN TẠI của chuyến thêm (ForecastLoopService.pendingKey) — đổi giờ sang khung khác thì job rút vòng (#37).
+    // Chuyến bị ràng buộc giữ nguyên tuyến, giờ đi, giờ đến — kể cả trong cùng khung: máy chỉ xếp giờ tròn, và Trip
+    // không có ô giờ xuất phát thực tế (xe trễ thì bấm Xuất phát lúc xe chạy). Giá và số ghế vẫn sửa được.
+    //
+    // Lượt của vòng CHỜ DUYỆT khoá thêm xe, người và trạng thái: máy chọn một xe, một tài xế cho cả vòng và kiểm
+    // cứng (QĐ-23), nút Xác nhận không kiểm lại vị trí, và lối Duyệt tay đã từ chối vòng (requireNotForecastLoop).
+    // Muốn kíp khác thì Xóa cả vòng để job lập lại. Vòng ĐÃ DUYỆT là chuyến thật: đổi kíp được (xe hỏng, ĐV-3), kèm
+    // cảnh báo khi các lượt không còn cùng xe, cùng kíp.
+    //
+    // Hủy, Xóa một lượt của vòng là Hủy, Xóa CẢ VÒNG (CM-27) — nút Hủy, Xóa của danh sách chuyến và nút Hủy của
+    // Bảng điều hành đều đi qua cancelTripOrLoop() / deleteTripOrLoop(). Vòng chờ duyệt: Hủy = Từ chối (rejectTrip —
+    // khung không được đề xuất lại), Xóa = rút (xoá mềm — job được lập lại). Vòng đã duyệt: mọi lượt chưa hủy phải
+    // hủy (xoá) được, không thì không lượt nào đổi — một giao dịch. updateTripStatus() và deleteTrip() vẫn làm
+    // đúng MỘT chuyến: cancelLoopPartners() và job đêm (ForecastLoopService.withdraw) gọi chúng cho từng lượt.
+    //
+    // Phân vai như mọi luật khác của lớp: các hàm ...Reason để tầng UI HỎI (lớp không-mời); updateManualTrip(trip,
+    // before), cancelTripOrLoop(), deleteTripOrLoop() THỰC THI, đếm vé dưới khoá.
+
+    /**
+     * Tuyến, giờ, xe và kíp của một chuyến lúc form Sửa nạp nó — chụp TRƯỚC khi controller chép các ô của form vào
+     * entity, vì sau đó entity chỉ còn giá trị mới. {@link #updateManualTrip(Trip, EditBaseline)} so với bản chụp
+     * này để biết Admin đã đổi gì. Kíp tính theo vai: tài xế chính, phụ xe, tập tài xế phụ.
+     */
+    public record EditBaseline(Long routeId, LocalDateTime departure, LocalDateTime arrival, Long busId,
+            Long driverId, Long assistantId, java.util.Set<Long> coDriverIds) {
+
+        public static EditBaseline of(Trip trip) {
+            return new EditBaseline(trip.getRoute() != null ? trip.getRoute().getId() : null, trip.getDepartureTime(),
+                    trip.getArrivalTimeExpected(), trip.getBus() != null ? trip.getBus().getId() : null,
+                    userIdOf(trip.getDriver()), userIdOf(trip.getAssistant()), coDriverIdsOf(trip));
+        }
+
+        /** Form gửi giờ tới phút (datetime-local), nên giờ được so tới phút. */
+        private boolean sameRouteAndTime(Trip trip) {
+            return java.util.Objects.equals(routeId, trip.getRoute() != null ? trip.getRoute().getId() : null)
+                    && sameMinute(departure, trip.getDepartureTime())
+                    && sameMinute(arrival, trip.getArrivalTimeExpected());
+        }
+
+        private boolean sameCrew(Trip trip) {
+            return java.util.Objects.equals(busId, trip.getBus() != null ? trip.getBus().getId() : null)
+                    && java.util.Objects.equals(driverId, userIdOf(trip.getDriver()))
+                    && java.util.Objects.equals(assistantId, userIdOf(trip.getAssistant()))
+                    && coDriverIds.equals(coDriverIdsOf(trip));
+        }
+
+        private static boolean sameMinute(LocalDateTime a, LocalDateTime b) {
+            return a == null || b == null ? a == b
+                    : a.truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
+                            .equals(b.truncatedTo(java.time.temporal.ChronoUnit.MINUTES));
+        }
+    }
+
+    private static Long userIdOf(Driver person) {
+        return person != null ? person.getUserId() : null;
+    }
+
+    private static java.util.Set<Long> coDriverIdsOf(Trip trip) {
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        trip.getCoDrivers().forEach(person -> ids.add(person.getUserId()));
+        return ids;
+    }
+
+    /** Mọi người trên xe, không kể vai — để biết hai lượt của một vòng có còn cùng kíp không. */
+    private static java.util.Set<Long> peopleOf(Trip trip) {
+        java.util.Set<Long> ids = coDriverIdsOf(trip);
+        ids.add(userIdOf(trip.getDriver()));
+        ids.add(userIdOf(trip.getAssistant()));
+        ids.remove(null);
+        return ids;
+    }
+
+    /**
+     * Vì sao tuyến, giờ đi, giờ đến của chuyến bị khoá ở form Sửa (đã có vé, hay là một lượt của vòng dự báo);
+     * {@code null} nếu chuyến tự do. Tầng UI hỏi bằng số vé của bản đã nạp; lần lưu đếm lại dưới khoá.
+     */
+    public String routeTimeLockReason(Trip trip) {
+        return routeTimeLock(trip, trip.getTicketsSold());
+    }
+
+    private static String routeTimeLock(Trip trip, int ticketsSold) {
+        if (trip.getForecastLoopId() != null) {
+            return "Chuyến #" + trip.getId() + " là một lượt của vòng dự báo #" + trip.getForecastLoopId()
+                    + ": không đổi tuyến, giờ đi, giờ đến — lượt kia của vòng chờ xe ở đúng bến, đúng giờ. Muốn chạy"
+                    + " tuyến hay giờ khác thì hủy (hay xóa) cả vòng rồi tạo chuyến mới.";
+        }
+        if (ticketsSold > 0) {
+            return "Chuyến #" + trip.getId() + " đã có " + ticketsSold + " vé: không đổi tuyến, giờ đi, giờ đến — mỗi"
+                    + " vé ghi tuyến và khung giờ lúc khách mua. Chuyến đã có vé thì phải chạy đúng tuyến, đúng giờ đã"
+                    + " bán.";
+        }
+        return null;
+    }
+
+    /** Vì sao xe và kíp của chuyến bị khoá ở form Sửa (lượt của vòng còn chờ duyệt); {@code null} nếu không khoá. */
+    public String crewLockReason(Trip trip) {
+        if (trip.getForecastLoopId() == null || trip.getStatus() != TripStatus.PENDING_APPROVAL) {
+            return null;
+        }
+        return "Chuyến #" + trip.getId() + " thuộc vòng dự báo #" + trip.getForecastLoopId() + " còn chờ duyệt: xe và"
+                + " kíp do máy chọn và kiểm cho cả vòng, không đổi ở form Sửa. Muốn kíp khác thì Xóa cả vòng để job"
+                + " đêm lập lại.";
+    }
+
+    /**
+     * Form Sửa có được đổi trạng thái của lượt vòng dự báo sang {@code newStatus} không: lượt của vòng chờ duyệt
+     * chỉ được duyệt / từ chối cả vòng ở màn chờ phê duyệt; lượt của vòng khác không hủy riêng ở form Sửa (nút Hủy
+     * của danh sách chuyến hủy cả vòng). Chuyến ngoài vòng, hay giữ nguyên trạng thái → {@code null}.
+     */
+    public String loopStatusRefusalReason(Trip trip, TripStatus newStatus) {
+        if (trip.getForecastLoopId() == null || newStatus == null || newStatus == trip.getStatus()) {
+            return null;
+        }
+        if (trip.getStatus() == TripStatus.PENDING_APPROVAL) {
+            return "Chuyến #" + trip.getId() + " thuộc vòng dự báo #" + trip.getForecastLoopId() + " còn chờ duyệt:"
+                    + " duyệt hay từ chối cả vòng ở màn Chuyến chờ phê duyệt (Xác nhận / Từ chối), không đổi trạng"
+                    + " thái ở form Sửa.";
+        }
+        if (newStatus == TripStatus.CANCELLED) {
+            return "Chuyến #" + trip.getId() + " thuộc vòng dự báo #" + trip.getForecastLoopId() + ": hủy cả vòng"
+                    + " bằng nút Hủy ở danh sách chuyến, không hủy riêng một lượt ở form Sửa.";
+        }
+        return null;
+    }
+
+    /**
+     * Lưu form Sửa (lỗi #37, #38): luật chuyến bị ràng buộc, rồi phần chung {@link #updateManualTrip(Trip)}. Luật được
+     * kiểm dưới khoá dòng chuyến (cùng khoá với F-1) và TRƯỚC khi ghi gì: một vé vừa bán chen vào cũng biến chuyến
+     * tự do thành chuyến bị ràng buộc. Trả cảnh báo khi một lượt của vòng đã duyệt không còn cùng xe, cùng kíp với
+     * các lượt kia.
+     *
+     * @param before bản chụp lúc nạp chuyến, trước khi các ô của form được chép vào {@code existingTrip}
+     */
+    @Transactional
+    public String updateManualTrip(Trip existingTrip, EditBaseline before) {
+        String refusal = boundTripChangeRefusal(existingTrip, before, lockedTicketsSold(existingTrip.getId()));
+        if (refusal != null) {
+            throw new IllegalArgumentException(refusal);
+        }
+        String warning = updateManualTrip(existingTrip);
+        String loopWarning = loopCrewWarning(existingTrip);
+        return warning == null ? loopWarning : loopWarning == null ? warning : warning + " " + loopWarning;
+    }
+
+    private String boundTripChangeRefusal(Trip trip, EditBaseline before, int ticketsSold) {
+        String routeTime = routeTimeLock(trip, ticketsSold);
+        if (routeTime != null && !before.sameRouteAndTime(trip)) {
+            return routeTime + " Chưa có thay đổi nào được lưu.";
+        }
+        String crew = crewLockReason(trip);
+        if (crew != null && !before.sameCrew(trip)) {
+            return crew + " Chưa có thay đổi nào được lưu.";
+        }
+        return null;
+    }
+
+    /**
+     * Lượt của vòng đã duyệt vừa lưu: lượt nào của vòng còn sửa được (chờ duyệt, đang bán) mà không cùng xe, cùng
+     * kíp với nó thì nhắc sửa cả lượt đó — người chọn thì mềm (QĐ-23), nên nhắc chứ không chặn.
+     */
+    private String loopCrewWarning(Trip trip) {
+        if (trip.getForecastLoopId() == null) {
+            return null;
+        }
+        Long busId = trip.getBus() != null ? trip.getBus().getId() : null;
+        List<String> apart = new java.util.ArrayList<>();
+        for (Trip leg : tripRepository.findByForecastLoopIdOrderByDepartureTimeAsc(trip.getForecastLoopId())) {
+            boolean editable = leg.getStatus() == TripStatus.PENDING_APPROVAL || leg.getStatus() == TripStatus.ACTIVE;
+            if (leg.getId().equals(trip.getId()) || !editable) {
+                continue;
+            }
+            if (!java.util.Objects.equals(busId, leg.getBus() != null ? leg.getBus().getId() : null)
+                    || !peopleOf(leg).equals(peopleOf(trip))) {
+                apart.add("#" + leg.getId() + (leg.getBus() != null ? " (xe " + leg.getBus().getLicensePlate() + ")" : ""));
+            }
+        }
+        if (apart.isEmpty()) {
+            return null;
+        }
+        return "Chuyến #" + trip.getId() + " thuộc vòng dự báo #" + trip.getForecastLoopId() + ": lượt "
+                + String.join(", ", apart) + " không còn cùng xe, cùng kíp với chuyến này — hãy sửa cả lượt đó, kẻo xe"
+                + " hay người kẹt ở bến xa.";
+    }
+
+    /** Các lượt khác của vòng chứa chuyến mà chưa bị hủy, theo giờ đi; chuyến ngoài vòng → rỗng. */
+    private List<Trip> otherLiveLoopLegs(Trip trip) {
+        if (trip.getForecastLoopId() == null) {
+            return List.of();
+        }
+        return tripRepository.findByForecastLoopIdOrderByDepartureTimeAsc(trip.getForecastLoopId()).stream()
+                .filter(leg -> !leg.getId().equals(trip.getId()) && leg.getStatus() != TripStatus.CANCELLED)
+                .toList();
+    }
+
+    private static String wholeLoopRefusal(Trip trip, String verb, String legRefusal) {
+        return "Vòng dự báo #" + trip.getForecastLoopId() + " " + verb + " theo cả vòng, nên chuyến #" + trip.getId()
+                + " không " + verb + " được: " + legRefusal;
+    }
+
+    /**
+     * Câu từ chối cho nút "Hủy" của danh sách chuyến và Bảng điều hành: {@link #cancelRefusalReason}, cộng luật cả
+     * vòng. Lượt của vòng chờ duyệt hủy được nghĩa là Từ chối cả vòng; lượt của vòng đã duyệt chỉ hủy được khi mọi
+     * lượt chưa hủy khác cũng hủy được (chưa xuất phát, chưa có vé). Đọc thêm các lượt từ DB, chỉ với lượt của vòng.
+     */
+    public String cancelTripOrLoopRefusalReason(Trip trip) {
+        String own = cancelRefusalReason(trip);
+        if (own != null || trip.getForecastLoopId() == null || trip.getStatus() == TripStatus.PENDING_APPROVAL) {
+            return own;
+        }
+        for (Trip leg : otherLiveLoopLegs(trip)) {
+            String refusal = cancelRefusalReason(leg);
+            if (refusal != null) {
+                return wholeLoopRefusal(trip, "hủy", refusal);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Nút "Hủy" của danh sách chuyến và Bảng điều hành. Chuyến ngoài vòng: {@link #updateTripStatus} như trước.
+     * Lượt của vòng chờ duyệt: {@link #rejectTrip} — từ chối cả vòng, khung không được đề xuất lại (CM-27). Lượt
+     * của vòng đã duyệt: hủy mọi lượt chưa hủy trong cùng giao dịch, mỗi lượt qua FSM và luật vé dưới khoá; một lượt
+     * bị từ chối thì không lượt nào đổi.
+     *
+     * @return id các chuyến vừa hủy, chuyến được bấm đứng đầu
+     */
+    @Transactional
+    public List<Long> cancelTripOrLoop(Long tripId) {
+        Trip trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy chuyến đi với ID: " + tripId));
+        List<Long> cancelled = new java.util.ArrayList<>(List.of(tripId));
+        if (trip.getForecastLoopId() == null) {
+            updateTripStatus(tripId, TripStatus.CANCELLED);
+            return cancelled;
+        }
+        if (trip.getStatus() == TripStatus.PENDING_APPROVAL) {
+            pendingLoopPartners(trip).forEach(leg -> cancelled.add(leg.getId())); // đúng các lượt rejectTrip sẽ hủy
+            rejectTrip(tripId);
+            return cancelled;
+        }
+        // Kiểm cả vòng dưới khoá TRƯỚC khi hủy lượt nào — nửa vòng bị hủy là đúng thứ luật này cấm. Chuyến được bấm
+        // kiểm trước, cùng thứ tự với cancelTripOrLoopRefusalReason().
+        String own = cancelRefusal(trip, lockedTicketsSold(tripId));
+        if (own != null) {
+            throw new IllegalStateException(own);
+        }
+        List<Trip> others = otherLiveLoopLegs(trip);
+        for (Trip leg : others) {
+            String refusal = cancelRefusal(leg, lockedTicketsSold(leg.getId()));
+            if (refusal != null) {
+                throw new IllegalStateException(wholeLoopRefusal(trip, "hủy", refusal));
+            }
+        }
+        updateTripStatus(tripId, TripStatus.CANCELLED);
+        for (Trip leg : others) {
+            updateTripStatus(leg.getId(), TripStatus.CANCELLED);
+            cancelled.add(leg.getId());
+        }
+        log.info("❌ Admin hủy cả vòng dự báo #{}: {}", trip.getForecastLoopId(), cancelled);
+        return cancelled;
+    }
+
+    /**
+     * Câu từ chối cho nút "Xóa" của danh sách chuyến: {@link #deleteRefusalReason}, cộng luật cả vòng — lượt của
+     * vòng chỉ xoá được khi mọi lượt chưa hủy khác cũng xoá được. Lượt đã hủy xoá riêng như mọi chuyến đã hủy: nó
+     * không đưa xe hay người đi đâu.
+     */
+    public String deleteTripOrLoopRefusalReason(Trip trip) {
+        String own = deleteRefusalReason(trip);
+        if (own != null || trip.getForecastLoopId() == null || trip.getStatus() == TripStatus.CANCELLED) {
+            return own;
+        }
+        for (Trip leg : otherLiveLoopLegs(trip)) {
+            String refusal = deleteRefusalReason(leg);
+            if (refusal != null) {
+                return wholeLoopRefusal(trip, "xóa", refusal);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Nút "Xóa" của danh sách chuyến. Chuyến ngoài vòng, hay lượt đã hủy: {@link #deleteTrip} như trước. Lượt của
+     * vòng: xoá mềm mọi lượt chưa hủy trong cùng giao dịch, mỗi lượt qua luật xoá dưới khoá. Với vòng chờ duyệt đây
+     * là "rút" — đúng việc job đêm làm khi rút vòng, nên khung còn được đề xuất lại nếu dự báo vẫn cần.
+     *
+     * @return id các chuyến vừa xoá mềm, chuyến được bấm đứng đầu
+     */
+    @Transactional
+    public List<Long> deleteTripOrLoop(Long tripId) {
+        Trip trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy chuyến xe #" + tripId));
+        // Như cancelTripOrLoop(): kiểm cả vòng dưới khoá trước khi xoá lượt nào, chuyến được bấm trước.
+        String own = deleteRefusal(trip, lockedTicketsSold(tripId));
+        if (own != null) {
+            throw new IllegalStateException(own);
+        }
+        List<Trip> others = trip.getStatus() == TripStatus.CANCELLED ? List.of() : otherLiveLoopLegs(trip);
+        for (Trip leg : others) {
+            String refusal = deleteRefusal(leg, lockedTicketsSold(leg.getId()));
+            if (refusal != null) {
+                throw new IllegalStateException(wholeLoopRefusal(trip, "xóa", refusal));
+            }
+        }
+        List<Long> deleted = new java.util.ArrayList<>(List.of(tripId));
+        deleteTrip(tripId);
+        for (Trip leg : others) {
+            deleteTrip(leg.getId());
+            deleted.add(leg.getId());
+        }
+        if (!others.isEmpty()) {
+            log.info("🗑️ Admin xóa cả vòng dự báo #{}: {}", trip.getForecastLoopId(), deleted);
+        }
+        return deleted;
     }
 }

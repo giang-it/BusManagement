@@ -32,6 +32,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -433,6 +434,176 @@ class ForecastLoopServiceTest {
             tripRepository.save(bare(back, LocalDate.now().plusDays(d).atTime(18, 0), TripStatus.ACTIVE, 22, false));
         }
         flushAndClear();
+    }
+
+    // =====================================================================
+    // Sửa, Hủy, Xóa một lượt của vòng — lỗi #37 (ruling của chủ dự án 2026-12-18)
+    // =====================================================================
+
+    /**
+     * Lượt của vòng chờ duyệt: form Sửa không mời trạng thái nào khác (duyệt / từ chối cả vòng ở màn chờ phê duyệt),
+     * và lần lưu từ chối giờ khác — kể cả dời 20 phút trong cùng khung: lượt kia chờ đúng giờ, và job nhận vòng theo
+     * khung của chuyến thêm.
+     */
+    @Test
+    void aPendingLoopLeg_offersNoOtherStatus_andRefusesAnotherTime() {
+        forecastLoopService.reconcile(LocalDateTime.now());
+        flushAndClear();
+        Trip extra = pendingLoops().values().iterator().next().get(0);
+
+        assertNotNull(tripService.routeTimeLockReason(extra));
+        assertNotNull(tripService.crewLockReason(extra));
+        assertNotNull(tripService.loopStatusRefusalReason(extra, TripStatus.ACTIVE));
+        assertNotNull(tripService.loopStatusRefusalReason(extra, TripStatus.CANCELLED));
+        assertNull(tripService.loopStatusRefusalReason(extra, TripStatus.PENDING_APPROVAL), "giữ nguyên thì được");
+
+        TripService.EditBaseline before = TripService.EditBaseline.of(extra);
+        extra.setDepartureTime(extra.getDepartureTime().plusMinutes(20));
+        extra.setArrivalTimeExpected(extra.getArrivalTimeExpected().plusMinutes(20));
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> tripService.updateManualTrip(extra, before));
+        assertTrue(refused.getMessage().contains("vòng dự báo #" + extra.getForecastLoopId()), refused.getMessage());
+    }
+
+    /**
+     * Lượt của vòng chờ duyệt: giá và số ghế vẫn sửa được; tài xế thì không — máy chọn và kiểm kíp cho cả vòng, muốn
+     * kíp khác thì Xóa cả vòng để job lập lại.
+     */
+    @Test
+    void aPendingLoopLeg_takesANewPriceAndSeatCount_butRefusesAnotherDriver() {
+        forecastLoopService.reconcile(LocalDateTime.now());
+        flushAndClear();
+        Trip companion = pendingLoops().values().iterator().next().get(1);
+
+        TripService.EditBaseline before = TripService.EditBaseline.of(companion);
+        companion.setPrice(new BigDecimal("120000"));
+        companion.setTotalSeats(20);
+        tripService.updateManualTrip(companion, before);
+        flushAndClear();
+        Trip saved = tripRepository.findById(companion.getId()).orElseThrow();
+        assertEquals(0, new BigDecimal("120000").compareTo(saved.getPrice()));
+        assertEquals(20, saved.getTotalSeats());
+
+        Driver other = em.createQuery("SELECT d FROM Driver d WHERE d.homeStation = :home AND d.userId <> :current",
+                Driver.class).setParameter("home", home).setParameter("current", saved.getDriver().getUserId())
+                .getSingleResult();
+        TripService.EditBaseline again = TripService.EditBaseline.of(saved);
+        saved.setDriver(other);
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> tripService.updateManualTrip(saved, again));
+        assertTrue(refused.getMessage().contains("Xóa cả vòng"), refused.getMessage());
+    }
+
+    /**
+     * Vòng đã duyệt là chuyến thật: đổi xe một lượt được (xe hỏng — ĐV-3), lần lưu nhắc rằng lượt kia vẫn dùng xe
+     * cũ; tuyến, giờ vẫn khoá; Xuất phát từng lượt, còn Hủy thì theo cả vòng (không hủy riêng ở form Sửa).
+     */
+    @Test
+    void anApprovedLoopLeg_takesAnotherBus_withAWarningAboutTheOtherLeg() {
+        forecastLoopService.reconcile(LocalDateTime.now());
+        flushAndClear();
+        Long loopId = pendingLoops().keySet().iterator().next();
+        tripService.confirmAutoAssignedTrip(loopId);
+        bus("FL-B");
+        flushAndClear();
+        List<Trip> legs = tripRepository.findByForecastLoopIdOrderByDepartureTimeAsc(loopId);
+        Trip companion = legs.get(1);
+
+        assertNull(tripService.crewLockReason(companion));
+        assertNotNull(tripService.routeTimeLockReason(companion));
+        assertNull(tripService.loopStatusRefusalReason(companion, TripStatus.DEPARTED));
+        assertNotNull(tripService.loopStatusRefusalReason(companion, TripStatus.CANCELLED));
+
+        TripService.EditBaseline before = TripService.EditBaseline.of(companion);
+        companion.setBus(busRepository.findAll().stream().filter(b -> "FL-B".equals(b.getLicensePlate()))
+                .findFirst().orElseThrow());
+        String warning = tripService.updateManualTrip(companion, before);
+
+        assertNotNull(warning);
+        assertTrue(warning.contains("lượt #" + legs.get(0).getId()) && warning.contains("không còn cùng xe"), warning);
+    }
+
+    /** Hủy một lượt của vòng chờ duyệt là Từ chối cả vòng: mọi lượt CANCELLED, và job không đề xuất lại khung đó. */
+    @Test
+    void cancellingAPendingLoopLeg_rejectsTheWholeLoop_soTheSlotIsNotProposedAgain() {
+        LocalDateTime now = LocalDateTime.now();
+        forecastLoopService.reconcile(now);
+        flushAndClear();
+        Map.Entry<Long, List<Trip>> loop = pendingLoops().entrySet().iterator().next();
+        Trip companion = loop.getValue().get(1);
+        assertNull(tripService.cancelTripOrLoopRefusalReason(companion));
+
+        List<Long> cancelled = tripService.cancelTripOrLoop(companion.getId());
+        flushAndClear();
+
+        assertEquals(Set.of(loop.getKey(), companion.getId()), Set.copyOf(cancelled));
+        for (Trip leg : tripRepository.findByForecastLoopIdOrderByDepartureTimeAsc(loop.getKey())) {
+            assertEquals(TripStatus.CANCELLED, leg.getStatus());
+        }
+        ForecastLoopService.Result again = forecastLoopService.reconcile(now);
+        assertEquals(1, again.refusedSkipped(), "khung bị từ chối không được tạo lại");
+        assertTrue(again.created().isEmpty(), String.join("\n", again.created()));
+    }
+
+    /** Xóa một lượt của vòng chờ duyệt là rút cả vòng (xoá mềm, như job rút): khung còn được đề xuất lại. */
+    @Test
+    void deletingAPendingLoopLeg_withdrawsTheWholeLoop_soTheJobMayProposeItAgain() {
+        LocalDateTime now = LocalDateTime.now();
+        int first = forecastLoopService.reconcile(now).created().size();
+        flushAndClear();
+        Map.Entry<Long, List<Trip>> loop = pendingLoops().entrySet().iterator().next();
+        Trip companion = loop.getValue().get(1);
+        assertNull(tripService.deleteTripOrLoopRefusalReason(companion));
+
+        List<Long> deleted = tripService.deleteTripOrLoop(companion.getId());
+        flushAndClear();
+
+        assertEquals(Set.of(loop.getKey(), companion.getId()), Set.copyOf(deleted));
+        assertTrue(tripRepository.findByForecastLoopIdOrderByDepartureTimeAsc(loop.getKey()).isEmpty(),
+                "cả hai lượt được xoá mềm");
+        ForecastLoopService.Result again = forecastLoopService.reconcile(now);
+        assertEquals(0, again.refusedSkipped());
+        assertEquals(1, again.created().size(), String.join("\n", again.created()));
+        assertEquals(first, pendingLoops().size(), "khung được lập lại");
+    }
+
+    /**
+     * Vòng đã duyệt hủy, xoá theo cả vòng: một lượt đã có vé thì không lượt nào hủy, xoá được (ĐV-3) — cả vòng được
+     * kiểm trước khi ghi, nên lượt được bấm vẫn đang bán. Vòng chưa ai mua vé thì mọi lượt cùng sang CANCELLED.
+     */
+    @Test
+    void cancellingAnApprovedLoopLeg_cancelsTheWholeLoop_unlessALegHasTickets() {
+        forecastLoopService.reconcile(LocalDateTime.now());
+        flushAndClear();
+        Long loopId = pendingLoops().keySet().iterator().next();
+        tripService.confirmAutoAssignedTrip(loopId);
+        flushAndClear();
+        em.createQuery("UPDATE Trip t SET t.ticketsSold = 3 WHERE t.id = :id").setParameter("id", loopId)
+                .executeUpdate();
+        flushAndClear();
+        Trip companion = tripRepository.findByForecastLoopIdOrderByDepartureTimeAsc(loopId).get(1);
+
+        assertNotNull(tripService.cancelTripOrLoopRefusalReason(companion), "không mời Hủy");
+        assertNotNull(tripService.deleteTripOrLoopRefusalReason(companion), "không mời Xóa");
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> tripService.cancelTripOrLoop(companion.getId()));
+        assertTrue(refused.getMessage().contains("đã có 3 vé"), refused.getMessage());
+        assertThrows(IllegalStateException.class, () -> tripService.deleteTripOrLoop(companion.getId()));
+        flushAndClear();
+        for (Trip leg : tripRepository.findByForecastLoopIdOrderByDepartureTimeAsc(loopId)) {
+            assertEquals(TripStatus.ACTIVE, leg.getStatus(), "không lượt nào đổi");
+        }
+
+        em.createQuery("UPDATE Trip t SET t.ticketsSold = 0 WHERE t.id = :id").setParameter("id", loopId)
+                .executeUpdate();
+        flushAndClear();
+        List<Long> cancelled = tripService.cancelTripOrLoop(companion.getId());
+        flushAndClear();
+
+        assertEquals(2, cancelled.size());
+        for (Trip leg : tripRepository.findByForecastLoopIdOrderByDepartureTimeAsc(loopId)) {
+            assertEquals(TripStatus.CANCELLED, leg.getStatus(), "hủy cả vòng");
+        }
     }
 
     // =====================================================================

@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -40,7 +41,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <li>Hủy: phải bị chặn (bản đã nạp còn tưởng 0 vé);</li>
  * <li>Xoá: phải bị chặn (F-4);</li>
  * <li>Sửa số ghế xuống 39 khi đã bán 40: phải bị chặn bằng số 40, không phải số 39 đã nạp (F-1);</li>
- * <li>Đổi trạng thái (Xuất phát): không được ghi lại số vé cũ, tức không xoá mất vé vừa bán (@DynamicUpdate).</li>
+ * <li>Đổi trạng thái (Xuất phát): không được ghi lại số vé cũ, tức không xoá mất vé vừa bán (@DynamicUpdate);</li>
+ * <li>Đổi giờ, đổi tuyến (lỗi #38): phải bị chặn — chuyến vừa có vé là chuyến bị ràng buộc — và không ô nào được
+ * ghi.</li>
  * </ul>
  *
  * <p>Cần hai giao dịch thật, nên lớp này KHÔNG mang @Transactional: dữ liệu được commit vào busmanagement_test và
@@ -59,6 +62,7 @@ class TripServiceTicketGuardTest {
 
     private Integer typeId;
     private Route route;
+    private Route otherRoute;
     private LocalDateTime slot;
 
     @BeforeEach
@@ -84,6 +88,10 @@ class TripServiceTicketGuardTest {
             em.createNativeQuery("DELETE FROM bookings WHERE route_id = :id").setParameter("id", id).executeUpdate();
             em.createNativeQuery("DELETE FROM trips WHERE route_id = :id").setParameter("id", id).executeUpdate();
             em.createNativeQuery("DELETE FROM routes WHERE id = :id").setParameter("id", id).executeUpdate();
+            if (otherRoute != null) {
+                em.createNativeQuery("DELETE FROM routes WHERE id = :id").setParameter("id", otherRoute.getId())
+                        .executeUpdate();
+            }
             em.createNativeQuery("DELETE FROM bus_types WHERE id = :id").setParameter("id", typeId).executeUpdate();
         });
     }
@@ -132,10 +140,11 @@ class TripServiceTicketGuardTest {
 
         String message = inTransaction(status -> {
             Trip loaded = tripRepository.findById(id).orElseThrow();
+            TripService.EditBaseline before = TripService.EditBaseline.of(loaded);
             sellOneTicketFromAnotherCounter(); // 40/40
             loaded.setTotalSeats(39); // hợp lệ nếu tin số 39 đã nạp
             IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                    () -> tripService.updateManualTrip(loaded));
+                    () -> tripService.updateManualTrip(loaded, before));
             status.setRollbackOnly();
             return refused.getMessage();
         });
@@ -161,6 +170,65 @@ class TripServiceTicketGuardTest {
         Trip after = tripRepository.findById(id).orElseThrow();
         assertEquals(TripStatus.DEPARTED, after.getStatus());
         assertEquals(40, after.getTicketsSold(), "vé bán giữa lúc nạp và lúc lưu không được mất");
+    }
+
+    /**
+     * Lỗi #38: chuyến đã có vé giữ nguyên giờ — mỗi vé ghi khung giờ lúc khách mua. Bản đã nạp còn 0 vé nên lớp mời
+     * vẫn mở ô giờ; lần lưu đếm lại dưới khoá, thấy vé vừa bán, và từ chối trước khi ghi gì.
+     */
+    @Test
+    void movingTheDeparture_isRefused_whenATicketWasSoldAfterTheTripWasLoaded() {
+        Long id = activeTrip(40, 0);
+
+        String message = inTransaction(status -> {
+            Trip loaded = tripRepository.findById(id).orElseThrow();
+            TripService.EditBaseline before = TripService.EditBaseline.of(loaded);
+            assertNull(tripService.routeTimeLockReason(loaded), "chuyến 0 vé ngoài vòng: ô giờ còn mở");
+            sellOneTicketFromAnotherCounter();
+            loaded.setDepartureTime(slot.plusHours(2));
+            loaded.setArrivalTimeExpected(slot.plusHours(8));
+            IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                    () -> tripService.updateManualTrip(loaded, before));
+            status.setRollbackOnly();
+            return refused.getMessage();
+        });
+
+        assertTrue(message.contains("đã có 1 vé") && message.contains("Chưa có thay đổi nào được lưu"), message);
+        Trip after = tripRepository.findById(id).orElseThrow();
+        assertEquals(slot, after.getDepartureTime());
+        assertEquals(slot.plusHours(6), after.getArrivalTimeExpected());
+        assertEquals(1, after.getTicketsSold());
+    }
+
+    /**
+     * Lỗi #38: chuyến đã có vé giữ nguyên tuyến. Xe và kíp không bị khoá (xe hỏng thì đổi — ĐV-3); lần lưu bị từ chối
+     * không ghi cả ô giá đi kèm.
+     */
+    @Test
+    void changingTheRoute_ofATripWithTickets_isRefused_andNothingIsSaved() {
+        Long id = activeTrip(40, 3);
+        Route r = new Route();
+        r.setDistanceKm(120.0);
+        r.setEstimatedDuration(150);
+        otherRoute = routeRepository.save(r);
+
+        String message = inTransaction(status -> {
+            Trip loaded = tripRepository.findById(id).orElseThrow();
+            TripService.EditBaseline before = TripService.EditBaseline.of(loaded);
+            assertNotNull(tripService.routeTimeLockReason(loaded), "lớp mời: ô tuyến, giờ chỉ đọc");
+            assertNull(tripService.crewLockReason(loaded), "chuyến có vé ngoài vòng: xe và kíp vẫn đổi được");
+            loaded.setRoute(otherRoute);
+            loaded.setPrice(new BigDecimal("300000"));
+            IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                    () -> tripService.updateManualTrip(loaded, before));
+            status.setRollbackOnly();
+            return refused.getMessage();
+        });
+
+        assertTrue(message.contains("đã có 3 vé"), message);
+        Trip after = tripRepository.findById(id).orElseThrow();
+        assertEquals(route.getId(), after.getRoute().getId());
+        assertEquals(0, new BigDecimal("250000").compareTo(after.getPrice()), "không ô nào được ghi");
     }
 
     // ── fixture ─────────────────────────────────────────────────────────────

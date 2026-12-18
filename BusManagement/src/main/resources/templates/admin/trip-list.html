@@ -460,8 +460,8 @@
                                         template không tự chép điều kiện trạng thái nữa mà đọc ba tập id
                                         do AdminTripManagementController.populateTripList() suy ra từ
                                         đúng chính sách của service — editRefusalReason() (sửa),
-                                        TripService.allowedTransitionsFrom() chứa CANCELLED (hủy),
-                                        TripService.deleteRefusalReason() == null (xóa). Trước đây nút
+                                        TripService.cancelTripOrLoopRefusalReason() == null (hủy),
+                                        TripService.deleteTripOrLoopRefusalReason() == null (xóa). Trước đây nút
                                         Hủy hiện cả trên DEPARTED (FSM cấm) và nút Xóa hiện theo
                                         ticketsSold == 0 — chỉ đúng nhánh ACTIVE của deleteTrip().
                                     -->
@@ -475,7 +475,11 @@
                                         th:if="${cancellableIds.contains(trip.id)}"
                                         th:action="@{/admin/trip-management/trips/cancel/{id}(id=${trip.id})}"
                                         method="post" class="m-0"
-                                        onsubmit="return confirm('Bạn có chắc chắn muốn hủy chuyến xe này?')">
+                                        th:data-confirm="${trip.forecastLoopId == null ? 'Bạn có chắc chắn muốn hủy chuyến xe này?'
+                                            : (trip.status.name() == 'PENDING_APPROVAL'
+                                                ? 'Chuyến này thuộc vòng dự báo #' + trip.forecastLoopId + ' còn chờ duyệt: Hủy là TỪ CHỐI cả vòng — mọi lượt sang CANCELLED, job đêm không đề xuất lại khung này. Tiếp tục?'
+                                                : 'Chuyến này thuộc vòng dự báo #' + trip.forecastLoopId + ': Hủy là hủy CẢ VÒNG — mọi lượt chưa hủy. Tiếp tục?')}"
+                                        onsubmit="return confirm(this.dataset.confirm)">
                                         <button type="submit" class="action-btn btn-cancel" title="Hủy chuyến">
                                             <i class="bi bi-slash-circle"></i>
                                         </button>
@@ -484,7 +488,11 @@
                                     <form th:if="${deletableIds.contains(trip.id)}"
                                         th:action="@{/admin/trip-management/trips/delete/{id}(id=${trip.id})}"
                                         method="post" class="m-0"
-                                        onsubmit="return confirm('Xóa chuyến xe này khỏi hệ thống? (Xóa mềm — bản ghi được ẩn khỏi mọi màn hình.)')">
+                                        th:data-confirm="${trip.forecastLoopId == null or trip.status.name() == 'CANCELLED'
+                                            ? 'Xóa chuyến xe này khỏi hệ thống? (Xóa mềm — bản ghi được ẩn khỏi mọi màn hình.)'
+                                            : 'Chuyến này thuộc vòng dự báo #' + trip.forecastLoopId + ': Xóa là xóa mềm CẢ VÒNG — mọi lượt chưa hủy.'
+                                                + (trip.status.name() == 'PENDING_APPROVAL' ? ' Job đêm được lập lại vòng nếu dự báo vẫn cần.' : '') + ' Tiếp tục?'}"
+                                        onsubmit="return confirm(this.dataset.confirm)">
                                         <button type="submit" class="action-btn btn-delete" title="Xóa chuyến (ẩn khỏi hệ thống)">
                                             <i class="bi bi-trash3"></i>
                                         </button>
