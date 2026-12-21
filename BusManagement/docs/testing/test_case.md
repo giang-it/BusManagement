@@ -125,10 +125,11 @@
 - **Kết quả mong đợi:**
   - Trong `BusService.updateBus(id, form)`: `form.getStatus() == BusStatus.REPAIRING` → TRUE
   - `tripRepository.existsByBusIdAndStatusIn(1L, [PENDING_APPROVAL, ACTIVE, DEPARTED])` → TRUE
-  - `throw new RuntimeException("Không thể chuyển trạng thái xe sang bảo trì vì xe đang được phân công cho chuyến xe chưa kết thúc (chờ duyệt / đang bán vé / đang trên đường). Hãy hoàn thành hoặc hủy các chuyến đó trước!")`
+  - `throw new RuntimeException("Không thể chuyển trạng thái xe sang bảo trì vì xe đang được phân công cho chuyến xe chưa kết thúc (chờ duyệt / đang bán vé / đang trên đường). Hãy gỡ xe khỏi các chuyến đó trước: chuyến chưa xuất phát thì đổi sang xe khác ở form Sửa chuyến (lượt của vòng dự báo còn chờ duyệt thì Xóa cả vòng); chuyến đang trên đường thì bấm Hoàn thành ở Bảng Điều Hành.")`
   - Controller bắt Exception → `flash[error]` = `"Lỗi: "` + câu trên
   - Redirect về `/admin/buses`, trạng thái xe trong DB KHÔNG thay đổi
 - **Ghi chú (2026-08-06, lỗi #15):** danh sách trạng thái chặn nay gồm cả `DEPARTED` — phần bù của tập trạng thái cuối, và **đúng bằng `DriverService.BUSY_STATUSES`** của guard khóa tài xế; câu thông báo cũng dùng chung cách diễn đạt với guard đó. Kịch bản `DEPARTED` được ghi riêng ở **TC_BUS_006B**.
+- **Ghi chú (2026-12-21, lỗi #40):** câu báo cũ khuyên *"Hãy hoàn thành hoặc hủy các chuyến đó trước!"*. Từ Phase 9 (ĐV-3) chuyến đã có vé không hủy được, nên câu báo nay chỉ đúng lối ra: đổi xe ở form Sửa chuyến, Xóa cả vòng với lượt của vòng dự báo còn chờ duyệt, Hoàn thành chuyến đang trên đường. Luật chặn không đổi. Câu báo không được ghim bằng test tự động, vì giao diện sẽ được chuyển sang tiếng Anh.
 
 ---
 

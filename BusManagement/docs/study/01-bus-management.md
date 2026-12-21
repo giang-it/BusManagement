@@ -437,7 +437,7 @@ DB thật (CM-22), nên xe 6 nay `READY`; muốn tái hiện thì dùng một xe
 | 1 | Bước 1–18 như luồng A; `existing` = xe 6 (managed) | — | [CODE] |
 | 2 | `form.getStatus() == REPAIRING` ⇒ vào guard | `BusService.java:135` | [CODE] |
 | 3 | `existsByBusIdAndStatusIn(6, [PENDING_APPROVAL, ACTIVE, DEPARTED])` ⇒ `true` vì chuyến 13 đang `DEPARTED`. [SUY LUẬN — SQL tương đương] `SELECT 1 FROM trips WHERE bus_id = 6 AND status IN ('PENDING_APPROVAL','ACTIVE','DEPARTED') AND is_deleted = false LIMIT 1` | `:136-137`, `TripRepository.java:400` | [CODE] |
-| 4 | **Ném `RuntimeException`** "Không thể chuyển trạng thái xe sang bảo trì vì xe đang được phân công cho chuyến xe chưa kết thúc (chờ duyệt / đang bán vé / đang trên đường). Hãy hoàn thành hoặc hủy các chuyến đó trước!" | `:139-140` | [CODE] |
+| 4 | **Ném `RuntimeException`** "Không thể chuyển trạng thái xe sang bảo trì vì xe đang được phân công cho chuyến xe chưa kết thúc (chờ duyệt / đang bán vé / đang trên đường). Hãy gỡ xe khỏi các chuyến đó trước: chuyến chưa xuất phát thì đổi sang xe khác ở form Sửa chuyến (lượt của vòng dự báo còn chờ duyệt thì Xóa cả vòng); chuyến đang trên đường thì bấm Hoàn thành ở Bảng Điều Hành." | `:139-140` | [CODE] |
 | 5 | Chưa setter nào chạy (setter bắt đầu ở `:182`) ⇒ hãng xe mới **chưa hề chạm** vào `existing` | — | [CODE] |
 | 6 | Exception là unchecked ⇒ proxy **rollback** (Bài 00b §4.1). Với `EntityManager` do OSIV giữ, Spring còn xóa sạch các thay đổi chưa ghi trong phiên khi rollback — sổ lỗi ghi đây là điểm "ĐÃ KIỂM, không phải lỗi" (`current_bugs_found.md` mục 2026-09-19) | — | [SPRING] |
 | 7 | Controller bắt bằng `catch (Exception e)` chung — **một** nhánh cho mọi loại lỗi | `AdminBusController.java:66-67` | [CODE] |

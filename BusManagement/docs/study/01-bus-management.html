@@ -1054,7 +1054,7 @@ DB thật (CM-22), nên xe 6 nay <code>READY</code>; muốn tái hiện thì dù
 </tr>
 <tr>
 <td>4</td>
-<td><strong>Ném <code>RuntimeException</code></strong> &quot;Không thể chuyển trạng thái xe sang bảo trì vì xe đang được phân công cho chuyến xe chưa kết thúc (chờ duyệt / đang bán vé / đang trên đường). Hãy hoàn thành hoặc hủy các chuyến đó trước!&quot;</td>
+<td><strong>Ném <code>RuntimeException</code></strong> &quot;Không thể chuyển trạng thái xe sang bảo trì vì xe đang được phân công cho chuyến xe chưa kết thúc (chờ duyệt / đang bán vé / đang trên đường). Hãy gỡ xe khỏi các chuyến đó trước: chuyến chưa xuất phát thì đổi sang xe khác ở form Sửa chuyến (lượt của vòng dự báo còn chờ duyệt thì Xóa cả vòng); chuyến đang trên đường thì bấm Hoàn thành ở Bảng Điều Hành.&quot;</td>
 <td><code>:139-140</code></td>
 <td><span class="tag tag-code">CODE</span></td>
 </tr>
