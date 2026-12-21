@@ -2384,6 +2384,27 @@ The project is evolving from a simple Bus Management System into a **thesis-leve
 - **Still open:** #41, #42, #43 (needs a ruling), #34, #40 (rulings recorded); `project_report.md` Warn #2, Warn #4, Incon #3, #2, #4.
 - **Next:** push to `origin/temp` when the owner says. Then the #34/#40 docs, directions for #41–#43, and the lesson-citation re-point if wanted.
 
+### 2026-12-21 — Read-only re-audit (no new defect); #40's bus message corrected; #34 and #40 written up as known limitations — REAL DB UNTOUCHED; COMMITTED (`1f74133` + docs) AND PUSHED to origin/temp with the 7 commits of 2026-12-18
+- **Ask:** *"đọc kỹ thesis còn những bug gì nữa"*, then *"sửa câu báo #40 và viết đoạn hạn chế #34, #40"*. The owner also announced that the UI will later be moved to English and made easier to read.
+- **Re-audit (code reading only, no app run):**
+  - Every open item was re-checked at HEAD `706d654` and still stands: #41, #42, #43 (needs a ruling); `project_report.md` Warn #2, Warn #4, Incon #3, 🟣#2, 🟣#4.
+  - Re-read without a finding: the 2026-12-18 fixes in `TripService` (#29 departure rule, whole-loop cancel/delete, the bound-trip locks, trip input), `AdminTripManagementController.updateTrip`, `DispatchController`, `BookingService`, `SimulatedOperations`, `SimulatedCustomers`.
+  - `project_report.md` 🟣#4 is half stale: the create and edit forms have checked duplicate people in the browser on submit since `27f38de` (2026-06-17); only the approve screen's manual mode relies on the server alone. Not edited; for the owner.
+- **Code:** `BusService.java:140`, changed in place on the same line, so no lesson citation moves. The `REPAIRING` refusal used to advise "complete or cancel the trips"; since Phase 9 (ĐV-3) a trip with tickets cannot be cancelled. It now names the real ways out: change the bus in the trip edit form; delete the whole loop for a pending forecast-loop leg; complete a departed trip on the dispatch board. The rule is unchanged. The driver's message already said "remove the driver from those trips" and is untouched.
+- **Docs:**
+  - `current_functional_spec.md` §9: items 9 (#34) and 10 (#40), each with the rule, an example, today's reach and the ruling.
+  - `test_case.md` TC_BUS_005: quoted message, plus a dated note.
+  - Lesson 01: quoted message; HTML rebuilt, only that line changed.
+  - `current_bugs_found.md`: #34, #40 and the ruling list marked done.
+- **Tests:** full suite `./mvnw -o clean test` on a scratchpad copy: 403 run, 0 failures, 0 errors, 1 skipped. No test pins the message text: none did before, and the UI is going to be translated.
+- **Driven on a clone** (`busmanagement_test`, port 8098, nightly job off; `CHECKSUM TABLE` of 7 tables matched the real DB after the restore, and the app's pool sat on the clone only): bus 15 (`READY`, 12 unfinished trips) posted with `REPAIRING` and a changed brand. The page showed *"Lỗi: … Hãy gỡ xe khỏi các chuyến đó trước: …"*, and the bus row kept its status and brand. App log: 0 `ERROR`. Real DB checksums identical before and after.
+- **Re-check of the written claims against code and the real DB (SELECT only):**
+  - The ways out the message names all exist. A trip with tickets locks only route and times (`routeTimeLock`), so its bus still changes. An approved loop leg can change bus, with a warning (`loopCrewWarning`). A pending loop leg has bus and crew locked (`crewLockReason`), and its own text sends the Admin to Xóa cả vòng.
+  - The 10-second job's extra leaves 30 minutes after the hot trip (`TripService.java:167`). The 8-hour check refuses only above 8 h (`> 8.0`). The rest gap between trips is 30 minutes. Routes 2, 12 and 10 are Miền Đông → Đà Lạt, Đà Lạt → Miền Đông and Miền Đông → Vũng Tàu (2 h). So the #34 example holds.
+  - The "41 trips on 16/11" in #34 no longer matches the DB. Re-measured: 259 trips run past midnight, all departing before 17/11, none since. The spec now gives that figure.
+- **Still open:** #41, #42, #43 (needs a ruling); `project_report.md` Warn #2, Warn #4, Incon #3, 🟣#2, 🟣#4.
+- **Next:** directions for #41–#43.
+
 ---
 
 ## 9. Developer Notes

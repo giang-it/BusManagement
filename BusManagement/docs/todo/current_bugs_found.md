@@ -3458,6 +3458,13 @@ không mục nào trùng. Mỗi mục qua phép thử ba ngả.
 - **Chưa sửa.** Chuyến thường lệ của 3 cặp Sài Gòn (06/12/18, dài nhất 6 giờ) không có chuyến nào qua nửa
   đêm. Chuyến tăng cường của job 10 giây (+30 phút) thì vẫn có thể dính. Kế hoạch hiện để việc sửa đi cùng
   L1 khi làm cặp dài (QĐ-26, QĐ-27). Chủ dự án có thể quyết sửa riêng sớm hơn.
+- **✅ Ghi thành hạn chế đã biết (2026-12-21, theo ruling 2026-12-18; commit tài liệu cùng ngày, đã push):** `current_functional_spec.md`
+  §9 mục 9 — luật, ví dụ chuyến Đà Lạt 18:30 (ngày sau thực lái 8,5 giờ mà hệ thống tính 8), phạm vi hôm nay, hướng
+  sửa L1. Code không đổi.
+  - **Đo lại (SELECT trên DB thật, 21/12):** 259 chuyến không hủy có giờ đến sau 0 giờ của ngày hôm sau, mọi chuyến
+    khởi hành trước 17/11. 234 chuyến là chuyến tăng cường của lịch sử sinh trên tuyến 2 và 12 (lệch tối đa 0,83
+    giờ); còn lại là chuyến cũ như #4, #14. Từ 17/11 không chuyến nào qua nửa đêm: chuyến 18:00 tuyến Đà Lạt tới
+    đúng 00:00. Con số 41 ở trên đo trên DB của ngày 16/11.
 
 ## 35. Hai câu kiểm lịch tài xế gộp vai bằng `OR` qua bảng nối — quét cả bảng `trips`; form Tạo và màn Duyệt thủ công mất 23–28 giây — ĐÃ SỬA 2026-11-17, commit `7fb50f4` (2026-11-22, đã push)
 
@@ -3783,6 +3790,15 @@ không phải form Tạo). Đã grep cả `current_bugs_found.md` lẫn `docs/re
 - **Ruling 2026-12-18: hướng (c).** Giữ luật, ghi thành hạn chế đã biết trong báo cáo, sửa câu báo của xe cho
   khớp ĐV-3. Hướng phát triển: (a) cho khoá, rồi đưa các chuyến tương lai của họ về chờ duyệt không kíp hay không
   xe để chọn lại (cùng khuôn CM-17). Hai hướng không chọn: (a) bây giờ; (b) chỉ chặn khi còn chuyến `DEPARTED`.
+- **✅ Đã làm (2026-12-21; câu báo commit `1f74133`, tài liệu commit cùng ngày, đã push):**
+  - Câu báo của xe (`BusService.java:140`, sửa tại chỗ, không dời dòng) nay chỉ đúng lối ra: *"Hãy gỡ xe khỏi các
+    chuyến đó trước: chuyến chưa xuất phát thì đổi sang xe khác ở form Sửa chuyến (lượt của vòng dự báo còn chờ duyệt
+    thì Xóa cả vòng); chuyến đang trên đường thì bấm Hoàn thành ở Bảng Điều Hành."* Câu đầu giữ nguyên. Luật không đổi.
+    Câu báo của tài xế (`DriverService.java:108-110`) vốn đúng ("gỡ tài xế khỏi các chuyến"), không sửa.
+  - Không thêm test ghim câu chữ: không test nào so câu này, và giao diện sẽ được chuyển sang tiếng Anh. Luật chặn
+    vẫn được `BusServiceTest` giữ.
+  - Hạn chế ghi ở `current_functional_spec.md` §9 mục 10. Câu trích ở `test_case.md` (TC_BUS_005) và Bài 01 (§ luồng
+    REPAIRING bị chặn, HTML dựng lại) đã sửa theo.
 
 ## Kiểm lại các mục còn mở (2026-12-16)
 
@@ -3869,8 +3885,8 @@ Chủ dự án duyệt toàn bộ hướng sửa sau buổi giải thích ngày 
 - #29: cho sửa trong `TripService.updateTripStatus`. Nhánh vào `DEPARTED` từ chối khi xe còn chuyến `DEPARTED`
   khác. *(Đã thay 2026-12-18 tối bằng ruling V3 — xem mục "Ruling mới cho #29" cuối file: thử trên bản sao cho thấy
   luật này làm hỏng bước đóng khung của job đêm.)*
-- #34: không sửa trước buổi bảo vệ; ghi thành hạn chế đã biết trong báo cáo.
-- #40: hướng (c); sửa câu báo `BusService.java:140`.
+- #34: không sửa trước buổi bảo vệ; ghi thành hạn chế đã biết trong báo cáo. *(Đã ghi 2026-12-21, xem mục #34.)*
+- #40: hướng (c); sửa câu báo `BusService.java:140`. *(Đã làm 2026-12-21, xem mục #40.)*
 - **Thứ tự:** #37 + #38 → #39, #30, 🟣#3 → #28, #29 → phần tài liệu của #34, #40.
 
 # Rà soát lần hai trên code và app thật (2026-12-18, sau các bản sửa trong ngày) — CHƯA SỬA, CHƯA COMMIT
