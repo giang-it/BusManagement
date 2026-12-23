@@ -313,6 +313,31 @@ class ForecastLoopServiceTest {
         }
     }
 
+    /**
+     * Lỗi #41: vòng ĐÃ duyệt không còn ở màn Duyệt, nên nút Từ chối (tab cũ, nút Back, POST tự chế) bị từ chối ở
+     * lượt nào cũng vậy, và cả vòng vẫn chạy. Trước bản sửa lượt được bấm bị hủy còn lượt kia vẫn ACTIVE: xe đi mà
+     * không có chuyến về (hay chuyến về không có xe).
+     */
+    @Test
+    void rejectingALegOfAnApprovedLoop_isRefused_andTheWholeLoopKeepsRunning() {
+        forecastLoopService.reconcile(LocalDateTime.now());
+        flushAndClear();
+        List<Trip> legs = pendingLoops().values().iterator().next();
+        tripService.confirmAutoAssignedTrip(legs.get(1).getId());
+        flushAndClear();
+
+        for (Trip leg : legs) {
+            assertThrows(IllegalStateException.class, () -> tripService.rejectTrip(leg.getId()));
+        }
+        flushAndClear();
+
+        List<Trip> after = tripRepository.findByForecastLoopIdOrderByDepartureTimeAsc(legs.get(0).getForecastLoopId());
+        assertEquals(legs.size(), after.size());
+        for (Trip leg : after) {
+            assertEquals(TripStatus.ACTIVE, leg.getStatus(), "cả vòng vẫn chạy: chuyến #" + leg.getId());
+        }
+    }
+
     // =====================================================================
     // Vòng giữ xe — route pairs CT9 (CM-29)
     // =====================================================================

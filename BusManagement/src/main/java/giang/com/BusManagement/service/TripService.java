@@ -1012,8 +1012,13 @@ public class TripService {
     // =========================================================================
 
     /**
-     * Tiền điều kiện chung của HAI lối phê duyệt: chỉ chuyến đang
-     * {@code PENDING_APPROVAL} mới được duyệt. Xem lỗi #20.
+     * Tiền điều kiện chung của màn Duyệt: chỉ chuyến đang {@code PENDING_APPROVAL}
+     * mới được duyệt (HAI lối phê duyệt, lỗi #20) hay từ chối (rejectTrip, lỗi #41).
+     *
+     * Với lối từ chối, FSM không che được: nó cho cả ACTIVE → CANCELLED. Thiếu chốt
+     * này, một tab cũ hay nút Back của màn Duyệt "từ chối" được một lượt của vòng
+     * dự báo ĐÃ duyệt — cancelLoopPartners chỉ hủy lượt còn chờ duyệt, nên lượt kia
+     * vẫn ACTIVE: nửa vòng, đúng thứ CM-27 cấm.
      *
      * VÌ SAO CẦN: cả hai lối duyệt đều kết thúc bằng changeStatusToActive(), tức
      * chúng THỰC HIỆN MỘT TRANSITION (X → ACTIVE) trên một bản ghi đã tồn tại,
@@ -1047,18 +1052,19 @@ public class TripService {
      * trip_lifecycle_fsm.md:3 giao cho TripService giữ ("sole authoritative
      * implementation... no status change should bypass it").
      *
+     * @param action việc bị chặn, cho câu báo: "phê duyệt" hay "từ chối"
      * @throws IllegalStateException nếu chuyến không ở PENDING_APPROVAL — cùng
      *                               kiểu ngoại lệ mà deleteTrip() và
      *                               updateTripStatus() dùng cho vi phạm chính sách
      *                               theo trạng thái
      */
-    private void requirePendingApproval(Trip trip) {
+    private void requirePendingApproval(Trip trip, String action) {
         if (trip.getStatus() != TripStatus.PENDING_APPROVAL) {
             throw new IllegalStateException(
                     "Chuyến #" + trip.getId() + " đang ở trạng thái " + trip.getStatus()
-                            + ", không phải PENDING_APPROVAL nên không thể phê duyệt. "
-                            + "Chỉ chuyến đang chờ duyệt mới được kích hoạt; "
-                            + "quy trình vận hành sau khi chuyến đã mở bán nằm ở Bảng Điều Hành.");
+                            + ", không phải PENDING_APPROVAL nên không thể " + action + ". "
+                            + "Màn Duyệt chỉ xử lý chuyến đang chờ duyệt; "
+                            + "chuyến đã mở bán được xử lý ở Bảng Điều Hành.");
         }
     }
 
@@ -1078,7 +1084,7 @@ public class TripService {
         // Kiểm TRƯỚC mọi thứ khác: rẻ nhất, và báo đúng bệnh. Nếu để sau
         // validateBusForTrip(), một chuyến COMPLETED sai trạng thái có thể bị báo
         // thành "xe quá hạn bảo trì" — đúng là bị chặn, nhưng sai lý do.
-        requirePendingApproval(trip);
+        requirePendingApproval(trip, "phê duyệt");
 
         if (trip.getBus() == null) {
             throw new IllegalStateException("Chuyến chưa được phân công xe. Vui lòng dùng form phân công thủ công.");
@@ -1122,7 +1128,7 @@ public class TripService {
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy chuyến xe #" + tripId));
 
-        requirePendingApproval(trip);
+        requirePendingApproval(trip, "phê duyệt");
         requireNotForecastLoop(trip); // CT8b (CM-27): vòng dự báo chỉ duyệt bằng nút Xác nhận, cả vòng một lần
 
         Bus bus = busRepository.findById(busId)
@@ -1619,11 +1625,16 @@ public class TripService {
     /**
      * Admin từ chối chuyến tăng cường (AI đề xuất sai, không còn cần thiết).
      * Delegate sang updateTripStatus() để FSM canTransition() được thực thi.
-     * Trạng thái hợp lệ để từ chối: PENDING_APPROVAL → CANCELLED (whitelist FSM cho
-     * phép).
+     * Trạng thái hợp lệ để từ chối: PENDING_APPROVAL → CANCELLED, và CHỈ nó — kiểm
+     * bằng requirePendingApproval() (lỗi #41), vì FSM còn cho ACTIVE → CANCELLED.
+     * Chuyến đã mở bán muốn dừng thì Hủy ở danh sách chuyến hay Bảng điều hành
+     * (cancelTripOrLoop: lượt của vòng dự báo hủy theo cả vòng).
      */
     @Transactional
     public void rejectTrip(Long tripId) {
+        Trip trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy chuyến xe #" + tripId));
+        requirePendingApproval(trip, "từ chối");
         updateTripStatus(tripId, TripStatus.CANCELLED);
         log.info("❌ Admin từ chối chuyến tăng cường #{}", tripId);
         cancelLoopPartners(tripId); // CT8b (CM-27): từ chối một lượt của vòng dự báo là hủy cả vòng

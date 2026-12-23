@@ -207,7 +207,7 @@ class TripServiceStatusTransitionTest {
     }
 
     // =====================================================================
-    // Nhóm #20 — chỉ chuyến PENDING_APPROVAL mới được phê duyệt
+    // Nhóm #20 — chỉ chuyến PENDING_APPROVAL mới được phê duyệt (và từ chối, #41)
     // =====================================================================
 
     /**
@@ -377,6 +377,31 @@ class TripServiceStatusTransitionTest {
         assertDoesNotThrow(() -> tripService.confirmAutoAssignedTrip(pending.getId()));
 
         assertEquals(TripStatus.ACTIVE,
+                tripRepository.findById(pending.getId()).orElseThrow().getStatus());
+    }
+
+    /**
+     * Lỗi #41 — cửa thứ ba của màn Duyệt, cùng chốt. FSM cho ACTIVE → CANCELLED, nên chỉ
+     * requirePendingApproval() chặn được việc "từ chối" một chuyến đã mở bán (tab cũ, nút
+     * Back, POST tự chế). Lượt của vòng dự báo: ForecastLoopServiceTest.
+     */
+    @Test
+    void rejectTrip_onActiveTrip_isRefusedAndChangesNothing() {
+        setUpApprovalFixture();
+        Trip active = approvalTripWithStatus(TripStatus.ACTIVE);
+
+        assertRefusedForStatus(() -> tripService.rejectTrip(active.getId()), active, TripStatus.ACTIVE);
+    }
+
+    /** ĐỐI TRỌNG của #41: từ chối chuyến đang chờ duyệt vẫn hủy nó. */
+    @Test
+    void rejectTrip_onPendingTrip_stillCancels() {
+        setUpApprovalFixture();
+        Trip pending = approvalTripWithStatus(TripStatus.PENDING_APPROVAL);
+
+        assertDoesNotThrow(() -> tripService.rejectTrip(pending.getId()));
+
+        assertEquals(TripStatus.CANCELLED,
                 tripRepository.findById(pending.getId()).orElseThrow().getStatus());
     }
 
