@@ -281,13 +281,13 @@ public class DashboardService {
         long pendingCount = sumStatusCounts(aiByStatusRows, List.of(TripStatus.PENDING_APPROVAL));
         long activatedCount = sumStatusCounts(aiByStatusRows,
                 List.of(TripStatus.ACTIVE, TripStatus.DEPARTED, TripStatus.COMPLETED));
-        long rejectedCount = sumStatusCounts(aiByStatusRows, List.of(TripStatus.CANCELLED));
+        long cancelledCount = sumStatusCounts(aiByStatusRows, List.of(TripStatus.CANCELLED));
 
         ChartSeriesDto outcomeChart = new ChartSeriesDto(
-                List.of("Đang chờ duyệt", "Đã kích hoạt", "Bị từ chối"),
-                numbers(pendingCount, activatedCount, rejectedCount));
+                List.of("Đang chờ duyệt", "Đã kích hoạt", "Đã hủy"),
+                numbers(pendingCount, activatedCount, cancelledCount));
 
-        return new AiStatsDto(pendingCount + activatedCount + rejectedCount, activatedCount, rejectedCount,
+        return new AiStatsDto(pendingCount + activatedCount + cancelledCount, activatedCount, cancelledCount,
                 pendingCount, outcomeChart);
     }
 

@@ -418,12 +418,12 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
        // =========================================================================
 
        /**
-        * Đếm chuyến tăng cường (isExtraTrip = true) theo từng TripStatus.
-        * Dùng để dựng cả OperationalKpisDto.aiSuggestionsPendingCount (lấy bucket
-        * PENDING_APPROVAL) lẫn AiStatsDto (activated/rejected/pending) từ CÙNG một
-        * truy vấn, tránh gọi lặp lại 2 lần cho cùng một câu hỏi.
+        * Đếm chuyến tăng cường do MÁY ĐỀ XUẤT theo từng TripStatus, cho cả OperationalKpisDto
+        * .aiSuggestionsPendingCount lẫn AiStatsDto. Hai job (quét 10 giây, dự báo đêm) chỉ đề xuất chuyến CHƯA
+        * chạy, nên createdAt luôn trước giờ đi; chuyến của HistoricalDataBackfill thì sinh SAU giờ đi. Vế
+        * createdAt loại lịch sử mô phỏng đó (lỗi #45: 1.973 chuyến mô phỏng từng được đếm là đề xuất).
         */
-       @Query("SELECT t.status, COUNT(t) FROM Trip t WHERE t.isExtraTrip = true GROUP BY t.status")
+       @Query("SELECT t.status, COUNT(t) FROM Trip t WHERE t.isExtraTrip = true AND t.createdAt < t.departureTime GROUP BY t.status")
        List<Object[]> countAiSuggestionsByStatus();
 
        /**
