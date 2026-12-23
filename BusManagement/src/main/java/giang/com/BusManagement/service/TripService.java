@@ -2151,7 +2151,7 @@ public class TripService {
     // Đường DB và đường AvailabilityContext cho cùng kết quả (TripServiceLocationTest).
 
     /** Mọi trạng thái trừ CANCELLED: đúng tập buildAvailabilityContext nạp; LocationRule.legOf bỏ chuyến hủy. */
-    private static final List<TripStatus> LOCATION_STATUSES = List.of(TripStatus.PENDING_APPROVAL,
+    static final List<TripStatus> LOCATION_STATUSES = List.of(TripStatus.PENDING_APPROVAL,
             TripStatus.ACTIVE, TripStatus.DEPARTED, TripStatus.COMPLETED);
 
     /** Chỉ để ghi tên bến vào ghi chú của ô chọn. */
@@ -2183,7 +2183,7 @@ public class TripService {
     }
 
     /** Giờ đến dùng cho vị trí: như các ô chọn khác, chuyến thiếu giờ đến coi như chạy 5 giờ. */
-    private static LocalDateTime arrivalOf(Trip trip) {
+    static LocalDateTime arrivalOf(Trip trip) {
         return trip.getArrivalTimeExpected() != null ? trip.getArrivalTimeExpected()
                 : trip.getDepartureTime().plusHours(5);
     }
@@ -2251,7 +2251,7 @@ public class TripService {
     }
 
     /** Phía sau: chuyến sớm nhất của một người khởi hành ≥ t, ở bất kỳ vai nào — giờ đi, rồi id nhỏ hơn. */
-    private java.util.Optional<Trip> personTripDepartingFrom(Driver person, LocalDateTime t) {
+    java.util.Optional<Trip> personTripDepartingFrom(Driver person, LocalDateTime t) {
         return java.util.stream.Stream.of(
                 tripRepository.findFirstByDriverAndStatusInAndDepartureTimeGreaterThanEqualOrderByDepartureTimeAscIdAsc(
                         person, LOCATION_STATUSES, t),
@@ -2364,7 +2364,7 @@ public class TripService {
         return null;
     }
 
-    private String stationName(Long stationId) {
+    String stationName(Long stationId) {
         return stationRepository.findById(stationId).map(Station::getStationName).orElse("bến #" + stationId);
     }
 
@@ -2900,8 +2900,8 @@ public class TripService {
     //
     // Lượt của vòng CHỜ DUYỆT khoá thêm xe, người và trạng thái: máy chọn một xe, một tài xế cho cả vòng và kiểm
     // cứng (QĐ-23), nút Xác nhận không kiểm lại vị trí, và lối Duyệt tay đã từ chối vòng (requireNotForecastLoop).
-    // Muốn kíp khác thì Xóa cả vòng để job lập lại. Vòng ĐÃ DUYỆT là chuyến thật: đổi kíp được (xe hỏng, ĐV-3), kèm
-    // cảnh báo khi các lượt không còn cùng xe, cùng kíp.
+    // Muốn kíp khác thì Xóa cả vòng để job lập lại. Vòng ĐÃ DUYỆT là chuyến thật: đổi kíp được (xe hỏng, ĐV-3), rồi
+    // TripFollowUpService hỏi có đổi lượt kia cho giống không.
     //
     // Hủy, Xóa một lượt của vòng là Hủy, Xóa CẢ VÒNG (CM-27) — nút Hủy, Xóa của danh sách chuyến và nút Hủy của
     // Bảng điều hành đều đi qua cancelTripOrLoop() / deleteTripOrLoop(). Vòng chờ duyệt: Hủy = Từ chối (rejectTrip —
@@ -2933,7 +2933,7 @@ public class TripService {
                     && sameMinute(arrival, trip.getArrivalTimeExpected());
         }
 
-        private boolean sameCrew(Trip trip) {
+        boolean sameCrew(Trip trip) {
             return java.util.Objects.equals(busId, trip.getBus() != null ? trip.getBus().getId() : null)
                     && java.util.Objects.equals(driverId, userIdOf(trip.getDriver()))
                     && java.util.Objects.equals(assistantId, userIdOf(trip.getAssistant()))
@@ -2958,7 +2958,7 @@ public class TripService {
     }
 
     /** Mọi người trên xe, không kể vai — để biết hai lượt của một vòng có còn cùng kíp không. */
-    private static java.util.Set<Long> peopleOf(Trip trip) {
+    static java.util.Set<Long> peopleOf(Trip trip) {
         java.util.Set<Long> ids = coDriverIdsOf(trip);
         ids.add(userIdOf(trip.getDriver()));
         ids.add(userIdOf(trip.getAssistant()));
@@ -3022,8 +3022,8 @@ public class TripService {
     /**
      * Lưu form Sửa (lỗi #37, #38): luật chuyến bị ràng buộc, rồi phần chung {@link #updateManualTrip(Trip)}. Luật được
      * kiểm dưới khoá dòng chuyến (cùng khoá với F-1) và TRƯỚC khi ghi gì: một vé vừa bán chen vào cũng biến chuyến
-     * tự do thành chuyến bị ràng buộc. Trả cảnh báo khi một lượt của vòng đã duyệt không còn cùng xe, cùng kíp với
-     * các lượt kia, và khi vừa đổi sang một xe còn dư chỗ (lỗi #47).
+     * tự do thành chuyến bị ràng buộc. Trả cảnh báo khi vừa đổi sang một xe còn dư chỗ (lỗi #47). Chuyến khác bị thiếu
+     * xe, thiếu người vì lần đổi này (kể cả lượt kia của vòng đã duyệt) do {@link TripFollowUpService} hỏi sau khi lưu.
      *
      * @param before bản chụp lúc nạp chuyến, trước khi các ô của form được chép vào {@code existingTrip}
      */
@@ -3034,7 +3034,7 @@ public class TripService {
             throw new IllegalArgumentException(refusal);
         }
         String warnings = java.util.stream.Stream.of(updateManualTrip(existingTrip),
-                unsoldSeatsWarning(existingTrip, before), loopCrewWarning(existingTrip))
+                unsoldSeatsWarning(existingTrip, before))
                 .filter(java.util.Objects::nonNull).collect(Collectors.joining(" "));
         return warnings.isEmpty() ? null : warnings;
     }
@@ -3049,34 +3049,6 @@ public class TripService {
             return crew + " Chưa có thay đổi nào được lưu.";
         }
         return null;
-    }
-
-    /**
-     * Lượt của vòng đã duyệt vừa lưu: lượt nào của vòng còn sửa được (chờ duyệt, đang bán) mà không cùng xe, cùng
-     * kíp với nó thì nhắc sửa cả lượt đó — người chọn thì mềm (QĐ-23), nên nhắc chứ không chặn.
-     */
-    private String loopCrewWarning(Trip trip) {
-        if (trip.getForecastLoopId() == null) {
-            return null;
-        }
-        Long busId = trip.getBus() != null ? trip.getBus().getId() : null;
-        List<String> apart = new java.util.ArrayList<>();
-        for (Trip leg : tripRepository.findByForecastLoopIdOrderByDepartureTimeAsc(trip.getForecastLoopId())) {
-            boolean editable = leg.getStatus() == TripStatus.PENDING_APPROVAL || leg.getStatus() == TripStatus.ACTIVE;
-            if (leg.getId().equals(trip.getId()) || !editable) {
-                continue;
-            }
-            if (!java.util.Objects.equals(busId, leg.getBus() != null ? leg.getBus().getId() : null)
-                    || !peopleOf(leg).equals(peopleOf(trip))) {
-                apart.add("#" + leg.getId() + (leg.getBus() != null ? " (xe " + leg.getBus().getLicensePlate() + ")" : ""));
-            }
-        }
-        if (apart.isEmpty()) {
-            return null;
-        }
-        return "Chuyến #" + trip.getId() + " thuộc vòng dự báo #" + trip.getForecastLoopId() + ": lượt "
-                + String.join(", ", apart) + " không còn cùng xe, cùng kíp với chuyến này — hãy sửa cả lượt đó, kẻo xe"
-                + " hay người kẹt ở bến xa.";
     }
 
     /** Các lượt khác của vòng chứa chuyến mà chưa bị hủy, theo giờ đi; chuyến ngoài vòng → rỗng. */
@@ -3307,5 +3279,61 @@ public class TripService {
             hours.computeIfAbsent(person.getUserId(), id -> getDrivingHoursForDate(person, day, null, ctx));
         }
         return hours;
+    }
+
+    // =========================================================================
+    // HỎI TRƯỚC KHI ĐỔI THEO — cho TripFollowUpService (2026-12-23)
+    // =========================================================================
+
+    /**
+     * Lưu form Sửa với chuyến {@code proposed} có bị từ chối không: đúng ba cổng của {@link #updateManualTrip(Trip)},
+     * cùng thứ tự, trả câu từ chối thay vì ném và không ghi gì; {@code null} = lưu được. proposed là bản nháp mang id
+     * của chuyến thật, nên các luật tự loại chính chuyến đó khi kiểm trùng giờ.
+     */
+    String saveRefusal(Trip proposed) {
+        try {
+            validateTripInput(proposed);
+            validateBusForTrip(proposed.getBus(), proposed, proposed.getId());
+            validateStaffForTrip(proposed, proposed.getId());
+            return null;
+        } catch (IllegalArgumentException e) {
+            return e.getMessage();
+        }
+    }
+
+    /**
+     * Xe đã nhận chuyến {@code taken}, nay nhận thêm {@code next}: chuỗi có liền ở bến của next không, và luật bảo trì
+     * cho CẢ KHỐI hai chuyến. validateBusForTrip chỉ xét một chuyến với km thật lúc này, nên không thấy km của taken,
+     * cũng không thấy ngày bảo trì rơi vào lúc xe chờ ở bến xa. Km ở đây là km thật, cộng mọi chuyến chưa xong của xe
+     * tới lúc chạy next (R2, R3) — chặt hơn cổng như mọi đề xuất của máy, nhưng không tính các chuyến sau đó.
+     */
+    String busFollowRefusal(Bus bus, Trip taken, Trip next) {
+        String note = busLocationNote(bus, next.getRoute(), next.getDepartureTime(), arrivalOf(next));
+        if (note != null) {
+            return "Lúc chuyến #" + next.getId() + " khởi hành, xe " + bus.getLicensePlate() + " không vừa lịch: " + note + ".";
+        }
+        boolean takenFirst = !taken.getDepartureTime().isAfter(next.getDepartureTime());
+        Trip first = takenFirst ? taken : next;
+        Trip last = takenFirst ? next : taken;
+        if (onPlannedMaintenanceDay(bus, first.getDepartureTime(), arrivalOf(last))) {
+            return plannedMaintenanceRefusal(bus);
+        }
+        LocalDateTime start = last.getDepartureTime();
+        LocalDateTime from = servicedBefore(bus, start) ? activeMaintenanceDate(bus).plusDays(1).atStartOfDay() : null;
+        double km = kmSinceMaintenanceAt(bus, start) + distanceOf(next)
+                + tripRepository.sumCommittedKmOfBus(bus, UNFINISHED_STATUSES, from, start.plusMinutes(1));
+        if (bus.reachesNearMaintenance(km)) {
+            return "Chạy cả hai chuyến thì xe " + bus.getLicensePlate() + " có " + Math.round(km)
+                    + " km từ lần bảo trì, chạm mốc 90% của ngưỡng " + Math.round(bus.getMaintenanceThreshold()) + " km.";
+        }
+        return null;
+    }
+
+    /** Cùng ý cho một người: chỉ có vị trí — bằng lái, trùng giờ và 8 giờ/ngày đã do {@link #saveRefusal} xét. */
+    String personFollowRefusal(Driver person, Trip next) {
+        String note = personLocationNote(person, next.getRoute(), next.getDepartureTime(), arrivalOf(next));
+        return note == null ? null
+                : "Lúc chuyến #" + next.getId() + " khởi hành, " + person.getUser().getFullName() + " không vừa lịch: "
+                        + note + ".";
     }
 }

@@ -13,6 +13,7 @@ import giang.com.BusManagement.domain.Station;
 import giang.com.BusManagement.domain.Trip;
 import giang.com.BusManagement.domain.TripStatus;
 import giang.com.BusManagement.domain.User;
+import giang.com.BusManagement.dto.TripFollowUpDto;
 import giang.com.BusManagement.repository.BusRepository;
 import giang.com.BusManagement.repository.BusTypeRepository;
 import giang.com.BusManagement.repository.RouteRepository;
@@ -68,6 +69,7 @@ class ForecastLoopServiceTest {
     @Autowired private RouteStationRepository routeStationRepository;
     @Autowired private StationRepository stationRepository;
     @Autowired private UserRepository userRepository;
+    @Autowired private TripFollowUpService tripFollowUpService;
     @Autowired private EntityManager em;
 
     private Station home;
@@ -520,11 +522,11 @@ class ForecastLoopServiceTest {
     }
 
     /**
-     * Vòng đã duyệt là chuyến thật: đổi xe một lượt được (xe hỏng — ĐV-3), lần lưu nhắc rằng lượt kia vẫn dùng xe
-     * cũ; tuyến, giờ vẫn khoá; Xuất phát từng lượt, còn Hủy thì theo cả vòng (không hủy riêng ở form Sửa).
+     * Vòng đã duyệt là chuyến thật: đổi xe một lượt được (xe hỏng — ĐV-3), rồi hỏi có đổi lượt kia, đang dùng xe
+     * cũ, theo không; tuyến, giờ vẫn khoá; Xuất phát từng lượt, còn Hủy thì theo cả vòng (không hủy riêng ở form Sửa).
      */
     @Test
-    void anApprovedLoopLeg_takesAnotherBus_withAWarningAboutTheOtherLeg() {
+    void anApprovedLoopLeg_takesAnotherBus_andTheOtherLegIsOfferedTheSameBus() {
         forecastLoopService.reconcile(LocalDateTime.now());
         flushAndClear();
         Long loopId = pendingLoops().keySet().iterator().next();
@@ -542,10 +544,18 @@ class ForecastLoopServiceTest {
         TripService.EditBaseline before = TripService.EditBaseline.of(companion);
         companion.setBus(busRepository.findAll().stream().filter(b -> "FL-B".equals(b.getLicensePlate()))
                 .findFirst().orElseThrow());
-        String warning = tripService.updateManualTrip(companion, before);
+        tripService.updateManualTrip(companion, before);
+        flushAndClear();
 
-        assertNotNull(warning);
-        assertTrue(warning.contains("lượt #" + legs.get(0).getId()) && warning.contains("không còn cùng xe"), warning);
+        List<TripFollowUpDto> lines = tripFollowUpService.after(companion.getId(), before);
+        assertEquals(1, lines.size(), "" + lines);
+        assertEquals(TripFollowUpDto.Kind.LOOP, lines.get(0).kind());
+        assertEquals(legs.get(0).getId(), lines.get(0).tripId());
+        assertNull(lines.get(0).refusal(), lines.get(0).refusal());
+        tripFollowUpService.apply(lines.get(0).token());
+        flushAndClear();
+        List<Trip> after = tripRepository.findByForecastLoopIdOrderByDepartureTimeAsc(loopId);
+        assertEquals(after.get(1).getBus(), after.get(0).getBus(), "cả vòng lại chung một xe");
     }
 
     /** Hủy một lượt của vòng chờ duyệt là Từ chối cả vòng: mọi lượt CANCELLED, và job không đề xuất lại khung đó. */

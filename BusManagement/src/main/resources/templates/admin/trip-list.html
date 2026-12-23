@@ -326,6 +326,45 @@
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
 
+        <!-- Chuyến sau thiếu xe, thiếu người vì lần sửa vừa rồi (TripFollowUpService). Mỗi dòng là một alert của
+             Bootstrap: "Để sau" chỉ đóng dòng đó (mã của nó rời form theo), không ghi gì. -->
+        <form th:if="${followUps != null and !followUps.isEmpty()}" method="post"
+            th:action="@{/admin/trip-management/trips/follow-up}">
+            <div th:each="f : ${followUps}" role="alert"
+                class="follow-up alert alert-warning fade show glass-card border-warning border-opacity-25">
+                <input type="hidden" name="tokens" th:value="${f.token}">
+                <div class="fw-semibold">
+                    <i class="bi bi-arrow-repeat me-1"></i>
+                    <span th:text="|Chuyến #${f.tripId} · ${#temporals.format(f.departure, 'HH:mm dd/MM')} · ${f.from} → ${f.to}|"></span>
+                </div>
+                <div class="mt-1" th:switch="${f.kind.name()}">
+                    <span th:case="'LOOP'"
+                        th:text="|Cùng vòng dự báo với chuyến #${f.sourceId} vừa sửa, nhưng đang ghi: ${f.current}.|"></span>
+                    <span th:case="*"
+                        th:text="|Đang ghi ${f.current}, nhưng theo lịch mới thì không có ở ${f.from} lúc đó.|"></span>
+                </div>
+                <div class="mt-1" th:if="${f.refusal == null}">
+                    <span th:text="|Đổi sang ${f.replacement}?|"></span>
+                    <span th:if="${f.newSeats != f.seats}" th:text="|Số ghế mở bán: ${f.seats} → ${f.newSeats}.|"></span>
+                </div>
+                <div class="mt-1" th:unless="${f.refusal == null}">
+                    <span th:if="${f.replacement != null}" th:text="|Không đổi ngay sang ${f.replacement} được.|"></span>
+                    <span th:text="${f.refusal}"></span>
+                </div>
+                <div class="mt-2 d-flex gap-2">
+                    <button th:if="${f.refusal == null}" type="submit" name="apply" th:value="${f.token}"
+                        class="btn btn-sm btn-warning">Đổi ngay</button>
+                    <a th:if="${f.refusal != null and f.replacement != null}" class="btn btn-sm btn-warning"
+                        th:href="@{/admin/trip-management/trips/edit/{id}(id=${f.sourceId})}"
+                        th:text="${f.kind.name() == 'BUS' ? 'Chọn xe khác' : (f.kind.name() == 'PERSON' ? 'Chọn người khác' : 'Chọn xe, kíp khác')}"></a>
+                    <a th:if="${f.replacement == null}" class="btn btn-sm btn-warning"
+                        th:href="@{/admin/trip-management/trips/edit/{id}(id=${f.tripId})}"
+                        th:text="|Sửa chuyến #${f.tripId}|"></a>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="alert">Để sau</button>
+                </div>
+            </div>
+        </form>
+
         <!-- Filter Bar -->
         <div class="glass-card mb-4 p-3 d-flex flex-wrap justify-content-between align-items-center">
             <div class="d-flex align-items-center gap-2 text-muted">
@@ -408,6 +447,9 @@
                                 <div th:if="${trip.bus != null}" class="fw-medium">
                                     <span th:text="${trip.bus.licensePlate}"></span>
                                 </div>
+                                <span th:if="${misplaced[trip.id]?.busAt != null}"
+                                    class="badge bg-warning-subtle text-warning-emphasis mt-1"
+                                    th:title="|Theo lịch, lúc khởi hành xe đang ở ${misplaced[trip.id].busAt}|">⚠ Xe không ở bến đi</span>
                                 <span th:unless="${trip.bus != null}" class="badge bg-light text-secondary border">Chưa
                                     gán</span>
                             </td>
@@ -415,6 +457,9 @@
                                 <div th:if="${trip.driver != null}">
                                     <span class="fw-medium" th:text="${trip.driver.user.fullName}"></span>
                                 </div>
+                                <span th:if="${misplaced[trip.id] != null and !misplaced[trip.id].people.isEmpty()}"
+                                    class="badge bg-warning-subtle text-warning-emphasis mt-1"
+                                    th:title="|Theo lịch, lúc khởi hành: ${#strings.listJoin(misplaced[trip.id].people, ', ')}|">⚠ Người không ở bến đi</span>
                                 <span th:unless="${trip.driver != null}" class="text-muted fst-italic fs-6">Chưa
                                     gán</span>
                             </td>

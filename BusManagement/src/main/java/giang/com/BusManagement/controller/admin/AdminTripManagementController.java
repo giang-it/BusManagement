@@ -2,6 +2,7 @@ package giang.com.BusManagement.controller.admin;
 
 import giang.com.BusManagement.domain.*;
 import giang.com.BusManagement.repository.*;
+import giang.com.BusManagement.service.TripFollowUpService;
 import giang.com.BusManagement.service.TripService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
@@ -25,6 +26,7 @@ public class AdminTripManagementController {
     private final BusRepository busRepository;
     private final DriverRepository driverRepository;
     private final TripService tripService;
+    private final TripFollowUpService tripFollowUpService;
 
     // ==================== DANH SÁCH TRIPS ====================
 
@@ -63,9 +65,12 @@ public class AdminTripManagementController {
         return "admin/trip-list";
     }
 
+    /** Bảng chuyến, kèm nhãn "không ở bến đi" của các chuyến sắp chạy (TripFollowUpService.misplaced). */
     private void showTripList(Model model, TripStatus status, int windowDays) {
         LocalDateTime since = LocalDate.now().minusDays(windowDays).atStartOfDay();
-        populateTripList(model, tripService.getTripsForList(status, since));
+        List<Trip> trips = tripService.getTripsForList(status, since);
+        populateTripList(model, trips);
+        model.addAttribute("misplaced", tripFollowUpService.misplaced(trips, status == null));
         model.addAttribute("windowDays", windowDays);
         model.addAttribute("windowDaysOptions", FINISHED_WINDOW_DAYS_OPTIONS);
     }
@@ -513,6 +518,9 @@ public class AdminTripManagementController {
             if (warning != null) {
                 redirectAttributes.addFlashAttribute("warning", warning);
             }
+            // Vừa đổi xe hay đổi người: chuyến nào của họ sau đó thiếu xe, thiếu người thì hỏi có đổi theo luôn không.
+            redirectAttributes.addFlashAttribute("followUps",
+                    tripFollowUpService.after(existingTrip.getId(), before));
             return "redirect:/admin/trip-management/trips";
 
         } catch (IllegalStateException e) {
@@ -525,6 +533,40 @@ public class AdminTripManagementController {
         } catch (Exception e) {
             redirectAttributes.addFlashAttribute("error", "Lỗi: " + e.getMessage());
             return "redirect:/admin/trip-management/trips/edit/" + trip.getId();
+        }
+    }
+
+    /**
+     * Nút "Đổi ngay" của hộp nhắc hiện sau khi lưu form Sửa. Mọi luật được hỏi lại trong TripFollowUpService.apply();
+     * không còn đổi được thì chuyến đó giữ nguyên và hộp hiện lại kèm lý do. "Để sau" chỉ đóng dòng, không gọi vào đây.
+     *
+     * @param apply  mã của dòng vừa bấm
+     * @param tokens mã của mọi dòng đang mở, để các dòng còn lại hiện tiếp sau khi trang tải lại
+     */
+    @PostMapping("/trips/follow-up")
+    public String applyFollowUp(@RequestParam String apply,
+            @RequestParam(required = false) List<String> tokens,
+            RedirectAttributes redirectAttributes) {
+        List<String> open = tokens != null ? tokens : List.of();
+        try {
+            TripFollowUpService.Applied applied = tripFollowUpService.apply(apply);
+            redirectAttributes.addFlashAttribute("success", applied.message());
+            if (applied.warning() != null) {
+                redirectAttributes.addFlashAttribute("warning", applied.warning());
+            }
+            redirectAttributes.addFlashAttribute("followUps", tripFollowUpService.remaining(open, applied.next()));
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("error", "Chưa đổi được: " + e.getMessage());
+            redirectAttributes.addFlashAttribute("followUps", stillOpen(open));
+        }
+        return "redirect:/admin/trip-management/trips";
+    }
+
+    private List<giang.com.BusManagement.dto.TripFollowUpDto> stillOpen(List<String> tokens) {
+        try {
+            return tripFollowUpService.refresh(tokens);
+        } catch (IllegalArgumentException e) {
+            return List.of(); // mã hỏng trong một POST tự chế
         }
     }
 
