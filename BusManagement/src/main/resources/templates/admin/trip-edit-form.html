@@ -95,10 +95,10 @@
                                  loại, xe đúng loại tuyến được xếp đầu và đánh ★. Kèm sức chứa vì ô
                                  "Tổng số ghế" bên dưới phải vừa xe được chọn (luật #22). -->
                             <input type="hidden" name="busId" th:if="${crewLock != null}" th:value="${trip.bus?.id}">
-                            <select name="busId" class="form-select" required th:disabled="${crewLock != null}"
+                            <select id="busSelect" name="busId" class="form-select" required th:disabled="${crewLock != null}"
                                 th:with="preferredType=${trip.route?.suitableBusType}">
                                 <option value="">-- Chọn xe --</option>
-                                <option th:each="bus : ${buses}" th:value="${bus.id}"
+                                <option th:each="bus : ${buses}" th:value="${bus.id}" th:data-capacity="${bus.busType?.capacity}"
                                     th:text="${bus.licensePlate
                                             + (bus.busType != null ? ' (' + bus.busType.typeName + ' · ' + bus.busType.capacity + ' chỗ)' : ' (Không rõ loại)')
                                             + (preferredType != null and bus.busType != null and bus.busType.id == preferredType.id ? ' ★ đúng loại tuyến' : '') + (busNotes[bus.id] != null ? ' — ⚠ ' + busNotes[bus.id] : '')}"
@@ -198,7 +198,7 @@
                             <label class="form-label">
                                 <i class="fas fa-chair"></i> Tổng số ghế <span class="text-danger">*</span>
                             </label>
-                            <input type="number" name="totalSeats" class="form-control" required min="1" max="100"
+                            <input type="number" id="totalSeatsInput" name="totalSeats" class="form-control" required min="1" max="100"
                                 th:value="${trip.totalSeats}">
                             <div class="form-text">
                                 Đã bán: <strong th:text="${trip.ticketsSold}"></strong> ghế
@@ -374,6 +374,21 @@
 
         document.querySelector('[name="departureTime"]').addEventListener('change', updateCoDriverSection);
         document.querySelector('[name="arrivalTimeExpected"]').addEventListener('change', updateCoDriverSection);
+
+        // ── Đổi xe thì số ghế theo số chỗ của xe mới, như form Tạo (lỗi #47) ─────
+        // Ô vẫn sửa được: bán ít ghế hơn số chỗ là hợp lệ. Chọn lại xe cũ thì trả về số ghế đang lưu.
+        const busSelect = document.getElementById('busSelect');
+        const totalSeatsInput = document.getElementById('totalSeatsInput');
+        const savedBusId = busSelect.value;
+        const savedSeats = totalSeatsInput.value;
+        busSelect.addEventListener('change', function () {
+            const capacity = busSelect.selectedOptions[0].dataset.capacity;
+            if (busSelect.value === savedBusId) {
+                totalSeatsInput.value = savedSeats;
+            } else if (capacity) {
+                totalSeatsInput.value = capacity;
+            }
+        });
 
         // ── Validate trùng tài xế trước khi submit ───────────────────────────────
         function validateNoDriverConflict() {

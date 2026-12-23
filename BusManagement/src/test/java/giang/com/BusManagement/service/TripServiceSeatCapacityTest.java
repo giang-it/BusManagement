@@ -27,6 +27,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -222,8 +223,64 @@ class TripServiceSeatCapacityTest {
     }
 
     // =====================================================================
+    // Đổi xe ở form Sửa chuyến (lỗi #47)
+    // =====================================================================
+
+    @Test
+    void changingToABiggerBus_withoutChangingTheSeats_isSavedWithAWarning() {
+        Trip trip = activeTrip(bus22, 22);
+
+        String warning = saveEdit(trip, bus50, 22);
+
+        assertTrue(warning != null && warning.contains("50 chỗ") && warning.contains("22 ghế"), "" + warning);
+        Trip saved = tripRepository.findById(trip.getId()).orElseThrow();
+        assertEquals(bus50.getId(), saved.getBus().getId());
+        assertEquals(22, saved.getTotalSeats(), "nhắc chứ không tự đổi số ghế của Admin");
+    }
+
+    /** Đối trọng: chỉ nhắc khi vừa đổi xe và còn dư chỗ — không làm phiền lần lưu nào khác. */
+    @Test
+    void noSeatWarning_whenTheSeatsFillTheNewBus_orTheBusIsUnchanged_orItsCapacityIsUnknown() {
+        assertNull(saveEdit(activeTrip(bus22, 22), bus50, 50), "mở bán đủ chỗ của xe mới");
+        departure = departure.plusDays(1);
+        assertNull(saveEdit(activeTrip(bus50, 50), bus50, 45), "không đổi xe: bán ít hơn là chủ ý");
+        departure = departure.plusDays(1);
+        assertNull(saveEdit(activeTrip(bus22, 22), untypedBus, 22), "xe không có loại thì không biết sức chứa");
+    }
+
+    @Test
+    void theBusList_leavesOutBusesSmallerThanTheTicketsSold_butKeepsAnExactFit() {
+        Trip trip = activeTrip(bus50, 50);
+        trip.setTicketsSold(23);
+        List<Long> offered = offeredBuses(trip);
+        assertFalse(offered.contains(bus22.getId()), "23 vé không vừa xe 22 chỗ: " + offered);
+        assertTrue(offered.containsAll(List.of(bus50.getId(), untypedBus.getId())), "" + offered);
+
+        trip.setTicketsSold(22);
+        assertTrue(offeredBuses(trip).contains(bus22.getId()), "22 vé vừa đúng xe 22 chỗ");
+    }
+
+    // =====================================================================
     // Helpers
     // =====================================================================
+
+    private Trip activeTrip(Bus bus, int seats) {
+        Trip trip = tripFor(bus, seats);
+        trip.setStatus(TripStatus.ACTIVE);
+        return tripRepository.save(trip);
+    }
+
+    private String saveEdit(Trip trip, Bus bus, int seats) {
+        TripService.EditBaseline before = TripService.EditBaseline.of(trip);
+        trip.setBus(bus);
+        trip.setTotalSeats(seats);
+        return tripService.updateManualTrip(trip, before);
+    }
+
+    private List<Long> offeredBuses(Trip trip) {
+        return tripService.getAvailableBusesForTrip(tripRepository.saveAndFlush(trip).getId()).stream()
+                .map(Bus::getId).toList();
+    }
 
     private Trip tripFor(Bus bus, int seats) {
         Trip trip = new Trip();

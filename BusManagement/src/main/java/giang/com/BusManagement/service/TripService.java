@@ -1663,8 +1663,7 @@ public class TripService {
      * findBestAvailableBus() (AI) dùng để chọn xe đầu tiên. (Đến 2026-09-24 AI còn
      * lọc cứng theo loại; chủ dự án chốt AI cũng coi loại xe là gợi ý — mục #26.)
      *
-     * Không lọc theo sức chứa: ở form Sửa số ghế sửa được cùng lúc; ở màn Duyệt,
-     * approveTrip() đặt số ghế theo xe được chọn nên xe nào cũng hợp với luật #22.
+     * Theo sức chứa chỉ bỏ xe ít chỗ hơn SỐ VÉ ĐÃ BÁN (lỗi #47): số ghế thì sửa được, hoặc đặt theo xe.
      */
     public List<Bus> getAvailableBusesForTrip(Long tripId) {
         Trip trip = tripRepository.findById(tripId)
@@ -1684,6 +1683,7 @@ public class TripService {
                 : 0.0;
 
         return busRepository.findByStatus(BusStatus.READY).stream()
+                .filter(bus -> seatCapacityOf(bus) == null || seatCapacityOf(bus) >= trip.getTicketsSold())
                 .filter(bus -> !isBusBusy(bus, windowStart, windowEnd, tripId))
                 .filter(bus -> !onPlannedMaintenanceDay(bus, departure, arrival)) // CT7d: cùng hai luật bảo trì của validator
                 .filter(bus -> !bus.reachesNearMaintenance(kmSinceMaintenanceAt(bus, departure) + tripDistance))
@@ -3023,7 +3023,7 @@ public class TripService {
      * Lưu form Sửa (lỗi #37, #38): luật chuyến bị ràng buộc, rồi phần chung {@link #updateManualTrip(Trip)}. Luật được
      * kiểm dưới khoá dòng chuyến (cùng khoá với F-1) và TRƯỚC khi ghi gì: một vé vừa bán chen vào cũng biến chuyến
      * tự do thành chuyến bị ràng buộc. Trả cảnh báo khi một lượt của vòng đã duyệt không còn cùng xe, cùng kíp với
-     * các lượt kia.
+     * các lượt kia, và khi vừa đổi sang một xe còn dư chỗ (lỗi #47).
      *
      * @param before bản chụp lúc nạp chuyến, trước khi các ô của form được chép vào {@code existingTrip}
      */
@@ -3033,9 +3033,10 @@ public class TripService {
         if (refusal != null) {
             throw new IllegalArgumentException(refusal);
         }
-        String warning = updateManualTrip(existingTrip);
-        String loopWarning = loopCrewWarning(existingTrip);
-        return warning == null ? loopWarning : loopWarning == null ? warning : warning + " " + loopWarning;
+        String warnings = java.util.stream.Stream.of(updateManualTrip(existingTrip),
+                unsoldSeatsWarning(existingTrip, before), loopCrewWarning(existingTrip))
+                .filter(java.util.Objects::nonNull).collect(Collectors.joining(" "));
+        return warnings.isEmpty() ? null : warnings;
     }
 
     private String boundTripChangeRefusal(Trip trip, EditBaseline before, int ticketsSold) {
@@ -3272,6 +3273,20 @@ public class TripService {
         if (trip.getPrice() == null || trip.getPrice().signum() < 0) {
             throw new IllegalArgumentException("Giá vé bắt buộc và không được âm!");
         }
+    }
+
+    /**
+     * Lỗi #47: vừa ĐỔI xe mà số ghế mở bán ít hơn số chỗ của xe mới thì nhắc. Bán ít hơn sức chứa vẫn là quyết định hợp
+     * lệ (#22), và ở đây không biết được Admin cố ý hay quên sửa ô số ghế, nên nhắc chứ không chặn, không tự đổi số.
+     */
+    private static String unsoldSeatsWarning(Trip trip, EditBaseline before) {
+        Integer capacity = seatCapacityOf(trip.getBus());
+        if (capacity == null || trip.getTotalSeats() >= capacity
+                || java.util.Objects.equals(before.busId(), trip.getBus().getId())) {
+            return null;
+        }
+        return "Xe " + trip.getBus().getLicensePlate() + " có " + capacity + " chỗ nhưng chuyến chỉ mở bán "
+                + trip.getTotalSeats() + " ghế. Nếu không cố ý, hãy sửa lại số ghế.";
     }
 
     /**
