@@ -67,6 +67,7 @@ public class AdminRouteController {
 
             model.addAttribute("route", route);
             model.addAttribute("selectedStationIds", selectedStationIds);
+            model.addAttribute("stopsLock", routeService.stopsLockReason(id)); // lỗi #43: null = còn đổi được
             addFormOptions(model);
             return "admin/route/route-form";
         } catch (Exception e) {

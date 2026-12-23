@@ -110,7 +110,7 @@ class RouteServiceDistanceWarningTest {
         tripOnRoute(TripStatus.DEPARTED);
 
         assertNull(routeService.updateRoute(route.getId(), form(120.0), stops),
-                "sửa thời lượng/lộ trình mà giữ nguyên km thì odometer không bị ảnh hưởng");
+                "sửa thời lượng mà giữ nguyên km thì odometer không bị ảnh hưởng");
     }
 
     @Test

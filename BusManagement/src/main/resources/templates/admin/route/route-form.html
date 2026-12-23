@@ -73,9 +73,14 @@
                             <hr class="my-4">
                             <div class="d-flex justify-content-between align-items-center mb-3">
                                 <h5 class="text-muted mb-0"><i class="bi bi-geo-alt"></i> Lộ Trình (Các Trạm Dừng)</h5>
-                                <button type="button" class="btn btn-sm btn-outline-primary" id="addStopBtn">
+                                <button type="button" class="btn btn-sm btn-outline-primary" id="addStopBtn"
+                                    th:if="${stopsLock == null}">
                                     <i class="bi bi-plus-circle"></i> Thêm Trạm Dừng
                                 </button>
+                            </div>
+                            <!-- Lỗi #43: tuyến đã có chuyến thì lộ trình chỉ đọc. Chặn thật ở RouteService.updateRoute(). -->
+                            <div class="alert alert-warning small" id="stopsLock" th:if="${stopsLock != null}">
+                                <i class="bi bi-lock-fill"></i> <span th:text="${stopsLock}"></span>
                             </div>
                             <div class="alert alert-light border small">
                                 <i class="bi bi-info-circle"></i>
@@ -87,13 +92,15 @@
                             <div id="stopList">
                                 <div class="input-group mb-2 stop-row" th:each="stationId : ${selectedStationIds}">
                                     <span class="input-group-text stop-index" style="min-width: 3.5rem;"></span>
-                                    <select class="form-select" name="stationIds" required>
+                                    <!-- Ô bị khoá (disabled) không được gửi đi, nên gửi kèm giá trị cũ bằng ô ẩn. -->
+                                    <input type="hidden" name="stationIds" th:if="${stopsLock != null}" th:value="${stationId}">
+                                    <select class="form-select" name="stationIds" required th:disabled="${stopsLock != null}">
                                         <option value="">-- Chọn bến xe --</option>
                                         <option th:each="s : ${stations}" th:value="${s.id}" th:text="${s.stationName}"
                                             th:selected="${s.id == stationId}"></option>
                                     </select>
                                     <button type="button" class="btn btn-outline-danger remove-stop"
-                                        title="Xóa trạm này"><i class="bi bi-x-lg"></i></button>
+                                        th:if="${stopsLock == null}" title="Xóa trạm này"><i class="bi bi-x-lg"></i></button>
                                 </div>
                             </div>
 
@@ -136,7 +143,8 @@
                     row.querySelector('.stop-index').textContent = (i + 1);
                 });
                 rows.forEach(row => {
-                    row.querySelector('.remove-stop').disabled = rows.length <= MIN_STOPS;
+                    const btn = row.querySelector('.remove-stop');
+                    if (btn) btn.disabled = rows.length <= MIN_STOPS;
                 });
             }
 
@@ -145,7 +153,8 @@
                 refresh();
             }
 
-            document.getElementById('addStopBtn').addEventListener('click', addRow);
+            // Lộ trình bị khoá (lỗi #43) thì không có nút thêm, nút xóa.
+            document.getElementById('addStopBtn')?.addEventListener('click', addRow);
 
             stopList.addEventListener('click', event => {
                 const btn = event.target.closest('.remove-stop');

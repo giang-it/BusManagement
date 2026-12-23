@@ -242,8 +242,8 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
 
        /**
         * Kiểm tra tuyến đã từng được dùng cho bất kỳ chuyến đi nào chưa.
-        * Dùng bởi RouteService.deleteRoute() để chặn xóa tuyến đã có lịch sử vận
-        * hành — cùng nguyên tắc với existsByBusId() ở BusService.deleteBus().
+        * Dùng bởi RouteService.deleteRoute() (chặn xóa) và stopsLockReason() (khoá
+        * lộ trình, lỗi #43) — cùng nguyên tắc với existsByBusId() ở deleteBus().
         */
        boolean existsByRouteId(Long routeId);
 

@@ -97,10 +97,9 @@ public class RouteService {
      * BusService cho chúng. Field nào thêm vào Route mà Admin sửa được thì phải
      * được chép ở đây, nếu không mỗi lần sửa tuyến giá trị sẽ mất im lặng.
      *
-     * Lộ trình: xoá toàn bộ RouteStation cũ rồi dựng lại. Khoá chính của
-     * RouteStation là tổ hợp (routeId, stationId) nên không thể "sửa" stationId
-     * của một bản ghi — đổi trạm thực chất là xoá dòng cũ + thêm dòng mới; flush()
-     * giữa hai bước để dòng mới không đụng dòng cũ trong cùng transaction.
+     * Lộ trình: chỉ ghi khi thật sự đổi và tuyến chưa có chuyến (lỗi #43, {@link #stopsLockReason}).
+     * Khoá chính của RouteStation là tổ hợp (routeId, stationId) nên đổi trạm là xoá toàn bộ dòng cũ
+     * rồi dựng lại; flush() giữa hai bước để dòng mới không đụng dòng cũ trong cùng transaction.
      *
      * CẢNH BÁO, không chặn (mục Group C(c), chủ dự án chốt 2026-09-23): nếu quãng
      * đường ĐỔI trong lúc tuyến còn chuyến DEPARTED, số km mới sẽ được cộng vào
@@ -120,6 +119,7 @@ public class RouteService {
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy tuyến với ID: " + id));
 
         validateRoute(form, stationIds);
+        boolean stopsChanged = stopsChanged(id, stationIds); // lỗi #43: ném nếu lộ trình đổi mà đã bị khoá
 
         // Đọc TRƯỚC khi chép field: cần số km cũ để biết quãng đường có thật sự đổi.
         String warning = null;
@@ -139,14 +139,14 @@ public class RouteService {
         existing.setSuitableBusType(form.getSuitableBusType());
         existing.setHolidayFlow(form.getHolidayFlow());
 
-        // Buông tham chiếu tới collection cũ trước khi xoá các dòng của nó, y như
-        // saveRoute() trước đây (merge với routeStations = null): cascade = ALL
-        // không có orphanRemoval nên việc xoá phải làm tường minh qua repository.
-        existing.setRouteStations(null);
-        routeStationRepository.deleteAll(routeStationRepository.findByRouteIdOrderByStopOrderAsc(id));
-        routeStationRepository.flush();
-
-        rebuildStops(existing, stationIds);
+        if (stopsChanged) {
+            // Buông tham chiếu tới collection cũ trước khi xoá các dòng của nó: cascade = ALL
+            // không có orphanRemoval nên việc xoá phải làm tường minh qua repository.
+            existing.setRouteStations(null);
+            routeStationRepository.deleteAll(routeStationRepository.findByRouteIdOrderByStopOrderAsc(id));
+            routeStationRepository.flush();
+            rebuildStops(existing, stationIds);
+        }
 
         return warning;
     }
@@ -242,5 +242,45 @@ public class RouteService {
                         && Objects.equals(other.getDepartureStation().getId(), to.getId())
                         && Objects.equals(other.getDestinationStation().getId(), from.getId()))
                 .toList();
+    }
+
+    // ── Lỗi #43 (ruling 2026-12-22, cách (a)) — đặt ở cuối lớp để không xê dịch số dòng mà Bài 03 đang trích ──
+
+    /**
+     * Vì sao lộ trình (danh sách bến và thứ tự) của tuyến bị khoá ở form Sửa; {@code null} nếu còn đổi được.
+     *
+     * Chuyến không lưu bến: nhãn của chuyến, vị trí xe và người (LocationRule), cặp tuyến của lịch thường lệ và
+     * chuỗi dự báo đều suy từ lộ trình của tuyến. Đổi bến của tuyến đã có chuyến vì vậy viết lại cả lịch sử lẫn
+     * chuyến đang bán — thực chất là xoá tuyến cũ rồi tạo tuyến mới dưới cùng id. Nên điều kiện khoá là ĐÚNG điều
+     * kiện của {@link #deleteRoute}: mọi chuyến chưa xoá mềm, ở bất kỳ trạng thái nào. Khoá cả bến giữa, không
+     * chỉ hai đầu. Quãng đường, thời lượng, loại xe, hướng dòng khách không thuộc luật này.
+     *
+     * Form hỏi hàm này để khoá ô (lớp không-mời); {@link #updateRoute} hỏi lại trước khi lưu (lớp chặn thật).
+     */
+    public String stopsLockReason(Long routeId) {
+        if (!tripRepository.existsByRouteId(routeId)) {
+            return null;
+        }
+        return "Không đổi được lộ trình của tuyến này vì đã có chuyến xe sử dụng: các chuyến cũ, chuyến đang bán và vé"
+                + " đã bán sẽ đổi theo. Muốn chạy lộ trình khác thì hãy tạo tuyến mới.";
+    }
+
+    /**
+     * Lộ trình form gửi lên có khác lộ trình đang lưu không (so cả thứ tự).
+     *
+     * @throws IllegalArgumentException nếu khác mà lộ trình đã bị khoá
+     */
+    private boolean stopsChanged(Long routeId, List<Long> stationIds) {
+        List<Long> saved = routeStationRepository.findByRouteIdOrderByStopOrderAsc(routeId).stream()
+                .map(stop -> stop.getId().getStationId())
+                .toList();
+        if (saved.equals(stationIds)) {
+            return false;
+        }
+        String lock = stopsLockReason(routeId);
+        if (lock != null) {
+            throw new IllegalArgumentException(lock);
+        }
+        return true;
     }
 }
