@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
@@ -87,17 +88,26 @@ public class AdminTripController {
         if (!isAutoAssigned) {
             // MANUAL MODE: Chỉ load danh sách khi AI không tự phân công được
             List<Driver> availableDrivers = tripService.getAvailableDriversForTrip(id);
+            List<Driver> availableAssistants = tripService.getAvailableAssistantsForTrip(id);
             model.addAttribute("availableBuses", tripService.getAvailableBusesForTrip(id));
             model.addAttribute("availableDrivers", availableDrivers);
             // Phụ xe không trực tiếp lái xe nên dùng danh sách riêng, không áp ràng buộc
             // giờ lái tối đa 8h/ngày (xem TripService.getAvailableAssistantsForTrip)
-            model.addAttribute("availableAssistants", tripService.getAvailableAssistantsForTrip(id));
+            model.addAttribute("availableAssistants", availableAssistants);
+            // Lỗi #44: giờ lái của NGÀY chuyến chạy, theo đúng luật 8h/ngày, thay cho giờ nền mock
+            Map<Long, Double> drivingHours = tripService.drivingHoursOnDepartureDay(trip,
+                    Stream.concat(availableDrivers.stream(), availableAssistants.stream()).toList());
+            model.addAttribute("drivingHours", drivingHours);
             // Vị trí (route pairs CT5b, CM-5 cách B): vẫn mời mọi lựa chọn hợp lệ, ai ở bến khác có ghi chú
             Map<Long, String> personNotes = tripService.personLocationNotes(trip);
             model.addAttribute("busNotes", tripService.busLocationNotes(trip));
             model.addAttribute("personNotes", personNotes);
-            model.addAttribute("approveDriversForJs", toDriverOptionsForJs(availableDrivers, personNotes));
+            model.addAttribute("approveDriversForJs", toDriverOptionsForJs(availableDrivers, personNotes, drivingHours));
+        } else {
+            model.addAttribute("drivingHours", tripService.drivingHoursOnDepartureDay(trip,
+                    Stream.concat(Stream.of(trip.getDriver()), trip.getCoDrivers().stream()).toList()));
         }
+        model.addAttribute("tripDay", trip.getDepartureTime().toLocalDate());
 
         return "admin/approve-form";
     }
@@ -114,16 +124,17 @@ public class AdminTripController {
      * Cùng khuôn với driversForJs ở AdminTripManagementController.showEditTripForm()
      * — màn sửa chuyến làm đúng nhiệm vụ này từ đầu, approve-form chỉ bị sót.
      *
-     * Các khoá dưới đây (thêm "note" — vị trí, CT5b) là đúng những gì JS đọc (approve-form.html); giữ nguyên tên
-     * khoá totalDrivingHours24h và giá trị thô của nó để dropdown tài xế phụ hiển
-     * thị cùng số giờ với dropdown tài xế chính ngay phía trên.
+     * Các khoá dưới đây (thêm "note" — vị trí, CT5b) là đúng những gì JS đọc (approve-form.html); "drivingHours"
+     * lấy từ cùng bản đồ giờ lái với dropdown tài xế chính ngay phía trên, nên hai
+     * dropdown hiển thị cùng số giờ (lỗi #44).
      */
-    private List<Map<String, Object>> toDriverOptionsForJs(List<Driver> drivers, Map<Long, String> personNotes) {
+    private List<Map<String, Object>> toDriverOptionsForJs(List<Driver> drivers, Map<Long, String> personNotes,
+            Map<Long, Double> drivingHours) {
         return drivers.stream().map(d -> {
             Map<String, Object> map = new HashMap<>();
             map.put("userId", d.getUserId());
             map.put("fullName", d.getUser() != null ? d.getUser().getFullName() : "ID: " + d.getUserId());
-            map.put("totalDrivingHours24h", d.getTotalDrivingHours24h());
+            map.put("drivingHours", drivingHours.get(d.getUserId()));
             map.put("note", personNotes.get(d.getUserId())); // CT5b: ghi chú vị trí, null = ở bến đi
             return map;
         }).toList();

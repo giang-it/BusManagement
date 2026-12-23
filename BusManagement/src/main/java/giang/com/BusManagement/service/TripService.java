@@ -3273,4 +3273,24 @@ public class TripService {
             throw new IllegalArgumentException("Giá vé bắt buộc và không được âm!");
         }
     }
+
+    /**
+     * Lỗi #44: giờ lái đã xếp của từng người (theo userId) trong NGÀY KHỞI HÀNH của chuyến, kể cả chuyến này nếu người
+     * đó đang được gán lái — con số mà luật 8h/ngày so. Màn Duyệt trước đây in thẳng giờ nền mock
+     * (totalDrivingHours24h), vốn chỉ tính cho hôm nay. Luật tính giờ vẫn là {@link #sumDrivingHours}; lịch của cả
+     * ngày được nạp bằng MỘT câu SQL, không hỏi DB cho từng người (bài học lỗi #35). Không dùng
+     * buildAvailabilityContext(): nó còn tra vị trí từng xe, từng người, mà giờ lái không cần (đo: chậm thêm 2 giây).
+     */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, Double> drivingHoursOnDepartureDay(Trip trip, java.util.Collection<Driver> people) {
+        LocalDateTime day = trip.getDepartureTime().toLocalDate().atStartOfDay();
+        AvailabilityContext ctx = new AvailabilityContext(tripRepository.findScheduleForAvailability(
+                List.of(TripStatus.PENDING_APPROVAL, TripStatus.ACTIVE, TripStatus.DEPARTED, TripStatus.COMPLETED),
+                day, day.plusDays(1)));
+        java.util.Map<Long, Double> hours = new java.util.HashMap<>();
+        for (Driver person : people) {
+            hours.computeIfAbsent(person.getUserId(), id -> getDrivingHoursForDate(person, day, null, ctx));
+        }
+        return hours;
+    }
 }

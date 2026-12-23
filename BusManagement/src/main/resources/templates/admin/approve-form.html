@@ -121,7 +121,7 @@
                         th:text="${trip.bus.busType != null ? trip.bus.busType.typeName : 'Không rõ loại'}"></span>
                 </div>
                 <div class="col-auto">
-                    <span class="badge bg-success constraint-badge">✔ READY</span>
+                    <span class="badge bg-secondary constraint-badge" th:text="${trip.bus.status}"></span>
                     <span class="badge bg-info constraint-badge ms-1"
                         th:text="${#numbers.formatDecimal(trip.bus.kmSinceLastMaintenance, 0, 'COMMA', 0, 'POINT') + ' km từ bảo trì'}"></span>
                     <span th:if="${trip.bus.needsMaintenance()}"
@@ -139,11 +139,13 @@
                     <span class="text-muted ms-2" th:text="'— Bằng (' + ${trip.driver.licenseNumber} + ')'"></span>
                 </div>
                 <div class="col-auto">
-                    <span class="badge bg-success constraint-badge">✔ Bằng còn hạn</span>
-                    <span class="badge bg-info constraint-badge ms-1"
-                        th:text="${trip.driver.totalDrivingHours24h + 'h đã lái hôm nay'}"></span>
-                    <span class="badge bg-success constraint-badge ms-1">✔ &lt; 8h/ngày</span>
-                    <span class="badge bg-success constraint-badge ms-1">✔ Không bận</span>
+                    <!-- Lỗi #44: mỗi nhãn đọc đúng thứ mà luật kiểm, vào ngày chuyến chạy; không còn dấu ✔ ghi cứng. -->
+                    <span class="badge constraint-badge" th:with="valid=${trip.driver.isLicenseValid(tripDay)}"
+                        th:classappend="${valid ? 'bg-success' : 'bg-danger'}"
+                        th:text="${valid ? '✔ Bằng còn hạn' : '⚠ Bằng hết hạn'}"></span>
+                    <span class="badge constraint-badge ms-1"
+                        th:classappend="${drivingHours[trip.driver.userId] <= 8 ? 'bg-success' : 'bg-danger'}"
+                        th:text="${'Ngày ' + #temporals.format(tripDay, 'dd/MM') + ': lái ' + #numbers.formatDecimal(drivingHours[trip.driver.userId], 1, 'COMMA', 1, 'POINT') + 'h / 8h'}"></span>
                 </div>
             </div>
         </div>
@@ -159,9 +161,12 @@
                     <span class="text-muted ms-2" th:text="'— Bằng (' + ${cd.licenseNumber} + ')'"></span>
                 </div>
                 <div class="col-auto">
-                    <span class="badge bg-success constraint-badge">✔ Bằng còn hạn</span>
-                    <span class="badge bg-info constraint-badge ms-1"
-                        th:text="${(cd.totalDrivingHours24h != null ? cd.totalDrivingHours24h : 0) + 'h đã lái hôm nay'}"></span>
+                    <span class="badge constraint-badge" th:with="valid=${cd.isLicenseValid(tripDay)}"
+                        th:classappend="${valid ? 'bg-success' : 'bg-danger'}"
+                        th:text="${valid ? '✔ Bằng còn hạn' : '⚠ Bằng hết hạn'}"></span>
+                    <span class="badge constraint-badge ms-1"
+                        th:classappend="${drivingHours[cd.userId] <= 8 ? 'bg-success' : 'bg-danger'}"
+                        th:text="${'Ngày ' + #temporals.format(tripDay, 'dd/MM') + ': lái ' + #numbers.formatDecimal(drivingHours[cd.userId], 1, 'COMMA', 1, 'POINT') + 'h / 8h'}"></span>
                 </div>
             </div>
         </div>
@@ -175,10 +180,9 @@
                     <span class="text-muted ms-2" th:text="'— Bằng (' + ${trip.assistant.licenseNumber} + ')'"></span>
                 </div>
                 <div class="col-auto">
-                    <span class="badge bg-success constraint-badge">✔ Bằng còn hạn</span>
-                    <span class="badge bg-info constraint-badge ms-1"
-                        th:text="${trip.assistant.totalDrivingHours24h + 'h đã làm hôm nay'}"></span>
-                    <span class="badge bg-success constraint-badge ms-1">✔ Không bận</span>
+                    <span class="badge constraint-badge" th:with="valid=${trip.assistant.isLicenseValid(tripDay)}"
+                        th:classappend="${valid ? 'bg-success' : 'bg-danger'}"
+                        th:text="${valid ? '✔ Bằng còn hạn' : '⚠ Bằng hết hạn'}"></span>
                 </div>
             </div>
         </div>
@@ -267,13 +271,13 @@
                                 th:text="${#lists.size(availableDrivers)} + ' người hợp lệ'"></span>
                         </label>
                         <small class="text-muted d-block mb-2">
-                            Điều kiện: bằng còn hạn + rảnh + tổng giờ lái hôm nay + chuyến này ≤ 8h
+                            Điều kiện: bằng còn hạn + rảnh + tổng giờ lái trong ngày khởi hành + chuyến này ≤ 8h
                         </small>
                         <select name="driverId" class="form-select" required>
                             <option value="">-- Chọn tài xế --</option>
                             <option th:each="d : ${availableDrivers}" th:value="${d.userId}" th:text="${d.user.fullName
                                         + ' | Bằng: ' + d.licenseNumber
-                                        + ' | Đã lái: ' + d.totalDrivingHours24h + 'h hôm nay' + (personNotes[d.userId] != null ? ' — ⚠ ' + personNotes[d.userId] : '')}">
+                                        + ' | Ngày ' + #temporals.format(tripDay, 'dd/MM') + ' đã xếp lái: ' + #numbers.formatDecimal(drivingHours[d.userId], 1, 'COMMA', 1, 'POINT') + 'h' + (personNotes[d.userId] != null ? ' — ⚠ ' + personNotes[d.userId] : '')}">
                             </option>
                         </select>
                         <div th:if="${#lists.isEmpty(availableDrivers)}" class="text-danger mt-1">
@@ -312,7 +316,7 @@
                             <option value="">-- Không có phụ xe --</option>
                             <option th:each="d : ${availableAssistants}" th:value="${d.userId}" th:text="${d.user.fullName
                                         + ' | Bằng: ' + d.licenseNumber
-                                        + ' | Đã làm: ' + d.totalDrivingHours24h + 'h hôm nay' + (personNotes[d.userId] != null ? ' — ⚠ ' + personNotes[d.userId] : '')}">
+                                        + ' | Ngày ' + #temporals.format(tripDay, 'dd/MM') + ' đã xếp lái: ' + #numbers.formatDecimal(drivingHours[d.userId], 1, 'COMMA', 1, 'POINT') + 'h' + (personNotes[d.userId] != null ? ' — ⚠ ' + personNotes[d.userId] : '')}">
                             </option>
                         </select>
                     </div>
@@ -397,9 +401,9 @@
             let options = '<option value="">-- Chọn tài xế phụ --</option>';
             approveDriversForJs.forEach(d => {
                 const name = d.fullName ? d.fullName : ('ID:' + d.userId);
-                const hours = d.totalDrivingHours24h !== undefined ? d.totalDrivingHours24h : 0;
+                const hours = d.drivingHours.toFixed(1);
                 const sel = preselectedId && String(d.userId) === String(preselectedId) ? ' selected' : '';
-                options += `<option value="${d.userId}"${sel}>${name} | Đã lái: ${hours}h${d.note ? ' — ⚠ ' + d.note : ''}</option>`;
+                options += `<option value="${d.userId}"${sel}>${name} | Đã xếp lái: ${hours}h${d.note ? ' — ⚠ ' + d.note : ''}</option>`;
             });
 
             const div = document.createElement('div');
