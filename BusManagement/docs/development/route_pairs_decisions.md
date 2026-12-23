@@ -209,6 +209,7 @@
   - Cột riêng `home_station_id` trên `buses` và `drivers`.
   - Ô bắt buộc trên form; service cũng từ chối khi thiếu. DB cho phép trống, vì cột được thêm vào bảng đã có dữ liệu.
   - Bến đang là bến nhà của xe hay tài xế không xoá được: `StationService.deleteById` từ chối, nêu tên họ. Thêm ngày 2026-12-18 (lỗi #39): guard xoá bến chưa được cập nhật khi thêm cột này, nên xoá được bến nhà và trang Quản Lý Xe, Quản Lý Tài Xế gãy.
+  - Tuyến đã có chuyến thì không đổi được lộ trình (lỗi #43, 2026-12-23), nên cặp tuyến suy từ bến (CM-6) không thể bị đổi ngầm qua form Sửa tuyến. Tạo tuyến mới cùng hai bến đầu, cuối với một tuyến của lịch thì cặp thành mơ hồ và rời lịch, như CM-6.
   - Xe hay người chưa có bến nhà và chưa chạy chuyến nào thì coi là "không biết ở đâu": máy không chọn.
   - Không chọn (b), một cấu hình chung: mọi xe sẽ cùng một bến nhà. Không chọn (c), suy từ chuyến đầu: xe mới chưa có chuyến thì không biết ở đâu.
 - **Luật vị trí viết ở đúng một chỗ:** `domain/LocationRule`, hàm thuần, CT5a. Vị trí lúc t = bến cuối của chuyến gần nhất (không huỷ) có giờ đến ≤ t; chưa có chuyến thì là bến nhà. Bộ sinh (CT3), script kiểm và app (CT5b) cùng gọi.
@@ -219,6 +220,7 @@
   - **Máy:** `findBestAvailableBus` / `findBestAvailableDriver`, ở cả bản hỏi DB lẫn bản `AvailabilityContext`. Context nạp sẵn lượt gần nhất **trước** và lượt sớm nhất **sau** khoảng đã nạp, cho từng xe và từng người.
   - **Người:** dropdown Duyệt, Sửa, Tạo xếp ai vừa chuỗi lên đầu; những người khác ghi "⚠ đang ở …" hay "chuyến kế tiếp đi từ …". Form Tạo gửi `routeId` cho API.
   - **Không chặn:** validator không kiểm vị trí.
+  - **Nhắc sau khi người đổi (chủ dự án chốt 2026-12-23):** đổi xe hay người ở một chuyến làm chuyến sau của họ thiếu xe, thiếu người thì hộp nhắc có "Đổi ngay" / "Để sau"; để sau thì chuyến đó mang nhãn "⚠ không ở bến đi". Vẫn là mềm: không chặn, không tự đổi. Nút "Đổi ngay" là máy đề xuất nên xét cứng: vị trí hai phía, và km, ngày bảo trì của cả hai chuyến. Xe và từng người xét riêng vì chuyến kế của họ có thể khác nhau (CM-19); vòng dự báo thì cả lượt kia một dòng. Cách máy xếp lịch, xếp kíp giữ nguyên (QĐ-27).
   - **Mọi vai trên xe:** vị trí của một người tính theo chuyến muộn nhất ở bất kỳ vai nào. DB được hỏi riêng từng vai, vì một câu `OR` quét cả bảng (0,46 s một lần).
   - **Tuyến chưa có bến** (chỉ có trong dữ liệu test) thì không lọc. Thời gian nghỉ vẫn do cửa sổ "bận" sẵn có lo.
 
@@ -255,6 +257,7 @@
       3. vòng dự báo (`ForecastLoopService.reconcile`): rút, giữ, tạo;
     - bước "dự báo học lại" trong đề xuất không thành bước riêng: `reconcile` gọi `buildForecast`, nên dự báo đọc luôn các chuyến mà bước 1 vừa đóng;
     - mỗi lúc chỉ có một lần chạy; kết quả lần gần nhất giữ trong bộ nhớ, khởi động lại thì mất;
+    - *(Thêm 2026-12-22, lỗi #42.)* Cờ "một lần chạy" chỉ chặn job chạy chồng chính nó. Bấm nút "Tạo lịch" đúng lúc job đang xếp lịch (hay bấm đúp) thì cả hai cùng thấy khung trống, và mỗi khung có hai chuyến chính. Nay nút và bước 2 dùng chung một khoá của `RegularTimetableService`, giữ tới sau commit. Nút gặp khoá thì bị từ chối ngay. Bước 2 gọi `generateWaiting`: nó chờ lần kia xong rồi mới xếp;
     - công tắc `dispatch.nightly.enabled` bật trong `application.properties`, tắt trong cấu hình test. Chạy app để kiểm chỉ đọc trên DB thật thì phải truyền `-Ddispatch.nightly.enabled=false`.
   - **Vận hành mô phỏng (V4):** xét từng khung (tuyến × ngày × giờ khung) của các tuyến lịch thường lệ, khi **mọi** chuyến đang bán hay đang chạy của khung đã tới nơi.
     - Số khách = `HistorySimulation.demand` của khung: cùng mô hình, cùng hạt giống 20261021 với lịch sử, tất định theo ngày.
@@ -277,9 +280,10 @@
     - Từ chối một lượt thì cả vòng bị hủy, qua FSM.
     - Đường duyệt tay (`approveTrip`, chọn xe khác) không nhận lượt của vòng.
     - **Sửa, Hủy, Xóa cũng theo cả vòng (lỗi #37, ruling của chủ dự án 2026-12-18).** Trước đó form Sửa và các nút Hủy, Xóa làm từng lượt, nên đổi giờ một lượt làm job rút cả vòng (`pendingKey` theo khung của chuyến thêm), còn hủy, xoá một lượt để lại nửa vòng.
-      - Lượt của vòng giữ nguyên tuyến, giờ đi, giờ đến. Vòng chờ duyệt khoá thêm xe, kíp và trạng thái; vòng đã duyệt đổi xe, kíp được, kèm cảnh báo khi lượt kia không còn cùng xe, cùng kíp.
+      - Lượt của vòng giữ nguyên tuyến, giờ đi, giờ đến. Vòng chờ duyệt khoá thêm xe, kíp và trạng thái; vòng đã duyệt đổi xe, kíp được, rồi được hỏi có đổi lượt kia cho cùng xe, cùng kíp không (2026-12-23; trước đó chỉ là một lời cảnh báo — xem QĐ-23).
       - Hủy một lượt của vòng chờ duyệt = Từ chối cả vòng (khung không được đề xuất lại); Xóa = rút cả vòng (xoá mềm, như job rút — khung được đề xuất lại). Vòng đã duyệt: hủy (xoá) mọi lượt chưa hủy trong một giao dịch, hoặc không lượt nào nếu một lượt bị từ chối.
       - Cài ở `TripService.cancelTripOrLoop()`, `deleteTripOrLoop()`, `updateManualTrip(trip, before)`; `updateTripStatus()` và `deleteTrip()` vẫn làm một chuyến vì job đêm rút từng lượt qua chúng. Câu báo của `confirmLoopPartners` nay bảo "Xóa cả vòng" (khung bị từ chối thì không được lập lại).
+    - **Nút "Từ chối" chỉ nhận lượt còn chờ duyệt (lỗi #41, chủ dự án duyệt 2026-12-22).** `rejectTrip` hủy lượt được bấm rồi hủy các lượt cùng vòng **còn chờ duyệt**. Trên vòng đã duyệt (tab cũ, nút Back), nó vì thế để lại nửa vòng: lượt kia vẫn bán. Nay `rejectTrip` kiểm `requirePendingApproval` như hai lối duyệt (#20). Vòng đã duyệt chỉ dừng được bằng nút Hủy, theo cả vòng như trên.
   - **Khi thiếu dữ liệu** (CM-10): chưa có chuỗi dự báo nào, hay lịch sử cũ hơn 7 ngày, thì job không tạo và không rút theo dự báo, nhưng vẫn rút theo hạn duyệt. Khung "Job đêm" ghi lý do.
   - **Job 10 giây** (mục 6, CT8c):
     - gom các chuyến `ACTIVE` theo khung; 06:30 thuộc khung 06:00, như CM-18;
@@ -528,3 +532,4 @@
   - Ghi "cách cài ở CT9" và các "cách hiểu khi cài" vào QĐ-25. Điểm cần chủ dự án biết nhất: thêm cột `trips.forecast_loop_hold`, vì không có nó job không giữ / rút / chặn đúng hai khung của một vòng giữ.
   - **Đính chính một điều nói ở vòng thảo luận:** test đầu tiên của QĐ-26/P6 lại "đỏ" — nhưng do dữ liệu test (tuyến không mang danh sách bến thì luật vị trí không xét), không phải do luật. Nạp tuyến kèm bến như app thì luật vị trí hai phía chặn đúng, như đã nói.
   - `mvnw test` 334/334 (+16). Thử làm hỏng 12 chỗ (`sab_ct9.py`), mỗi lần gỡ một luật: chỗ nào cũng đúng test của luật đó đỏ, khôi phục khớp từng byte. Lần đầu ca S5 (bỏ bước quay về hai thẻ riêng) không đỏ: test của nó không có xe, nên không có bến nhà, không có đôi nào để ghép — đã sửa test (xe ở bến nhà, không tài xế), S5 đỏ. Bản sao và DB thật (chỉ đọc): xem `route_pairs_progress.md`, CT9. Commit `33b61fe` (CT9a), `7003289` (CT9b), `38b9e5d` (CT9c) sau khi chủ dự án tự test, đã push.
+- **2026-12-23:** chủ dự án chốt hộp nhắc "Đổi ngay" / "Để sau" sau khi đổi xe, đổi người, ghi vào QĐ-23 và QĐ-24. Lời cảnh báo cũ của vòng đã duyệt (`loopCrewWarning`) bỏ, hộp này thay.

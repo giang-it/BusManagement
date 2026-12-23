@@ -1102,9 +1102,9 @@ hoàn thành từ tháng trước cũng hiện tên mới. <span class="tag tag-
 hoá đơn/vé in ra cần giữ nguyên văn), nhưng nên nói được khi bị hỏi.</li>
 <li><strong>Không kiểm gì ở server cho tên/địa chỉ; không chống trùng tên.</strong> Xem bảng §6.1. Không tìm thấy
 ghi chép nào trong sổ lỗi về điểm này.</li>
-<li><strong>Muốn xóa bến đang dùng phải đi đường vòng.</strong> Phải sửa từng tuyến chứa bến để bỏ nó ra (hoặc xóa
-tuyến). Tuyến đã có chuyến thì không xóa được (Bài 03), nên thực tế chỉ còn cách sửa tuyến — và
-sửa lộ trình của tuyến có chuyến lịch sử lại làm đổi nhãn của các chuyến đó (điểm 1). Câu báo lỗi
+<li><strong>Bến của tuyến đã có chuyến thì không xóa được nữa.</strong> Phải bỏ bến ra khỏi từng tuyến chứa nó (hoặc xóa
+tuyến), mà tuyến đã có chuyến thì không xóa được, và từ lỗi #43 (2026-12-23) cũng không đổi được lộ trình
+(Bài 03). Đó là chủ ý: chuyến cũ vẫn cần tên bến. Chỉ bến của tuyến chưa có chuyến mới gỡ được. Câu báo lỗi
 cũng không nói bến thuộc tuyến nào. Bến nhà thì nhẹ hơn: đổi bến nhà ở form xe, form tài xế — câu
 báo của lỗi #39 nêu tên họ.</li>
 <li><strong>Mâu thuẫn tài liệu ↔ code (code thắng):</strong><ul>
@@ -1230,8 +1230,8 @@ comment trong code nói về tính năng chưa tồn tại.</li>
 <li>Trong <code>deleteById()</code>, dòng nào làm Hibernate chạy câu <code>SELECT</code> thứ hai?</li>
 <li><code>mappedBy = &quot;station&quot;</code> trong <code>Station.java</code> nghĩa là gì — cột khoá ngoại nằm ở bảng nào?</li>
 <li>Admin gửi POST <code>/admin/stations/edit/3</code> với body có thêm <code>id=7</code>. Bến nào bị sửa?</li>
-<li>Bến 5 chỉ nằm trên một tuyến đã có 400 chuyến lịch sử. Admin làm cách nào để xóa được bến 5, và
-cái giá là gì?</li>
+<li>Bến 5 chỉ nằm trên một tuyến đã có 400 chuyến lịch sử. Admin có xóa được bến 5
+không, vì sao?</li>
 <li>Nếu xóa guard ở <code>StationService.java:67-70</code>, xóa bến 1 sẽ gây ra điều gì với dữ liệu?</li>
 </ol>
 <p><strong>Bài tự trace.</strong> Admin mở &quot;Thêm Bến Xe Mới&quot;, để <strong>trống</strong> ô Địa chỉ, gõ tên &quot;Bến xe Vũng Tàu&quot;,
@@ -1259,11 +1259,9 @@ LAZY trong phiên còn mở.</li>
 nằm ở bảng <code>route_stations</code>, bảng <code>stations</code> không có cột nào cho quan hệ này.</li>
 <li>Bến 3. <code>updateStation(id, form)</code> dùng id từ URL; <code>id</code> trong form bị bỏ qua
 (<code>AdminStationController.java:58-60</code>, <code>StationService.java:53</code>).</li>
-<li>Không xóa được tuyến (đã có chuyến). Phải <strong>sửa tuyến</strong> thay bến 5 bằng bến khác, rồi mới xóa bến<ol start="5">
-<li>Cái giá: 400 chuyến lịch sử của tuyến đó sẽ hiện theo lộ trình mới (nhãn điểm đi/đến có thể
-đổi), vì nhãn được suy ra lúc hiển thị.</li>
-</ol>
-</li>
+<li>Không xóa được. Tuyến đã có chuyến thì không xóa được, và từ lỗi #43 (2026-12-23) cũng không đổi được lộ
+trình, nên bến 5 không gỡ ra được. Đó là chủ ý: nhãn của 400 chuyến lịch sử được suy ra lúc hiển thị, đổi
+hay xóa bến 5 là đổi lịch sử.</li>
 <li><code>cascade = ALL</code> sẽ xóa luôn các dòng <code>route_stations</code> của bến 1 — các tuyến chứa bến 1 mất điểm
 dừng đó, không có thông báo lỗi. <span class="tag tag-guess">SUY LUẬN — chưa kiểm chứng</span> nếu tuyến chỉ còn một bến hoặc
 không còn bến nào, nhãn tuyến sẽ thành sai hoặc &quot;(Chưa gán trạm)&quot; (<code>Route.java:131</code>).</li>

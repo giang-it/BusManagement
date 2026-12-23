@@ -155,6 +155,7 @@ Route definitions. Departure and destination are derived from the ordered `route
 - No `departure_point` or `destination_point` String columns exist. These were removed. The departure station is the `RouteStation` with the lowest `stopOrder`; the destination is the one with the highest `stopOrder`.
 - Helper methods `getDeparturePointDisplay()` / `getDestinationPointDisplay()` compute names from the ordered `RouteStation` list.
 - **Editing `distance_km` while the route has `DEPARTED` trips (Group C(c), 2026-09-23):** allowed, with a warning. The odometer credit at completion reads this column at that moment, so the new value applies to trips already on the road.
+- **A route's `route_stations` rows are fixed once any non-deleted trip uses the route (defect #43, 2026-12-23):** enforced by `RouteService.updateRoute`, not by the database. The rows are rewritten only when the stop list really changes.
 
 ---
 

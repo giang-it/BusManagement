@@ -617,7 +617,7 @@ flowchart LR
 
 | Luật | Lớp không-mời | Lớp chặn thật |
 |---|---|---|
-| Chỉ xóa chuyến theo chính sách trạng thái | nút Xóa chỉ hiện khi `deletableIds.contains(trip.id)` (`trip-list.html:488`; tập tính ở `populateTripList()` `AdminTripManagementController.java:96-109`) | `TripService.deleteTrip()` → `deleteRefusalReason()` (`:2056-2058`) |
+| Chỉ xóa chuyến theo chính sách trạng thái | nút Xóa chỉ hiện khi `deletableIds.contains(trip.id)` (`trip-list.html:533`; tập tính ở `populateTripList()` `AdminTripManagementController.java:96-109`) | `TripService.deleteTrip()` → `deleteRefusalReason()` (`:2056-2058`) |
 | Chỉ đổi trạng thái theo FSM | select trạng thái ở form Sửa chỉ liệt kê `allowedTransitionsFrom()` | pre-check `:373` + `canTransition()` trong `updateTripStatus()` (`:642`) |
 | Bảng điều phối không được kích hoạt chuyến | chỉ có 3 nút Xuất phát / Hủy / Hoàn thành | `BOARD_ACTIONS` (`DispatchController.java:59`, kiểm ở `:115`) |
 | Chỉ duyệt chuyến đang chờ duyệt | `showApproveForm()` không mở form cho chuyến khác `PENDING_APPROVAL` (`AdminTripController.java:75`) | `requirePendingApproval()` (`TripService.java:981`) |

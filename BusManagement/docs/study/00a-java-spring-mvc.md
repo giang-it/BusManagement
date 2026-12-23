@@ -689,7 +689,7 @@ tính cả tầng này.
 
 **Không được đẩy thẳng entity vào JS.** Controller luôn rút gọn thành `Map` phẳng trước:
 `AdminTripController.toDriverOptionsForJs()` (`:117`) chỉ giữ `userId`, `fullName`,
-`totalDrivingHours24h`. Javadoc ngay phía trên (`:105-116`) ghi lý do [CODE]: Thymeleaf serialize
+giờ lái và ghi chú vị trí. Javadoc ngay phía trên (`:105-116`) ghi lý do [CODE]: Thymeleaf serialize
 cả đồ thị object, đi vòng `Driver.user → User.driver → …` → `StackOverflowError`, response bị cắt
 giữa chừng, toàn bộ JS của trang chết. Đó là **lỗi #9** trong `docs/todo/current_bugs_found.md`.
 

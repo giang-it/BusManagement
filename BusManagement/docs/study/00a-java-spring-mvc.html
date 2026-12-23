@@ -1010,7 +1010,7 @@ server <span class="tag tag-spring">SPRING</span>. Mở file tĩnh (không qua s
 </ul>
 <p><strong>Không được đẩy thẳng entity vào JS.</strong> Controller luôn rút gọn thành <code>Map</code> phẳng trước:
 <code>AdminTripController.toDriverOptionsForJs()</code> (<code>:117</code>) chỉ giữ <code>userId</code>, <code>fullName</code>,
-<code>totalDrivingHours24h</code>. Javadoc ngay phía trên (<code>:105-116</code>) ghi lý do <span class="tag tag-code">CODE</span>: Thymeleaf serialize
+giờ lái và ghi chú vị trí. Javadoc ngay phía trên (<code>:105-116</code>) ghi lý do <span class="tag tag-code">CODE</span>: Thymeleaf serialize
 cả đồ thị object, đi vòng <code>Driver.user → User.driver → …</code> → <code>StackOverflowError</code>, response bị cắt
 giữa chừng, toàn bộ JS của trang chết. Đó là <strong>lỗi #9</strong> trong <code>docs/todo/current_bugs_found.md</code>.</p>
 <h3 id="7-2-fetch-goi-rest-form-tao-chuyen-dang-wizard">7.2. <code>fetch()</code> gọi REST — form tạo chuyến dạng &quot;wizard&quot;</h3>

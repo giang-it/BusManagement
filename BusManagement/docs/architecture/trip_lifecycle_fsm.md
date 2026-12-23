@@ -36,7 +36,7 @@ Every `Trip` holds a `TripStatus` field that progresses through a defined set of
 
 ### `CANCELLED`
 - **Meaning:** Trip rejected or cancelled. **Terminal state.**
-- **When entered:** `rejectTrip()`, the "Hủy" buttons of the trip list and the dispatch board (both through `cancelTripOrLoop()`, which cancels a forecast loop as a whole — defect #37), or admin setting status to CANCELLED on the edit form (not offered for a forecast-loop leg).
+- **When entered:** `rejectTrip()` (from `PENDING_APPROVAL` only — defect #41), the "Hủy" buttons of the trip list and the dispatch board (both through `cancelTripOrLoop()`, which cancels a forecast loop as a whole — defect #37), or admin setting status to CANCELLED on the edit form (not offered for a forecast-loop leg).
 - **Side effects on entry:** None.
 
 ---
@@ -46,7 +46,7 @@ Every `Trip` holds a `TripStatus` field that progresses through a defined set of
 | From               | Event                            | To          | Extra Conditions                       |
 |--------------------|----------------------------------|-------------|----------------------------------------|
 | `PENDING_APPROVAL` | Admin approves                   | `ACTIVE`    | Bus + staff validation must pass       |
-| `PENDING_APPROVAL` | Admin rejects                    | `CANCELLED` | Whitelist only                         |
+| `PENDING_APPROVAL` | Admin rejects                    | `CANCELLED` | `rejectTrip()` refuses any other source state (defect #41); a forecast loop is rejected as a whole |
 | `ACTIVE`           | Admin marks departed             | `DEPARTED`  | The bus has no other `DEPARTED` trip that left at or before this one (defect #29) |
 | `ACTIVE`           | Admin cancels                    | `CANCELLED` | No ticket sold — counted under a row lock (Phase 9, ĐV-3) |
 | `DEPARTED`         | Admin marks completed            | `COMPLETED` | Whitelist only                         |
@@ -84,6 +84,12 @@ Every `Trip` holds a `TripStatus` field that progresses through a defined set of
 > `SimulatedOperations` and the nightly job's withdrawal call them leg by leg. On the edit form a loop leg
 > offers no other status while its loop is pending (it is approved or rejected on the approval screen), and
 > never `CANCELLED` once approved; `DEPARTED` and `COMPLETED` stay per leg.
+>
+> **"Từ chối" accepts only a `PENDING_APPROVAL` trip (defect #41, fixed 2026-12-22).** The whitelist allows
+> `ACTIVE → CANCELLED`, so the FSM alone let a stale approval page "reject" one leg of an approved loop.
+> `cancelLoopPartners()` cancels only the legs still pending, so the other leg stayed on sale. `rejectTrip()`
+> now calls `requirePendingApproval()`, the precondition of the two approval doors (defect #20), before
+> `updateTripStatus()`. An approved trip is stopped with "Hủy", which acts on the whole loop.
 
 > **Setting the same state again is a no-op, not a re-entry.** It is accepted (no
 > exception), but `updateTripStatus()` returns immediately without running any of
@@ -160,6 +166,12 @@ to the odometer a **second** time (the defect #6 damage through another door), a
 
 **Adding a fifth entry into `ACTIVE` means guaranteeing that invariant again** — the whitelist
 alone will not catch it, which is precisely how this survived three full-project reviews.
+
+**The same hole on the reject door (defect #41, fixed 2026-12-22).** `rejectTrip()` does go through
+`updateTripStatus()`, but the whitelist allows `ACTIVE → CANCELLED`, so "reject" on a stale approval
+page cancelled a trip already on sale. For one leg of an approved forecast loop that left the other leg
+on sale. `rejectTrip()` now calls `requirePendingApproval()` too, so all three doors of the approval
+screen share one precondition.
 
 ---
 

@@ -158,9 +158,12 @@ erDiagram
    đó (`RouteService.java:160-173`).
 3. **Sửa lộ trình = xoá hết rồi dựng lại**, có `flush()` ở giữa — vì khoá chính của `RouteStation`
    là cặp `(routeId, stationId)` nên không "sửa" được bến của một điểm dừng, và `cascade = ALL` không
-   kèm `orphanRemoval` nên bỏ phần tử khỏi danh sách không xoá được gì (roadmap §9:1233).
+   kèm `orphanRemoval` nên bỏ phần tử khỏi danh sách không xoá được gì (roadmap §9:1233). Từ lỗi #43
+   (2026-12-23) bước này **chỉ chạy khi lộ trình thật sự đổi**, và **chỉ được đổi khi tuyến chưa có
+   chuyến nào**.
 4. **Bốn luật ở server** (`validateRoute()` `:197-218`): ít nhất 2 bến, không trùng bến, km > 0,
-   phút > 0. **Một guard xoá**: tuyến đã có chuyến thì không xoá được. **Một cảnh báo**: đổi km khi
+   phút > 0. **Hai guard cùng một điều kiện**: tuyến đã có chuyến thì không xoá được, và không đổi được
+   lộ trình (lỗi #43). **Một cảnh báo**: đổi km khi
    tuyến còn chuyến `DEPARTED`.
 5. **Ba con số của tuyến là đầu vào của nhiều chức năng khác**: `distanceKm` được đọc **lúc chạy**
    (odometer khi hoàn thành chuyến, kiểm tra bảo trì, chi phí nhiên liệu); `estimatedDuration` chỉ
@@ -187,6 +190,17 @@ Tình huống: tuyến 1 đang là 120 km, lộ trình bến 1 → bến 2, có 
 thành 500 km và lộ trình bến 1 → bến 3 → bến 2. (Phần đổi km là ca đã chạy thật khi kiểm chứng Group
 C(c): *"Tuyến 1 (2 chuyến `DEPARTED`) 120 → 500 km: success + warning"* — `current_bugs_found.md`,
 khối "Group C(a) và C(c) ĐÃ SỬA".)
+
+> **Đọc trước — từ 2026-12-23 (lỗi #43), ca này không còn chạy trọn như bảng dưới.** Tuyến 1 đã có chuyến
+> nên lộ trình bị khoá: ngay sau `validateRoute()`, `updateRoute()` gọi `stopsChanged(id, stationIds)`, thấy
+> `[1, 3, 2]` khác `[1, 2]` đang lưu, hỏi `stopsLockReason(1)` và ném `IllegalArgumentException` — **không ghi
+> gì**, kể cả 500 km. Ngày nay có hai ca thật:
+> - *tuyến đã có chuyến* — form khoá các ô bến, gửi lại đúng `[1, 2]`: chạy bước 1–25 rồi tới 34, **bỏ qua
+>   bước 26–33** (km đổi, cảnh báo vẫn hiện);
+> - *tuyến chưa có chuyến* — đổi được lộ trình: chạy bước 26–33 như bảng, và không có cảnh báo km vì không có
+>   chuyến `DEPARTED`.
+>
+> Bảng được giữ nguyên để học cả hai cơ chế trong một lần đọc.
 
 **(a) Sơ đồ**
 
@@ -287,6 +301,7 @@ public String updateRoute(Long id, Route form, List<Long> stationIds) {
             .orElseThrow(() -> new RuntimeException("Không tìm thấy tuyến với ID: " + id));
 
     validateRoute(form, stationIds);                              // 4 luật; sai thì ném, chưa ghi gì
+    boolean stopsChanged = stopsChanged(id, stationIds);          // lỗi #43: đổi mà tuyến đã có chuyến thì ném
 
     String warning = null;                                        // null = không có gì cần báo
     if (!Objects.equals(existing.getDistanceKm(), form.getDistanceKm())) {    // km THẬT SỰ đổi?
@@ -301,12 +316,13 @@ public String updateRoute(Long id, Route form, List<Long> stationIds) {
     existing.setEstimatedDuration(form.getEstimatedDuration());
     existing.setSuitableBusType(form.getSuitableBusType());       // null là hợp lệ: "Không giới hạn"
 
-    existing.setRouteStations(null);                              // buông collection cũ
-    routeStationRepository.deleteAll(                             // xoá TƯỜNG MINH các điểm dừng cũ
-            routeStationRepository.findByRouteIdOrderByStopOrderAsc(id));
-    routeStationRepository.flush();                               // ghi DELETE ngay, trước khi INSERT lại
-
-    rebuildStops(existing, stationIds);                           // dựng lại, stopOrder 1..n
+    if (stopsChanged) {                                           // lộ trình y nguyên thì không đụng tới
+        existing.setRouteStations(null);                          // buông collection cũ
+        routeStationRepository.deleteAll(                         // xoá TƯỜNG MINH các điểm dừng cũ
+                routeStationRepository.findByRouteIdOrderByStopOrderAsc(id));
+        routeStationRepository.flush();                           // ghi DELETE ngay, trước khi INSERT lại
+        rebuildStops(existing, stationIds);                       // dựng lại, stopOrder 1..n
+    }
     return warning;                                               // controller biến thành flash "warning"
 }
 ```
@@ -509,6 +525,7 @@ không quay về danh sách.
 | Ít hơn 2 bến (POST tự chế, hoặc không gửi `stationIds`) | `RouteService.java:198-201` | `IllegalArgumentException` | form, khung đỏ `route-form.html:24-26`: "Lỗi: Lộ trình phải có ít nhất 2 trạm (điểm đi và điểm đến)!" |
 | Trùng bến | `:206-210` | `IllegalArgumentException` | form: "Lỗi: Một bến xe chỉ được xuất hiện một lần trong lộ trình…" |
 | km `null`/`<= 0` hoặc phút `null`/`<= 0` | `:212-217` | `IllegalArgumentException` | form: "Lỗi: Quãng đường phải lớn hơn 0 km!" / "… 0 phút!" |
+| Đổi lộ trình của tuyến đã có chuyến (lỗi #43) | `stopsChanged()` `:273-285` | `IllegalArgumentException` | form: "Lỗi: Không đổi được lộ trình của tuyến này vì đã có chuyến xe sử dụng…" |
 | POST tạo mang sẵn `id` | `:73-77` | `IllegalArgumentException` | form tạo, câu báo có id tuyến |
 | Bến không tồn tại | `:163-164` | `RuntimeException` | form; mọi thứ đã ghi trong transaction (kể cả `INSERT routes` của luồng tạo) bị rollback |
 | Tuyến không tồn tại (POST sửa) | `:117-118` | `RuntimeException` | redirect `/admin/routes/edit/{id}` ⇒ GET form lại không thấy ⇒ redirect danh sách với flash của **lần GET** (không có "Lỗi: "). [SUY LUẬN — chưa kiểm chứng] flash của lần POST bị đè vì cả hai cùng key `error` |
@@ -553,6 +570,7 @@ endpoint của bảng §2.2.
 | Bến phải tồn tại | dropdown chỉ liệt kê bến có thật | `rebuildStops()` `:163-164` | Bị chặn, rollback cả tuyến |
 | Loại xe phải tồn tại | dropdown chỉ liệt kê loại có thật (`:48-54`) | **Không có** kiểm tra riêng | [SUY LUẬN — chưa kiểm chứng] `suitableBusType=999` (không tồn tại): `DomainClassConverter` gọi `findById` ra rỗng và trả `null` ⇒ tuyến lưu thành "Không giới hạn", **không báo lỗi** |
 | Không xoá tuyến đã có chuyến | dòng chữ cuối trang báo trước (`route-list.html:99-102`); nút Xóa luôn hiện, `confirm()` chung chung | `deleteRoute()` `:188-192` | Bị chặn |
+| Không đổi lộ trình của tuyến đã có chuyến (lỗi #43) | các ô bến `disabled` (giá trị cũ gửi bằng ô ẩn), không có nút thêm / xoá trạm, khung vàng nêu lý do — `stopsLock` | `updateRoute()` → `stopsChanged()` → `stopsLockReason()` (`RouteService.java:260-266`) | Bị chặn, không ô nào của lần gửi được lưu |
 | "Tạo" không ghi đè tuyến có sẵn | form tạo không có ô `id` | tripwire `createRoute()` `:73-77` | Bị chặn; tuyến nạn nhân giữ km, loại xe và lộ trình (test `CreatePathIdTripwireTest:260`) |
 | "Sửa" chỉ sửa đúng tuyến trên URL | — | `updateRoute(id, …)` lấy id từ URL | `id` gửi kèm bị bỏ qua |
 | Đổi km khi có chuyến `DEPARTED` | — | **Cố ý không chặn** — chỉ cảnh báo (`:124-133`) | Lưu được, kèm flash `warning` |
@@ -571,7 +589,7 @@ service khác bắt chước.
 | Tạo tuyến | `routes` | thêm 1 dòng (`distance_km`, `estimated_duration`, `suitable_bus_type_id` hoặc NULL) |
 | | `route_stations` | thêm n dòng `(route_id mới, station_id, stop_order = 1..n)` |
 | Sửa tuyến | `routes` — dòng `id` trên URL | 3 cột đổi theo form; `suitable_bus_type_id` có thể thành NULL nếu chọn "Không giới hạn" |
-| | `route_stations` | **xoá mọi dòng** của tuyến rồi thêm lại n dòng mới — kể cả khi lộ trình không đổi |
+| | `route_stations` | lộ trình không đổi: **không ghi gì**. Đổi (chỉ khi tuyến chưa có chuyến): xoá mọi dòng của tuyến rồi thêm lại n dòng mới |
 | | *(gián tiếp, về sau)* `buses.odometer` | mỗi chuyến `DEPARTED` của tuyến, khi hoàn thành, cộng **km mới** (`TripService.java:757-761`) — đây là lý do có cảnh báo |
 | Xoá tuyến | `route_stations`, `routes` | `DELETE` các điểm dừng (cascade) rồi `DELETE` tuyến. Xoá **thật**, không soft delete |
 
@@ -647,6 +665,7 @@ Vì vậy một con số Admin gõ ở màn tuyến làm thay đổi luật ki�
 | Chặn trùng bến sớm ở service (và JS) | Lỗi vỡ khoá chính khó hiểu | Đây là **giới hạn mô hình**, không phải lựa chọn nghiệp vụ — tuyến vòng A→B→A cần thiết kế khoá khác | roadmap §9:1234; `current_functional_spec.md:55` |
 | Tách `createRoute()` / `updateRoute(id, form)` | POST tự chế tới `/create` ghi đè tuyến 1 (đo thật, lỗi #21) | `@InitBinder` chỉ là lớp không-mời; dự án đã nhiều lần chọn "chặn ở service" | #21 |
 | Chặn xoá tuyến đã có chuyến | Mất lịch sử vận hành, doanh thu, chuỗi dự báo | Cùng nguyên tắc `BusService.deleteBus()` (javadoc `RouteService.java:176-178`) | roadmap §5 Phase 1 *"Guard rules reuse existing patterns"* |
+| Khoá lộ trình của tuyến đã có chuyến; muốn đường khác thì tạo tuyến mới (lỗi #43) | Đổi bến cuối tuyến 2 thành Cần Thơ từng đổi nhãn hơn 4.500 chuyến cũ, vé đã bán, chuỗi dự báo, và làm 4 trên 6 tuyến rời lịch thường lệ | Chuyến không lưu bến; đổi bến thực chất là xoá tuyến cũ rồi tạo tuyến mới dưới cùng id, nên dùng **đúng điều kiện** của guard xoá. Chỉ cảnh báo thì hậu quả vẫn xảy ra | ruling 2026-12-22, `current_bugs_found.md` #43 |
 | Loại xe của tuyến là **gợi ý**, không phải luật | Form Tạo và form Sửa từng hiểu khác nhau | Rủi ro thật của xe sai loại (bán quá chỗ) đã có luật #22 chặn | javadoc `Route.java:53-66`; roadmap §9 (ruling #26) |
 | Đổi km khi có chuyến `DEPARTED`: **cảnh báo, không chặn** | — | Hệ thống không phân biệt được "sửa lỗi gõ" với "đổi lộ trình thật"; chụp km vào chuyến lúc khởi hành cần thêm cột, trái §3 roadmap | javadoc `RouteService.java:103-110`; `current_functional_spec.md:58` |
 
@@ -693,8 +712,11 @@ thống tự gợi ý dựa trên quãng đường"* trong khi thân hàm luôn 
    Còn đổi phút thì **chuyến cũ không đổi** — chuyến lưu `arrivalTimeExpected` của riêng nó — chỉ
    chuyến tạo sau mới dùng số mới (form tạo chuyến, `TripService.java:157-160` cho chuyến tăng cường).
    Cảnh báo chỉ có cho km là đúng với sự bất đối xứng này.
-2. **Sửa lộ trình là sửa lịch sử hiển thị.** Như đổi tên bến (Bài 02 §9.3): đổi bến đầu/cuối của tuyến
-   thì mọi chuyến cũ, mọi chuỗi dự báo theo tuyến đều hiện nhãn mới.
+2. **Lộ trình của tuyến đã có chuyến bị khoá — và cái giá của "tạo tuyến mới".** Trước 2026-12-23, đổi bến
+   đầu/cuối làm mọi chuyến cũ, mọi chuỗi dự báo hiện nhãn mới (lỗi #43); nay bị từ chối. Tuyến mới bắt đầu
+   không có lịch sử nên chưa có dự báo. Nếu nó **cùng hai bến đầu, cuối** với một tuyến của lịch thường lệ thì
+   cặp thành mơ hồ (`RouteService.reverseRoutesOf`, CM-6): trang Lịch thường lệ báo "có 2 tuyến chiều ngược"
+   và thôi xếp cặp đó.
 3. **Lỗi thì mất dữ liệu đã gõ** (§4). Với form nhiều dòng bến, đây là chỗ khó chịu nhất cho người
    dùng; validate JS đã chặn phần lớn lỗi trước khi gửi.
 4. **Không có nút đổi chỗ điểm dừng.** "Thêm Trạm Dừng" luôn gắn dòng mới **vào cuối** (`:130`) —
@@ -732,6 +754,7 @@ thống tự gợi ý dựa trên quãng đường"* trong khi thân hàm luôn 
 | `…keepingTheSameDistance_doesNotWarn_evenWithATripOnTheRoad` (`:109`) | Giữ nguyên km ⇒ không cảnh báo dù có chuyến đang chạy |
 | `…changingTheDistance_withNoTripOnTheRoad_doesNotWarn` (`:117`) | Không có chuyến đang chạy ⇒ không cảnh báo |
 | `…finishedAndUpcomingTrips_doNotCount_onlyDepartedOnesAreStillToBeCredited` (`:122`) | `COMPLETED` và `ACTIVE` không tính — chỉ `DEPARTED` |
+| `RouteServiceStopsLockTest` (5 method, 9 lượt chạy) | Lỗi #43: có chuyến ở **bất kỳ** trạng thái nào ⇒ đổi bến cuối, đảo chiều, chèn bến giữa đều bị từ chối và không ô nào được lưu; giữ nguyên bến thì km, phút vẫn lưu; tuyến chưa có chuyến vẫn đổi được; khoá và guard xoá luôn cùng câu trả lời (chuyến xoá mềm không tính ở cả hai) |
 | `CreatePathIdTripwireTest.createRoute_refusesAnEntityThatAlreadyHasAnId_andLeavesRouteAndStopsUntouched` (`:260`) | Tạo mang id ⇒ `IllegalArgumentException`; tuyến nạn nhân giữ 120 km, 120 phút, loại xe, lộ trình A→B; số tuyến không đổi |
 | `CreatePathIdTripwireTest.updateRoute_copiesFieldsOntoTheExistingRow_andRebuildsStops` (`:300`) | Sửa chép km, phút, loại xe `null`; lộ trình A→B thành **B→C→A đúng thứ tự gửi**; không đẻ tuyến mới |
 
@@ -740,8 +763,9 @@ Cả hai class là `@SpringBootTest` + `@Transactional` trên DB `busmanagement_
 các test đã thử **không rỗng**: tắt cảnh báo ⇒ đỏ test cảnh báo; đếm mọi trạng thái thay vì chỉ
 `DEPARTED` ⇒ đỏ test đối trọng.
 
-Hai test sửa tuyến đều gửi lại **bến cũ** (cùng `[A, B]` hoặc `B, C, A`), nên đường "xoá → `flush()`
-→ chèn lại cùng khoá" đang chạy qua test mỗi lần.
+Test `updateRoute_copiesFields…` gửi `B, C, A` cho tuyến đang là `A → B`, tức giữ lại hai bến cũ, nên đường
+"xoá → `flush()` → chèn lại cùng khoá" đang chạy qua test mỗi lần. *(Từ lỗi #43, gửi lại y nguyên `[A, B]` thì
+không còn đi qua đường này.)*
 
 **Chưa có test tự động** cho: guard xoá `deleteRoute()`, bốn luật của `validateRoute()`, bến không tồn
 tại, và JavaScript của form. Các ca này được kiểm bằng cách chạy app thật lúc giao Phase 1 (roadmap §8,
@@ -795,7 +819,8 @@ nhiều lần theo thứ tự trong trang; Spring gom thành `List<Long>` giữ 
 (`RouteService.java:160-173`). Số thứ tự hiện trên form chỉ là hiển thị, không được gửi lên.
 
 **3. (Thế nào) Khi sửa lộ trình, dữ liệu trong DB thay đổi thế nào?**
-Trong một transaction: nạp tuyến, kiểm luật, chép 3 field, rồi `deleteAll` các `RouteStation` cũ,
+Chỉ tuyến **chưa có chuyến** mới sửa được lộ trình (lỗi #43). Trong một transaction: nạp tuyến, kiểm luật, chép
+các field, rồi `deleteAll` các `RouteStation` cũ,
 `flush()` để `DELETE` chạy ngay, rồi chèn lại từng điểm dừng với `stopOrder` mới
 (`RouteService.java:135-146`). Nếu giữa chừng có lỗi (bến không tồn tại) thì rollback toàn bộ, kể cả
 những câu đã `flush`.
@@ -819,6 +844,11 @@ Vì `updateTripStatus()` cộng `route.distanceKm` vào odometer **lúc hoàn th
 **cảnh báo**: lưu như thường và hiện số chuyến bị ảnh hưởng, km cũ và mới
 (`RouteService.java:124-133`). Chụp km vào chuyến lúc xuất phát sẽ cần thêm cột, trái nguyên tắc
 không phình bảng `trips` (roadmap §3).
+
+**6b. (Vì sao) Quãng đường thì chỉ cảnh báo, sao lộ trình lại chặn hẳn?**
+Vì sửa km có thể là sửa lỗi gõ, và nó chỉ chạm odometer của chuyến đang chạy. Còn bến là **danh tính** của
+tuyến: chuyến không lưu bến, nên đổi bến là đổi nhãn của mọi chuyến cũ, vé đã bán, chuỗi dự báo và cặp tuyến của
+lịch. Đó là xoá tuyến cũ rồi tạo tuyến mới dưới cùng id, việc mà guard xoá đã cấm.
 
 **7. (Thế nào) Em tránh N+1 ở màn danh sách tuyến thế nào?**
 `findAllWithStations()` dùng `LEFT JOIN FETCH` nạp tuyến, điểm dừng, bến và loại xe trong một câu

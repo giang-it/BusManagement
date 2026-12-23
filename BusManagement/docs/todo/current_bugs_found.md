@@ -3650,7 +3650,8 @@ không phải form Tạo). Đã grep cả `current_bugs_found.md` lẫn `docs/re
     - `updateManualTrip(trip, EditBaseline before)` — lối lưu duy nhất của form Sửa. Đếm vé dưới khoá dòng (cùng
       khoá F-1), so với bản chụp `before` (tuyến, giờ tới phút, xe, tài xế, phụ xe, tập tài xế phụ), ném
       `IllegalArgumentException` "… Chưa có thay đổi nào được lưu." **trước** khi ghi. Bản một tham số cũ thành
-      `private`, chỉ còn là phần chung. Lượt của vòng đã duyệt: trả cảnh báo khi lượt kia không còn cùng xe, cùng kíp.
+      `private`, chỉ còn là phần chung. Lượt của vòng đã duyệt: trả cảnh báo khi lượt kia không còn cùng xe, cùng kíp
+      *(từ 2026-12-23 là hộp nhắc "Đổi ngay" / "Để sau" của `TripFollowUpService`)*.
     - `routeTimeLockReason()`, `crewLockReason()`, `loopStatusRefusalReason()` — cho tầng UI hỏi.
     - `cancelTripOrLoop()` / `deleteTripOrLoop()` và hai hàm `…RefusalReason` của chúng. Vòng chờ duyệt: Hủy →
       `rejectTrip()`, Xóa → xoá mềm mọi lượt. Vòng đã duyệt: kiểm mọi lượt chưa hủy dưới khoá **trước**, rồi đổi hết
@@ -3889,7 +3890,7 @@ Chủ dự án duyệt toàn bộ hướng sửa sau buổi giải thích ngày 
 - #40: hướng (c); sửa câu báo `BusService.java:140`. *(Đã làm 2026-12-21, xem mục #40.)*
 - **Thứ tự:** #37 + #38 → #39, #30, 🟣#3 → #28, #29 → phần tài liệu của #34, #40.
 
-# Rà soát lần hai trên code và app thật (2026-12-18, sau các bản sửa trong ngày) — CHƯA SỬA, CHƯA COMMIT
+# Rà soát lần hai trên code và app thật (2026-12-18, sau các bản sửa trong ngày) — #41 và #42 ĐÃ SỬA 2026-12-22, #43 ĐÃ SỬA 2026-12-23 (commit 2026-12-24)
 
 Chủ dự án hỏi *"đọc kỹ project, còn lỗi nào nữa"*. Đọc lại phần diff chưa commit của ngày 18/12 (#37, #38, #39, #30,
 🟣#3, #28) và các cửa còn lại chưa rà ở đợt 16/12 (màn Duyệt, Lịch thường lệ, Quản lý tuyến, Bán vé tại quầy, job
@@ -3906,7 +3907,7 @@ phép thử ba ngả.
 - Không có bản sửa đầu ngày nào (#37, #38, #39, #30, 🟣#3, #28) lộ lỗi khi đọc lại; #41 là một cửa mà #37 chưa
   đóng.
 
-## 41. Nút "Từ chối" (`/admin/trips/reject/{id}`) hủy được một lượt của vòng dự báo ĐÃ DUYỆT — lượt kia vẫn `ACTIVE`, xe kẹt ở bến xa, câu báo nói sai "cả vòng đã hủy"
+## 41. Nút "Từ chối" (`/admin/trips/reject/{id}`) hủy được một lượt của vòng dự báo ĐÃ DUYỆT — lượt kia vẫn `ACTIVE`, xe kẹt ở bến xa, câu báo nói sai "cả vòng đã hủy" — ĐÃ SỬA 2026-12-22
 
 - **Gốc:**
   - `TripService.rejectTrip` (`TripService.java:1537-1541`) gọi thẳng `updateTripStatus(CANCELLED)` rồi
@@ -3938,11 +3939,34 @@ phép thử ba ngả.
   - Nếu lượt bị bấm đã có vé thì `updateTripStatus` từ chối nhờ ĐV-3 (`cancelRefusal`), không mất vé.
 - **Bán kính hôm nay (SELECT trên DB thật):** một vòng đã duyệt, #51905 / #51906 (0 vé). Vòng nào Admin duyệt về sau
   cũng dính.
-- **Hướng sửa (chờ chủ dự án duyệt):** thêm `requirePendingApproval(trip)` đầu `rejectTrip`, cùng khuôn hai lối anh
+- **Hướng sửa (chủ dự án duyệt 2026-12-22):** thêm `requirePendingApproval(trip)` đầu `rejectTrip`, cùng khuôn hai lối anh
   em, và sửa `loopNote` để chỉ liệt kê lượt thật sự đổi trạng thái (hoặc giữ nguyên, vì sau khi có tiền điều kiện thì
   từ chối luôn hủy đủ vòng). Kèm test: từ chối một lượt `ACTIVE` của vòng đã duyệt → ném, cả hai lượt giữ `ACTIVE`.
+- **✅ Bản sửa (2026-12-22):**
+  - `TripService.rejectTrip` (`TripService.java:1633-1641`) gọi `requirePendingApproval(trip, "từ chối")` (`:1637`)
+    trước `updateTripStatus`. Ba lối của màn Duyệt giờ chung một tiền điều kiện.
+  - `requirePendingApproval` (`:1061-1069`) nhận thêm động từ của việc bị chặn: hai lối duyệt truyền `"phê duyệt"` (câu
+    báo y như cũ), Từ chối truyền `"từ chối"`. Câu báo thêm lối ra: *"Màn Duyệt chỉ xử lý chuyến đang chờ duyệt; chuyến
+    đã mở bán được xử lý ở Bảng Điều Hành."*
+  - `loopNote` giữ nguyên: có tiền điều kiện rồi thì từ chối luôn hủy đủ vòng (mọi lượt còn chờ duyệt), nên câu
+    "Cả vòng dự báo cũng được hủy" không còn sai.
+  - `cancelTripOrLoop` (nút Hủy, #37) không đổi: nó chỉ gọi `rejectTrip` cho lượt còn chờ duyệt.
+  - Hệ quả có chủ ý: bấm "Từ chối" lần hai trên chuyến vừa từ chối (bấm đúp, tab cũ) nay báo lỗi nêu trạng thái
+    `CANCELLED` thay vì báo thành công lần nữa — y như hai lối duyệt từ #20 (duyệt lần hai báo `ACTIVE`). DB không đổi.
+- **Kiểm chứng (2026-12-22):**
+  - Test mới: `TripServiceStatusTransitionTest.rejectTrip_onActiveTrip_isRefusedAndChangesNothing`, đối trọng
+    `…rejectTrip_onPendingTrip_stillCancels`; `ForecastLoopServiceTest.rejectingALegOfAnApprovedLoop_isRefused_andTheWholeLoopKeepsRunning`
+    (vòng thật do `reconcile` tạo, xác nhận rồi từ chối từng lượt). Bỏ dòng `requirePendingApproval` ở `rejectTrip`
+    thì đúng hai test "bị từ chối" đỏ.
+  - Bản sao DB thật lúc 23:3x ngày 22/12 (`CHECKSUM TABLE` khớp), app cổng 8098, job đêm tắt:
+    - "Xác nhận" vòng #51949 → cả #51949, #51950 `ACTIVE`. `POST /admin/trips/reject/51950` → *"Lỗi: Chuyến #51950
+      đang ở trạng thái ACTIVE, không phải PENDING_APPROVAL nên không thể từ chối. …"*; cả hai vẫn `ACTIVE`, cùng xe 11,
+      tài xế 30.
+    - Kịch bản 18/12: `POST /admin/trips/reject/51906` → cùng câu báo; #51905, #51906 vẫn `ACTIVE`.
+    - Đối trọng: từ chối #51946 (vòng #51945 còn chờ) → *"Đã từ chối chuyến tăng cường #51946. Cả vòng dự báo cũng
+      được hủy: #51945, #51946."*, cả hai `CANCELLED`. Từ chối lại #51946 → câu báo trạng thái `CANCELLED`, DB không đổi.
 
-## 42. Bấm "Tạo lịch" hai lần liền (hay bấm lúc job đêm đang chạy) tạo hai chuyến chính cho mỗi khung — cùng xe, cùng tài xế, cùng giờ
+## 42. Bấm "Tạo lịch" hai lần liền (hay bấm lúc job đêm đang chạy) tạo hai chuyến chính cho mỗi khung — cùng xe, cùng tài xế, cùng giờ — ĐÃ SỬA 2026-12-22
 
 - **Gốc:**
   - `RegularTimetableService.generate` (`RegularTimetableService.java:148-…`) đọc các khung đã có chuyến chính một
@@ -3972,12 +3996,51 @@ phép thử ba ngả.
   khởi động bắt kịp, hay nút "Chạy ngay") đang ở bước "Lịch thường lệ".
 - **Bán kính hôm nay:** DB thật chưa có khung nào hai chuyến chính chưa hủy trên sáu tuyến lịch thường lệ (SELECT
   18/12, mọi ngày). Lỗi tiềm ẩn, xảy ra ở lần bấm chồng đầu tiên.
-- **Hướng sửa (chờ chủ dự án duyệt):** cho `generate` chạy một lần một — ví dụ một khoá trong JVM (app chạy một
+- **Hướng sửa (chủ dự án duyệt 2026-12-22):** cho `generate` chạy một lần một — ví dụ một khoá trong JVM (app chạy một
   instance) dùng chung cho nút và job; lần bấm thứ hai báo "đang xếp lịch, thử lại sau", như "Chạy ngay" đã làm. Khoá
   nút ở giao diện chỉ là phần phụ: không chặn được nút + job chạy cùng lúc. Kèm test hai luồng gọi `generate` cùng
   lúc → mỗi khung đúng một chuyến chính.
+- **✅ Bản sửa (2026-12-22):**
+  - `RegularTimetableService` có một khoá `generating` (`ReentrantLock`, `RegularTimetableService.java:96`) cho mọi
+    lần xếp lịch:
+    - `generate` (`:165`, nút "Tạo lịch"): `tryLock()`; khoá đang bị giữ thì `IllegalStateException` *"Đang có một lần
+      xếp lịch khác (nút Tạo lịch hay job đêm). Hãy thử lại sau ít phút."* ngay, không tạo gì. Controller giữ nguyên:
+      `catch (Exception)` hiện "Lỗi: …".
+    - `generateWaiting` (`:183`, bước "Lịch thường lệ" của job đêm, `NightlyDispatchService.java:144`): `lock()` —
+      chờ lần kia xong, rồi bỏ qua các khung lần đó đã tạo. Job không mất bước lịch chỉ vì Admin đang bấm.
+  - Transaction mở và commit **trong** khoá: `generateInTransaction` (`:212`) chạy thân cũ (`createSlots`, `:217`)
+    bằng `TransactionTemplate`; `generate` bỏ `@Transactional`. Với `@Transactional`, proxy commit sau khi hàm trả về,
+    tức sau khi nhả khoá; lần đang chờ có thể đọc "khung trống" trước lúc commit và tạo trùng lại.
+  - Ba phép kiểm đầu vào cũ tách ra `checkInput` (`:193`), chạy trước khi lấy khoá; câu báo không đổi.
+  - `timetable.html`: form `generateForm`, nút `generateButton`; bấm thì nút khoá, chữ thành "Đang xếp lịch…"; quay lại
+    bằng Back (bfcache) thì mở lại. Chỉ là lớp phụ.
+  - Cờ `running` của job đêm giữ nguyên ý nghĩa: chỉ chặn job chạy chồng chính nó.
+  - **Không phủ:** các ghi chép khác nhau cùng chọn một xe trong cùng lúc (job 10 giây, bước vòng dự báo, form Tạo
+    so với một lần xếp lịch) — cùng loại "không khoá dòng xe" đã chấp nhận ở #29. Khoá nằm trong JVM: đủ cho app một
+    instance như hiện nay.
+- **Kiểm chứng (2026-12-22):**
+  - Test mới `RegularTimetableLockTest` (MySQL thật, không `@Transactional`): một transaction khác giữ khoá khe
+    (`SELECT … WHERE id >= next FOR UPDATE`) để lần xếp thứ nhất dừng giữa lúc INSERT (thấy `LOCK WAIT` trong
+    `information_schema.innodb_trx`). Trong lúc đó `generate` bị từ chối; `generateWaiting` chưa xong sau 1,5 s. Nhả
+    khoá: lần đầu tạo 6, job tạo 0 và bỏ qua 6; SQL: 6 khung, mỗi khung một chuyến chính. Thay khoá bằng một khoá
+    "không khoá gì" thì test đỏ (lần bấm hai không bị từ chối mà chờ khoá dòng tới hết giờ).
+  - `NightlyDispatchServiceTest` khoá việc job gọi `generateWaiting`. Bộ test đầy đủ: 407 chạy, 0 lỗi, 1 bỏ qua.
+  - Bản sao DB thật (22/12, app 8098, job đêm tắt; "Chạy ngay" chỉ bấm trên bản sao):
+    - Hai `POST /admin/timetable/generate` (`from=2026-12-26`, `days=2`) cách 0,3 s: lần hai trả sau 0,32 s với câu báo
+      trên; lần đầu *"35 chuyến mở bán, 1 chuyến chờ phân công xe"* (9,7 s). SQL: 36 khung, 36 chuyến chính, 0 khung
+      hai chuyến, 0 cặp trùng xe, 0 cặp trùng tài xế. (18/12, code cũ: 36/36 khung trùng.) Bấm lại khi đã xong:
+      0 + 0, bỏ qua 36 — CM-18 như cũ.
+    - Job đang ở bước lịch (23:42:22,4 → 23:42:25,7) thì bấm "Tạo lịch" lúc 23:42:22,6 → từ chối sau 0,26 s.
+    - Bấm "Tạo lịch" 14 ngày (41 s) rồi "Chạy ngay" sau 0,5 s: job xong bước 1–2 lúc 23:42:53,8, **chờ**, lần bấm
+      commit lúc 23:43:33,6, bước lịch của job xong lúc 23:43:36,6 với +0 chuyến, bỏ qua 126 khung; job không lỗi.
+    - Sau mọi lần: 22/12–04/01 có 252 khung, 0 khung hai chuyến chính, 0 cặp trùng xe hay tài xế. Log không có `ERROR`.
+    - Nút: trang trả về có `generateForm`, `generateButton` và đoạn script; `node --check` sạch; chạy với DOM giả: bấm →
+      nút khoá, "Đang xếp lịch…"; Back (bfcache) → mở lại. **Chưa** bấm bằng trình duyệt thật (tiện ích Chrome không
+      kết nối).
+  - DB thật: `CHECKSUM TABLE` của trips, bookings, buses, drivers, trip_co_drivers, routes, route_stations, stations
+    giống hệt trước và sau.
 
-## 43. Form Sửa tuyến đổi được bến đầu, bến cuối của tuyến đã có chuyến — lịch sử, chuyến đang bán và cặp tuyến của lịch thường lệ đổi theo — CẦN RULING
+## 43. Form Sửa tuyến đổi được bến đầu, bến cuối của tuyến đã có chuyến — lịch sử, chuyến đang bán và cặp tuyến của lịch thường lệ đổi theo — ĐÃ SỬA 2026-12-23 theo ruling cách (a)
 
 - **Gốc:** `RouteService.updateRoute` (`RouteService.java:117-152`) xoá toàn bộ lộ trình cũ rồi dựng lại theo form,
   không xét tuyến đã có chuyến. Chỉ có một cảnh báo khi **quãng đường** đổi lúc còn chuyến `DEPARTED` (Group C(c),
@@ -4000,6 +4063,104 @@ phép thử ba ngả.
 - **Các hướng (chờ chủ dự án chọn):** (a) chặn đổi danh sách bến khi tuyến đã có chuyến (cùng điều kiện với guard
   xoá); muốn đổi lộ trình thì tạo tuyến mới — gợi ý; (b) chỉ chặn khi còn chuyến chưa xong; (c) cho đổi, kèm cảnh
   báo như quãng đường. Các ô quãng đường, thời lượng, loại xe, hướng dòng khách không thuộc mục này.
+- **Ruling (2026-12-22): cách (a).**
+- **✅ Bản sửa (2026-12-23):**
+  - `RouteService.stopsLockReason(routeId)` (`RouteService.java:260`) trả lý do khoá, `null` nếu còn đổi được. Điều kiện
+    là đúng điều kiện của `deleteRoute`: `TripRepository.existsByRouteId` — mọi chuyến chưa xoá mềm, ở bất kỳ trạng
+    thái nào. Cùng khuôn `routeTimeLockReason` của chuyến (#37/#38): form và service hỏi chung một hàm.
+  - `updateRoute` gọi `stopsChanged` (`:273`) ngay sau `validateRoute`, trước khi chép field nào: so danh sách bến gửi
+    lên với danh sách đang lưu, cả thứ tự. Khác mà đã khoá thì `IllegalArgumentException`, không ô nào được lưu. Khoá
+    cả đảo chiều và chèn bến giữa.
+  - Lộ trình y nguyên thì không ghi `route_stations` nữa (trước đây lần lưu nào cũng xoá rồi dựng lại).
+  - `route-form.html`: tuyến bị khoá thì các ô bến `disabled` (giá trị cũ gửi bằng ô ẩn), không có nút thêm, xóa trạm,
+    và có khung vàng nêu lý do.
+  - Quãng đường, thời lượng, loại xe, hướng dòng khách vẫn sửa được như cũ; cảnh báo km của Group C(c) giữ nguyên.
+  - **Hệ quả cần biết khi "tạo tuyến mới" (hành vi có sẵn của CM-6, không đổi):** tuyến mới **cùng hai bến đầu, cuối**
+    với một tuyến của lịch thường lệ làm cặp đó thành mơ hồ. Thử trên bản sao: tạo Miền Đông → Vũng Tàu → Đà Lạt thì
+    trang Lịch thường lệ báo tuyến 12 *"có 2 tuyến chiều ngược (#2, #14)"*, tuyến 2 và 12 thôi được xếp lịch; xoá tuyến
+    mới thì hết. Tuyến mới có cặp bến khác thì không ảnh hưởng.
+  - **Không phủ:** chuyến đầu tiên của tuyến được tạo đúng lúc Admin đang lưu lộ trình mới (không khoá dòng tuyến) —
+    cùng loại đã chấp nhận ở #29.
+- **Kiểm chứng (2026-12-23):**
+  - Test mới `RouteServiceStopsLockTest` (9 lượt chạy). Vô hiệu câu ném thì đúng 6 lượt "bị từ chối" đỏ. Bộ test đầy
+    đủ (`./mvnw -o clean test`): 416 chạy, 0 lỗi, 1 bỏ qua.
+  - Bản sao DB thật (`CHECKSUM TABLE` khớp), app cổng 8098, job đêm tắt:
+    - Phát lại ca 18/12 (tuyến 2, bến cuối → Cần Thơ): bị từ chối, DB y nguyên, trang Lịch thường lệ không báo vấn đề
+      nào. Đảo chiều kèm km 999, chèn bến giữa, tuyến 3 (chỉ còn một chuyến): đều bị từ chối, km không đổi.
+    - Giữ bến, sửa km và phút tuyến 2: lưu được. Tuyến 8 (chưa có chuyến): đổi bến được.
+    - 12 form Sửa: 10 tuyến có chuyến bị khoá, tuyến 8 và 9 thì không; form Tạo không khoá.
+    - Edge thật (chạy ngầm): lưu form bị khoá, thêm và xóa trạm ở form không khoá, 0 lỗi JavaScript. Form mở sẵn lúc
+      tuyến 8 chưa có chuyến, rồi tuyến có chuyến: bấm Lưu bị từ chối, form mở lại ở dạng khoá; xoá chuyến đó thì mở
+      khoá.
+    - 12 trang khác trả 200, đủ thẻ đóng; log không có `ERROR`.
+  - DB thật: `CHECKSUM TABLE` 8 bảng giống hệt trước và sau.
+
+## Bốn lỗi #44–#47 ghi ngày 2026-12-23 — ĐÃ SỬA cùng ngày (commit 2026-12-24)
+
+Xem bằng Edge chạy ngầm trên bản sao DB thật (job đêm tắt). Không lỗi nào ghi sai dữ liệu khi bấm bình thường, trừ #46 (lưu
+nhầm loại xe nếu Admin quên chọn). Hai lỗi cùng nhóm đã có trong `docs/reports/project_report.md`: 🟣#2 và 🟣#4.
+
+**Ruling (chủ dự án, 2026-12-23):** sửa các lỗi có phần backend (#44–#47); hai lỗi chỉ thuộc frontend (🟣#2, 🟣#4) để sửa sau.
+
+**Kiểm chứng chung:** bộ test đầy đủ 427 chạy, 0 lỗi, 1 bỏ qua (11 lượt mới). Gỡ cả bốn bản sửa trên một bản chép: 10 test
+đỏ, lỗi nào cũng có test đỏ. App thật trên bản sao DB (cổng 8098, job đêm tắt), thao tác bằng Edge chạy ngầm: 0 lỗi
+JavaScript. DB thật: `CHECKSUM TABLE` 8 bảng giống hệt trước và sau.
+
+### #44 — Màn Duyệt ghi "đã lái hôm nay" bằng số giả lập, cạnh dấu ✔ ghi cứng
+- **Thấy trên trang:** duyệt #51945 (18:00 25/12, 3,5 giờ) hiện "9.0h đã lái hôm nay" ngay cạnh "✔ < 8h/ngày". Tài xế đó
+  không có chuyến nào khác trong ngày 25/12.
+- **Gốc:** `approve-form.html:144, :164, :180, :276, :315, :400` in thẳng `Driver.totalDrivingHours24h` — giờ nền demo mà
+  `TripService.sumDrivingHours` chỉ cộng cho **hôm nay**, còn chuyến đang duyệt chạy ngày khác. Các badge "✔ READY",
+  "✔ Bằng còn hạn", "✔ < 8h/ngày", "✔ Không bận" là chữ cố định, không hỏi luật nào.
+- **Không ảnh hưởng:** luật 8 giờ lúc duyệt vẫn tính bằng `sumDrivingHours`.
+- **✅ Bản sửa:** `TripService.drivingHoursOnDepartureDay(trip, people)` trả giờ lái đã xếp trong ngày khởi hành (kể cả
+  chuyến này nếu người đó đang được gán), qua đúng luật `sumDrivingHours`; cả hai chế độ của màn Duyệt và ô tài xế phụ (JS)
+  dùng chung. Nhãn nay là *"Ngày 27/12: lái 7.0h / 8h"*, đỏ khi vượt 8; "Bằng còn hạn" hỏi `isLicenseValid` theo ngày chạy;
+  trạng thái xe in giá trị thật; bỏ nhãn "Không bận" và giờ của phụ xe (không luật nào dùng). Hôm nay thì vẫn cộng giờ nền,
+  vì luật cũng cộng.
+- **Kiểm chứng:** `AdminTripApproveHoursTest` (4). Vòng #52043 / #52044 (tài xế giờ nền 9.0, hai lượt cùng ngày): trang ghi
+  7.0h, khớp SQL. Lịch ngày nạp bằng một câu SQL; bản nháp đầu dùng `buildAvailabilityContext` làm trang 1-click mất 2,2 giây,
+  nay khoảng 0,2 giây.
+
+### #45 — Tab AI của trang phân tích đếm cả lịch sử mô phỏng
+- **Thấy trên trang:** "Tổng đề xuất AI 1990 · Đã kích hoạt 1978 · Bị từ chối 6 · Đang chờ duyệt 6".
+- **Gốc:** `TripRepository.countAiSuggestionsByStatus` (`:426`) đếm mọi chuyến `isExtraTrip = true`. 1.973 chuyến trong đó do
+  `HistoricalDataBackfill` sinh. Ô "Bị từ chối" đếm mọi chuyến `CANCELLED`, dù hủy vì lý do gì.
+- **Số thật:** 17 chuyến, trong đó 14 chuyến (7 vòng) do dự báo tạo (`forecast_loop_id` khác NULL): 2 hoàn thành, 2 đang mở,
+  4 đã hủy, 6 chờ duyệt.
+- **Đề xuất ban đầu (chỉ đếm chuyến có `forecast_loop_id`) SAI:** job quét 10 giây (`scanAndSuggestExtraTrips`) vẫn chạy và tạo
+  đề xuất không mang mã vòng; làm vậy thì chúng biến mất khỏi tab AI và khỏi thẻ "Đề xuất AI chờ duyệt".
+- **✅ Bản sửa:** thêm vế `createdAt < departureTime`. Hai job chỉ đề xuất chuyến chưa chạy; bộ sinh lịch sử thì tạo chuyến sau
+  giờ đi. Trên DB thật dấu hiệu này tách đúng 1.973 chuyến mô phỏng khỏi 15 đề xuất thật, không cần cột mới. Nhãn "Bị từ
+  chối" đổi thành "Đã hủy" (gồm cả chuyến hủy sau khi duyệt).
+- **Kiểm chứng:** `DashboardServiceAiStatsTest` (2). Trang ghi 15 = 5 đã kích hoạt + 6 đã hủy + 4 chờ duyệt, khớp SQL (ít hơn 17
+  ở trên vì job đêm trưa 23/12 đã rút và lập lại vòng); duyệt thêm 3 chuyến thì thành 8 / 6 / 1.
+
+### #46 — Form Thêm xe chọn sẵn "Limousine (22 Ghế)"
+- **Thấy trên trang:** mở `/admin/buses/create`, ô loại xe đã là Limousine và hợp lệ, nên `required` không bắt được. Ô bến nhà
+  cùng form thì đứng đúng ở "-- Chọn bến nhà --".
+- **Hậu quả:** quên chọn thì xe 50 chỗ được lưu là 22 chỗ; số ghế mở bán lấy theo loại xe.
+- **Gốc:** ô ở `bus-form.html:40-44` dùng `th:field`, mà `th:field` bỏ thuộc tính `selected` của dòng nhắc; dòng đó lại
+  `disabled`, nên trình duyệt chọn dòng kế tiếp. Ô Bến nhà đã tránh đúng cái bẫy này (comment ngay trong form).
+- **✅ Bản sửa:** ô loại xe viết theo khuôn ô Bến nhà; `BusService.validate()` gọi thêm `requireBusType()`, áp cho cả tạo lẫn
+  sửa. Thay một phần quyết định ghi ở #16 (i) — để loại xe chỉ có `required` ở form vì "không tham gia phép tính nào": loại
+  xe quyết định số chỗ, và luật #22 bỏ qua xe không có loại.
+- **Kiểm chứng:** `BusServiceTest` (+2). Trên trang: quên chọn thì không gửi được; xe 50 chỗ lưu đúng; mở form Sửa rồi lưu y
+  nguyên thì dòng xe không đổi; POST tự chế thiếu loại, hay mang loại không tồn tại, bị từ chối ở cả hai lối.
+
+### #47 — Form Sửa chuyến: đổi xe mà số ghế không đổi theo
+- **Thấy trên trang:** #3492 (xe 50 chỗ, 50 ghế, 21 vé), chọn sang xe Limousine 22 chỗ: ô số ghế vẫn 50. Form Tạo thì tự điền
+  theo xe (`trip-create-form.html:689-698`).
+- **Hậu quả:** đổi sang xe nhỏ hơn thì lưu bị từ chối (luật #22); đổi sang xe lớn hơn thì lưu được nhưng ghế dư không mở bán,
+  không ai báo. Form cũng mời cả xe ít chỗ hơn số vé đã bán.
+- **✅ Bản sửa, ba phần:**
+  - Form: đổi xe thì ô số ghế theo số chỗ của xe mới, vẫn sửa được; chọn lại xe cũ thì trả về số đang lưu.
+  - `updateManualTrip`: vừa đổi xe mà mở bán ít hơn số chỗ thì lưu kèm nhắc (`unsoldSeatsWarning`). Nhắc chứ không chặn, không
+    tự đổi: bán ít hơn sức chứa là hợp lệ (#22), và service không biết Admin cố ý hay quên.
+  - `getAvailableBusesForTrip`: bỏ xe ít chỗ hơn số vé đã bán (dùng chung cho màn Duyệt; ở đó `approveTrip` vốn cũng từ chối).
+- **Kiểm chứng:** `TripServiceSeatCapacityTest` (+3). Trên trang: #51942 (22 ghế) sang xe 50 chỗ → ô tự thành 50, lưu 50; #51935
+  sang xe 50 chỗ, gõ lại 22 → lưu kèm *"Xe … có 50 chỗ nhưng chuyến chỉ mở bán 22 ghế…"*, lưu lần nữa thì không nhắc; #51909
+  (34 vé) không còn được mời xe 22 chỗ.
 
 ## Ruling mới cho #29 (2026-12-18, tối): V3 thay cho luật cũ
 
@@ -4048,3 +4209,13 @@ dòng xe — rất khó gặp); form Sửa xe cho Admin tự đặt trạng thá
 khởi hành sớm hơn chuyến đang chạy: đó là ghi bù một chuyến đã chạy, như job làm; xe vẫn giữ `TRAVELING`.
 
 **Đã cài 2026-12-18 tối, commit `e8b2a9d`** — xem "Bản sửa" và "Kiểm chứng" ở mục #29.
+
+## Ruling của chủ dự án (2026-12-22)
+
+Chủ dự án: *"đồng ý tất cả, 43 mình chọn a. hãy sửa 41 và 42 trước."*
+
+- **#41:** sửa theo hướng đã đề xuất — `rejectTrip` chỉ nhận chuyến `PENDING_APPROVAL`. Đã sửa cùng ngày (`4778a22`).
+- **#42:** sửa theo hướng đã đề xuất — một lần xếp lịch một lúc, khoá trong JVM dùng chung cho nút và job; nút bị
+  từ chối, job chờ. Đã sửa cùng ngày (`a22561c`).
+- **#43:** cách (a) — chặn đổi danh sách bến của tuyến đã có chuyến (cùng điều kiện với guard xoá); muốn đổi lộ
+  trình thì tạo tuyến mới. Đã sửa 2026-12-23 (`a14d8bb`).

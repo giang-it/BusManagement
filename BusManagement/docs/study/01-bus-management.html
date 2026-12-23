@@ -252,7 +252,7 @@ sang bảo trì thay vì xóa.</p>
 <tr>
 <td>Test</td>
 <td><code>test/service/BusServiceTest.java</code></td>
-<td>21 test ghim tạo/sửa, ba con số bảo trì, hai guard, bến nhà bắt buộc</td>
+<td>23 test ghim tạo/sửa, ba con số bảo trì, hai guard, bến nhà và loại xe bắt buộc</td>
 </tr>
 <tr>
 <td>Test</td>
@@ -682,7 +682,7 @@ câu hỏi &quot;sao xóa bằng GET&quot;.</li>
 <td><code>:182-185</code></td>
 <td>chép 4 field chữ</td>
 <td>form</td>
-<td><code>licensePlate</code>, <code>brand</code>, <code>busType</code>, <code>status</code> chép <strong>nguyên</strong> — kể cả khi null</td>
+<td><code>licensePlate</code>, <code>brand</code>, <code>busType</code>, <code>status</code> chép <strong>nguyên</strong> — kể cả khi null; riêng loại xe null thì <code>validate()</code> ngay sau đó từ chối, transaction rollback (lỗi #46)</td>
 <td>—</td>
 <td><span class="tag tag-code">CODE</span></td>
 </tr>
@@ -1161,10 +1161,16 @@ thành &quot;ghi đè&quot; (lỗi #16/#21, Bài 00b §3.2); (2) chỉ ở luồ
 <th>POST tự chế vượt lớp đầu thì sao</th>
 </tr>
 </thead><tbody><tr>
-<td>Biển số, hãng, loại xe, trạng thái phải có</td>
+<td>Loại xe phải có (lỗi #46, 2026-12-23)</td>
+<td><code>required</code>, ô mở ra ở &quot;-- Chọn loại xe --&quot;</td>
+<td><code>validate()</code> → <code>requireBusType()</code></td>
+<td>Bị chặn: loại xe quyết định số chỗ, luật #22 không kiểm được xe không có loại</td>
+</tr>
+<tr>
+<td>Biển số, hãng, trạng thái phải có</td>
 <td><code>required</code> (<code>bus-form.html:28-29, :34, :40, :51</code>) + JS <code>checkValidity()</code> <code>:121</code></td>
 <td><strong>Không có</strong> — cố ý, javadoc <code>BusService.java:109-114</code></td>
-<td>Lọt: xe lưu được với biển số/hãng/loại rỗng. <strong>Chỉ một lớp</strong>, theo quyết định ghi ở #16 (i)</td>
+<td>Lọt: xe lưu được với biển số/hãng rỗng. <strong>Chỉ một lớp</strong>, theo quyết định ghi ở #16 (i)</td>
 </tr>
 <tr>
 <td>Odometer, km bảo trì cuối không âm</td>
@@ -1702,7 +1708,7 @@ cũng giả mạo được như nhau. Lợi ích còn lại là tránh bị trì
 bù lại có <code>confirm()</code> và guard ở service. Nếu làm tiếp em sẽ chuẩn hóa sang POST như màn chuyến.</p>
 <p><strong>8. (Nếu… thì sao) Nếu ai đó gửi POST tự chế bỏ qua form?</strong>
 Các luật về số km, trạng thái, loại xe và xóa đều nằm ở service nên vẫn bị chặn (bảng §6.1). Riêng
-&quot;biển số / hãng / loại / trạng thái bắt buộc&quot; chỉ có ở HTML <code>required</code> và JavaScript — đó là lựa
+&quot;biển số / hãng / trạng thái bắt buộc&quot; chỉ có ở HTML <code>required</code> và JavaScript — đó là lựa
 chọn có ghi lý do (<code>BusService.java:109-114</code>): các ô này không tham gia phép tính nào. Một POST tự
 chế mang <code>id</code> vào <code>/create</code> bị tripwire chặn (<code>:70-73</code>).</p>
 <p><strong>9. (Hạn chế) Hai admin cùng sửa một xe thì sao?</strong>

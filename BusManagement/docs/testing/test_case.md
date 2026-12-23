@@ -295,6 +295,23 @@
 - **Đã chạy:** 2026-11-23 trên bản sao `busmanagement_cm25b`: xe 29A-001.14 (bảo trì 27/11) — bước 3 xoá ngày, xe 29A-001.03 giữ ngày 29/11
 - **Tự động hoá:** `TripServiceMaintenancePlanTest.aMaintenanceDayBlocksTheBusForEveryone_andRecordingTheMaintenanceClearsIt`, `…aMaintenanceDayInThePast_…`, `…creatingABus_neverTakesAMaintenanceDayFromTheForm`
 
+### TC_BUS_015 — Tạo / sửa xe: loại xe là bắt buộc, không chọn sẵn (lỗi #46)
+
+- **Mã TC:** TC_BUS_015
+- **Tên Kịch Bản:** Error — quên chọn loại xe
+- **Các bước thực hiện:**
+  1. Mở `/admin/buses/create`, điền mọi ô trừ "Cấu Hình Loại Xe", bấm Lưu
+  2. Chọn "Ghế ngồi (50 Ghế)", bấm Lưu
+  3. Mở form Sửa của xe đó, bấm Lưu mà không đổi gì
+  4. POST tự chế tới `/admin/buses/create` và `/admin/buses/edit/{id}` không có `busType`
+- **Kết quả mong đợi:**
+  - Bước 1: ô đứng ở "-- Chọn loại xe --", viền đỏ, không gửi được
+  - Bước 2: xe lưu đúng loại 50 chỗ
+  - Bước 3: form hiện đúng loại đang lưu; dòng xe không đổi
+  - Bước 4: bị từ chối, câu báo nêu loại xe; không xe nào được tạo hay đổi
+- **Đã chạy:** 2026-12-23 trên bản sao DB thật
+- **Tự động hoá:** `BusServiceTest.create_rejectsMissingBusType`, `…update_rejectsMissingBusType_andKeepsTheOldOne`
+
 ---
 
 <a name="module-2"></a>
@@ -1347,6 +1364,90 @@
 
 ---
 
+### TC_TRIP_056 — Form Sửa: đổi xe thì số ghế theo xe mới (lỗi #47)
+
+- **Mã TC:** TC_TRIP_056
+- **Tên Kịch Bản:** Happy path + Edge — đổi sang xe lớn hơn, nhỏ hơn, và xe không đủ chỗ cho vé đã bán
+- **Điều kiện tiên quyết:** Một chuyến `ACTIVE` xe 22 chỗ, 22 ghế, đã bán vài vé; một chuyến đã bán trên 22 vé
+- **Các bước thực hiện:**
+  1. Mở form Sửa chuyến thứ nhất, đổi sang xe 50 chỗ, rồi chọn lại xe cũ, rồi lại xe 50 chỗ; Lưu
+  2. Đổi sang một xe 50 chỗ khác nhưng gõ số ghế 22; Lưu; mở lại và Lưu lần nữa
+  3. Mở form Sửa chuyến thứ hai, xem danh sách xe
+- **Kết quả mong đợi:**
+  - Bước 1: ô số ghế lần lượt là 50, 22, 50; lưu 50 ghế, không có lời nhắc
+  - Bước 2: lưu được, kèm nhắc *"Xe … có 50 chỗ nhưng chuyến chỉ mở bán 22 ghế…"*; lần lưu sau không đổi xe nên không nhắc
+  - Bước 3: không có xe 22 chỗ nào
+- **Đã chạy:** 2026-12-23 trên bản sao DB thật (#51942, #51935, #51909)
+- **Tự động hoá:** `TripServiceSeatCapacityTest.changingToABiggerBus_withoutChangingTheSeats_isSavedWithAWarning`, `…noSeatWarning_whenTheSeatsFillTheNewBus_orTheBusIsUnchanged_orItsCapacityIsUnknown`, `…theBusList_leavesOutBusesSmallerThanTheTicketsSold_butKeepsAnExactFit`
+
+### TC_TRIP_057 — Đổi xe lượt đi: hộp nhắc lượt về, "Đổi ngay" / "Để sau"
+
+- **Mã TC:** TC_TRIP_057
+- **Tên Kịch Bản:** Happy path + Edge — xe mới chạy được lượt về; xe mới không chạy được; để sau rồi đổi tiếp
+- **Điều kiện tiên quyết:** Chuyến đi và chuyến về `ACTIVE` cùng xe A; xe B, C chạy được cả hai; xe D có ngày bảo trì dự kiến đúng ngày chuyến về
+- **Các bước thực hiện:**
+  1. Sửa chuyến đi: xe A → B, Lưu; bấm "Để sau"; tải lại trang
+  2. Sửa chuyến đi: xe B → C (50 chỗ), Lưu; bấm "Đổi ngay"
+  3. Ở một cặp chuyến khác: đổi chuyến đi sang xe D, Lưu; bấm "Chọn xe khác", chọn một xe chạy được, Lưu; bấm "Đổi ngay"
+  4. Gửi lại POST "Đổi ngay" của bước 2; gửi một mã hỏng
+- **Kết quả mong đợi:**
+  - Bước 1: hộp nêu chuyến về, xe A, "Đổi sang xe B?". "Để sau": hộp đóng, chuyến về không đổi, mang nhãn "⚠ Xe không ở bến đi" cả sau khi tải lại
+  - Bước 2: hộp vẫn tìm ra chuyến về còn ghi xe A, báo số ghế 22 → 50. "Đổi ngay": chuyến về xe C, 50 ghế, kíp, giờ, giá giữ nguyên; hết nhãn
+  - Bước 3: hộp không có nút "Đổi ngay", nêu lý do bảo trì; "Chọn xe khác" mở form Sửa của **chuyến đi**; chọn lại xong thì đổi được
+  - Bước 4: cả hai bị từ chối "Chưa đổi được: …", không chuyến nào đổi
+- **Đã chạy:** 2026-12-23 trên bản sao DB thật bằng trình duyệt (#51917/#51924, #51923/#51930)
+- **Tự động hoá:** `TripFollowUpServiceTest` — `anotherBusOnTheWayOut_…`, `theBusIsReplacedTwice_…`, `aBusThatCannotRunTheReturn_…`, `aMaintenanceDayBetweenTheTwoTrips_…`, `theKilometresOfBothTripsCount_…`, `aBusTooSmallForTheTicketsSold_…`, `aBusOrPersonExpectedAtTheFarStationAfterwards_…`, `aStaleOrBrokenClick_changesNothing`
+
+### TC_TRIP_058 — Đổi người: người mới nhận đúng vai ở chuyến sau của người cũ
+
+- **Mã TC:** TC_TRIP_058
+- **Tên Kịch Bản:** Happy path + Edge — tài xế về bằng xe khác; hai người đổi vai; bỏ một người
+- **Điều kiện tiên quyết:** Chuyến Miền Đông → Đà Lạt `ACTIVE`; xe về chiều cùng ngày với kíp khác, tài xế P về sáng hôm sau bằng xe khác
+- **Các bước thực hiện:**
+  1. Sửa chuyến lên: tài xế P → X, Lưu; bấm "Đổi ngay"
+  2. Ở một chuyến khác: đổi chỗ tài xế chính và phụ xe cho nhau, Lưu
+  3. Ở một chuyến khác: bỏ trống Phụ xe, Lưu
+- **Kết quả mong đợi:**
+  - Bước 1: hộp chỉ vào chuyến về **của P** (xe khác), không phải chuyến về của xe. Đổi xong X ở đúng vai của P trên chuyến đó, xe và người khác giữ nguyên
+  - Bước 2: không có hộp nào
+  - Bước 3: hộp nói không có ai thay, nút "Sửa chuyến #…" mở chuyến đang thiếu người
+- **Đã chạy:** 2026-12-23 trên bản sao DB thật bằng trình duyệt (bước 1: #51909/#51931; bước 2: #51943). Bước 3 chỉ có test tự động
+- **Tự động hoá:** `TripFollowUpServiceTest` — `anotherDriver_…`, `theDriverReturnsOnAnotherBus_…`, `bothPeopleReplaced_…`, `thePersonIsReplacedTwice_…`, `aBusyPerson_isRefused_…`, `nothingIsAsked_…`
+
+### TC_TRIP_059 — Danh sách chuyến: nhãn "⚠ không ở bến đi"
+
+- **Mã TC:** TC_TRIP_059
+- **Tên Kịch Bản:** Edge — nhãn khớp luật vị trí, im lặng khi không biết
+- **Điều kiện tiên quyết:** Chuyến đi và chuyến về cùng xe, cùng kíp; một chuyến dùng xe chưa có bến nhà và chưa chạy lần nào
+- **Các bước thực hiện:** Hủy chuyến đi; mở danh sách chuyến, không lọc rồi lọc `ACTIVE`
+- **Kết quả mong đợi:**
+  - Chuyến về mang nhãn ở cột Phương Tiện và cột Tài Xế Chính; rê chuột thấy đang ở bến nào. Hai cách xem cho cùng nhãn
+  - Xe không rõ đang ở đâu thì không có nhãn; chuyến đã qua ngày không có nhãn
+- **Tự động hoá:** `TripFollowUpServiceTest.theLabels_agreeWithTheLocationRule_andStaySilentWhenTheLocationIsUnknown`
+
+### TC_TRIP_055 — Lịch thường lệ: bấm "Tạo lịch" hai lần liền, hay bấm lúc job đêm đang xếp lịch — mỗi khung đúng một chuyến chính (lỗi #42)
+
+- **Mã TC:** TC_TRIP_055
+- **Tên Kịch Bản:** Hai lần xếp lịch chạy chồng nhau
+- **Điều kiện tiên quyết:** **Bản sao** DB thật, app tắt job đêm (`-Ddispatch.nightly.enabled=false`); các ngày được chọn
+  chưa có chuyến chính
+- **Các bước thực hiện:**
+  1. Gửi hai `POST /admin/timetable/generate` cùng `from`, `days`, cách nhau khoảng 0,3 giây (lần đầu chạy mất cỡ nửa phút)
+  2. Trên trình duyệt: bấm "Tạo lịch" một lần, nhìn nút
+- **Kết quả mong đợi:**
+  - Request đầu: kết quả lần xếp như TC_TRIP_045
+  - Request thứ hai: `flash[error]` "Lỗi: Đang có một lần xếp lịch khác…", không tạo chuyến nào
+  - SQL: mỗi khung (tuyến, ngày, giờ) có **đúng một** chuyến chính (`is_extra_trip = 0`); không xe, không tài xế nào có
+    hai chuyến cùng giờ đi
+  - Bước 2: nút bị khoá và đổi chữ thành "Đang xếp lịch…" cho tới khi trang kết quả hiện
+  - Job đêm (bước lịch) gặp lúc nút đang chạy thì **chờ**, không bị từ chối; xong thì bỏ qua các khung đã có chuyến
+- **Trước bản sửa:** đo trên bản sao ngày 2026-12-18, hai request cách 0,3 giây: cả 36 khung có hai chuyến chính, cùng
+  xe, cùng tài xế, cùng giờ
+- **Tự động hoá:** `RegularTimetableLockTest` (giữ lần xếp thứ nhất giữa lúc tạo chuyến: nút bị từ chối, job chờ, cuối
+  cùng mỗi khung một chuyến chính). `NightlyDispatchServiceTest` khoá việc job đi qua `generateWaiting`
+
+---
+
 ### TC_TRIP_047 — Lịch thường lệ: bến xa chưa có xe → chuyến chờ duyệt chưa có xe, Admin chọn tay (CM-17)
 
 - **Mã TC:** TC_TRIP_047
@@ -2013,18 +2114,28 @@
 
 ---
 
-### TC_APR_010 — Từ chối chuyến: Chặn khi chuyến đang ACTIVE (FSM)
+### TC_APR_010 — Từ chối chuyến: chặn khi chuyến đã `ACTIVE` (lỗi #41)
 
 - **Mã TC:** TC_APR_010
-- **Tên Kịch Bản:** Admin cố từ chối chuyến đã được kích hoạt (ACTIVE) qua endpoint reject
-- **Điều kiện tiên quyết:** Chuyến ID=5 ở trạng thái `ACTIVE`
+- **Tên Kịch Bản:** Admin "từ chối" một chuyến đã mở bán qua endpoint reject (tab cũ, nút Back, hay request tự gõ)
+- **Điều kiện tiên quyết:** Một vòng dự báo **đã duyệt**: hai lượt A (đi) và B (về) đều `ACTIVE`. Trên bản sao DB
+  thật: bấm "Xác nhận" một vòng đang chờ ở Hàng chờ duyệt
 - **Các bước thực hiện:**
-  1. `POST /admin/trips/reject/5`
+  1. `POST /admin/trips/reject/{A}`
+  2. Lặp lại với một chuyến `ACTIVE` không thuộc vòng nào
 - **Kết quả mong đợi:**
-  - `rejectTrip(5)` → `updateTripStatus(5, CANCELLED)`
-  - `canTransition(ACTIVE, CANCELLED)` → TRUE (theo FSM ACTIVE cho phép → CANCELLED)
-  - Chuyến ACTIVE có thể bị reject thành CANCELLED — đây là behavior hiện tại
-  - **Lưu ý:** Nếu chuyến đã bán vé, nghiệp vụ có thể cần kiểm tra thêm nhưng code hiện tại không chặn ở `rejectTrip()`
+  - `rejectTrip()` gọi `requirePendingApproval(trip, "từ chối")` trước `updateTripStatus()`: `IllegalStateException`
+  - Redirect về `/admin/trips/pending`, `flash[error]` = "Lỗi: …" nêu trạng thái thật (`ACTIVE`) và chỉ sang Bảng
+    Điều Hành
+  - DB **không đổi**: A và B vẫn `ACTIVE`, cùng xe, cùng kíp; không có `flash[success]` "Cả vòng dự báo cũng được hủy"
+  - **Trước bản sửa (2026-12-22):** A thành `CANCELLED`, B vẫn `ACTIVE` (vì `cancelLoopPartners` chỉ hủy lượt còn chờ
+    duyệt), câu báo lại nói cả vòng đã hủy. Lý do: FSM cho `ACTIVE → CANCELLED`, nên riêng FSM không chặn
+- **Đối trọng:** TC_APR_009 và TC_APR_019 (từ chối chuyến, vòng còn chờ duyệt) vẫn phải qua. Chuyến đã mở bán dừng
+  bằng nút Hủy (TC_APR_024)
+- **Ghi chú:** không chạm được từ giao diện mới tải: Hàng chờ chỉ liệt kê `PENDING_APPROVAL`, form duyệt không mở
+  cho chuyến khác (TC_APR_012)
+- **Tự động hoá:** `TripServiceStatusTransitionTest.rejectTrip_onActiveTrip_isRefusedAndChangesNothing`,
+  `…rejectTrip_onPendingTrip_stillCancels`, `ForecastLoopServiceTest.rejectingALegOfAnApprovedLoop_isRefused_andTheWholeLoopKeepsRunning`
 
 ---
 ---
@@ -2243,7 +2354,7 @@
 - **Đã chạy:** 2026-12-18 trên bản sao DB thật: Xóa #51946 → #51945, #51946 xoá mềm; Hủy #51948 → #51947, #51948 `CANCELLED`; chạy lại → vòng mới #51951 ở khung 25/12 18:00 của vòng A, khung của vòng B không được lập lại
 - **Tự động hoá:** `ForecastLoopServiceTest.cancellingAPendingLoopLeg_rejectsTheWholeLoop_soTheSlotIsNotProposedAgain`, `deletingAPendingLoopLeg_withdrawsTheWholeLoop_soTheJobMayProposeItAgain`
 
-### TC_APR_024 — Vòng dự báo đã duyệt: khoá tuyến, giờ; đổi xe kèm cảnh báo; Hủy, Xóa theo cả vòng hoặc không lượt nào (lỗi #37)
+### TC_APR_024 — Vòng dự báo đã duyệt: khoá tuyến, giờ; đổi xe thì được hỏi đổi cả lượt kia; Hủy, Xóa theo cả vòng hoặc không lượt nào (lỗi #37)
 
 - **Mã TC:** TC_APR_024
 - **Tên Kịch Bản:** Happy path + Error — vòng đã duyệt là chuyến thật
@@ -2256,12 +2367,26 @@
   5. Xóa lượt về (đã `CANCELLED`)
 - **Kết quả mong đợi:**
   - Bước 1: ô tuyến, giờ chỉ đọc; select trạng thái không có `CANCELLED`; cả ba POST bị từ chối kèm "Chưa có thay đổi nào được lưu."
-  - Bước 2: lưu được, kèm cảnh báo *"… lượt #… (xe …) không còn cùng xe, cùng kíp với chuyến này — hãy sửa cả lượt đó …"*
+  - Bước 2: lưu được; danh sách chuyến hiện **một** hộp nhắc về lượt kia. "Đổi ngay": lượt kia cùng xe, cùng kíp, số ghế theo xe mới (2026-12-23; trước đó chỉ là một lời cảnh báo)
   - Bước 3: không lượt nào có nút Hủy, Xóa; ba POST bị từ chối, câu báo nêu vé của lượt đi; không lượt nào đổi
   - Bước 4: *"Đã hủy cả vòng dự báo: chuyến #…, #…."*; hai lượt `CANCELLED`
   - Bước 5: chỉ lượt đó bị xoá mềm
-- **Đã chạy:** 2026-12-18 trên bản sao DB thật, vòng #51905/#51906 (vé của #51905 đặt bằng SQL trên bản sao, vì quầy xếp chuyến chính trước); đổi xe 2 → 14 cảnh báo đúng *"lượt #51905 (xe 29A-001.02)"*
-- **Tự động hoá:** `ForecastLoopServiceTest.anApprovedLoopLeg_takesAnotherBus_withAWarningAboutTheOtherLeg`, `cancellingAnApprovedLoopLeg_cancelsTheWholeLoop_unlessALegHasTickets`
+- **Đã chạy:** 2026-12-18 trên bản sao DB thật, vòng #51905/#51906 (vé của #51905 đặt bằng SQL trên bản sao, vì quầy xếp chuyến chính trước); đổi xe 2 → 14 cảnh báo đúng *"lượt #51905 (xe 29A-001.02)"*. 2026-12-23: vòng #52044/#52043, đổi lượt đi sang xe 29A-001.10, "Đổi ngay" → cả hai lượt xe 29A-001.10
+- **Tự động hoá:** `ForecastLoopServiceTest.anApprovedLoopLeg_takesAnotherBus_andTheOtherLegIsOfferedTheSameBus`, `cancellingAnApprovedLoopLeg_cancelsTheWholeLoop_unlessALegHasTickets`
+
+### TC_APR_025 — Màn Duyệt hiện giờ lái của ngày chuyến chạy (lỗi #44)
+
+- **Mã TC:** TC_APR_025
+- **Tên Kịch Bản:** Happy path — con số trên màn hình là con số mà luật 8h/ngày so
+- **Điều kiện tiên quyết:** Một chuyến chờ duyệt vài ngày tới, tài xế có `totalDrivingHours24h` = 9.0
+- **Các bước thực hiện:**
+  1. Mở màn Duyệt của chuyến đã được gán đủ
+  2. Mở màn Duyệt của một chuyến chưa gán được (phân công thủ công); thêm một ô tài xế phụ
+- **Kết quả mong đợi:**
+  - Bước 1: *"Ngày dd/MM: lái X h / 8h"*, X = tổng giờ các chuyến người đó lái trong ngày đó, kể cả chuyến này; không có số 9.0
+  - Bước 2: ba dropdown (chính, phụ, phụ xe) ghi cùng một số giờ cho cùng một người
+- **Đã chạy:** 2026-12-23 trên bản sao DB thật: vòng #52043 / #52044 (hai lượt cùng ngày) ghi 7.0h, khớp SQL
+- **Tự động hoá:** `AdminTripApproveHoursTest` (4 test)
 
 ---
 
@@ -3664,14 +3789,14 @@ bảng trên, không thì không lượt nào bị xoá; lượt đã `CANCELLED
 
 | Module | Số TC | Happy Path | Error/Edge Case |
 |---|---|---|---|
-| Module 1 — Bus Management | 14 | 6 | 8 |
+| Module 1 — Bus Management | 15 | 6 | 9 |
 | Module 2 — Station Management | 6 | 3 | 3 |
-| Module 3 — Trip FSM & CRUD | 35 | 10 | 25 |
+| Module 3 — Trip FSM & CRUD | 39 | 13 | 26 |
 | Module 4 — AI Scheduler | 22 | 6 | 16 |
-| Module 5 — Admin Approval | 18 | 10 | 8 |
+| Module 5 — Admin Approval | 19 | 11 | 8 |
 | Module 6 — Security & Config | 6 | 2 | 4 |
 | Module 7 — Incident Management | 20 | 12 | 8 |
-| **TỔNG** | **121** | **49** | **72** |
+| **TỔNG** | **127** | **53** | **74** |
 
 > **⚠️ Bảng này đã lệch so với thực tế (phát hiện 2026-07-17, chưa đối soát):** đếm trực tiếp
 > số heading `### TC_*` trong file cho ra **108** case, không phải 94. Cụ thể: `TC_SEC` thực có
@@ -3680,12 +3805,17 @@ bảng trên, không thì không lượt nào bị xoá; lượt đã `CANCELLED
 > dòng TỔNG (tổng số học của các dòng trong bảng) là mới; các dòng cũ được giữ nguyên thay vì
 > đoán lại phần Happy/Error của chúng. Cần một lượt đối soát riêng. *(2026-09-21: Module 7 +2 —
 > `TC_INC_019`/`TC_INC_020`, phạm vi mời của dropdown chuyến — dòng Module 7 và TỔNG cộng thêm 2
-> theo đúng cách bảng này vẫn đang được duy trì; phần lệch cũ chưa đối soát vẫn nguyên.)* *(2026-09-23: Module 5 +1 — `TC_APR_014`, Group C(a) — cộng theo cùng cách. Group C(c) — cảnh báo khi sửa km của tuyến có chuyến `DEPARTED` — chưa có TC thủ công vì Quản lý Tuyến chưa có module (xem "Khoảng trống đã biết" ngay dưới); nó được khoá bằng `RouteServiceDistanceWarningTest` (4 test).)* *(2026-09-24: Module 5 +1 — `TC_APR_015`, lỗi #27 (nút Từ chối ở MANUAL MODE) — cộng theo cùng cách, tính vào Error/Edge Case.)* *(2026-09-24: Module 5 +1 — `TC_APR_016`, mục #26 (số ghế theo xe khi duyệt thủ công) — tính vào Happy Path. `TC_AI_010`/`TC_AI_011` được cập nhật tại chỗ, không đổi số lượng.)* *(2026-11-17: Module 1 +2 — `TC_BUS_012` (bến nhà bắt buộc, Error/Edge) và `TC_BUS_013` (đổi bến nhà, Happy Path), CT5a của đợt cặp tuyến — cộng theo cùng cách. Bến nhà của **tài xế** chưa có case thủ công vì Quản lý Tài xế chưa có module (xem "Khoảng trống đã biết"); nó được khoá bằng `DriverServiceHomeStationTest` (4 test) và đã chạy tay trên bản sao ngày 2026-11-17.)* *(2026-11-17, CT5b: Module 4 +2 — `TC_AI_019` (Happy Path), `TC_AI_020` (Error/Edge); Module 5 +1 — `TC_APR_017` (Happy Path) — cộng theo cùng cách. Màn Đề xuất tăng cường (Module 10) không thêm case: phép kiểm 25 thẻ / 0 vi phạm vị trí ghi ở `route_pairs_progress.md`, CT5b.)* *(2026-11-17, lỗi #35/#36: Module 3 +1 — `TC_TRIP_044` (Error/Edge) — cộng theo cùng cách. Phần hiệu năng của #35 đo bằng `performance_schema`, không thành test case.)* *(2026-11-19, CT6 lịch thường lệ: Module 3 +4 — `TC_TRIP_045` (Happy Path), `TC_TRIP_046`, `TC_TRIP_047`, `TC_TRIP_048` (Error/Edge) — cộng theo cùng cách. Lịch thường lệ đặt ở Module 3 vì nó tạo chuyến qua đúng lối của form Tạo.)* *(2026-11-22, CT7 lãi cả vòng và trang Kế hoạch cặp tuyến: Module 8 +1 — `TC_FC_010`; Module 10 +4 — `TC_RC_008` (Happy Path), `TC_RC_009`, `TC_RC_010` (Error/Edge), `TC_RC_011` (Happy Path); Module 11 +1 — `TC_WI_006` (Regression). Bảng trên chỉ có Module 1–7 như trước, nên các dòng của nó không đổi. `TC_RC_001`, `TC_RC_002` sửa tại chỗ theo cách 2a và lãi cả vòng.)* *(2026-11-23, CT7c + CT7d (CM-24, CM-25): Module 1 +1 — `TC_BUS_014` (Happy Path); Module 3 +2 — `TC_TRIP_049` (Happy Path), `TC_TRIP_050` (Error/Edge); Module 10 +2 — `TC_RC_012` (Happy Path), `TC_RC_013` (Error/Edge) — cộng theo cùng cách. `TC_RC_008` sửa tại chỗ: lượt về là cùng xe, cùng tài xế.)* *(2026-11-25, CT8 (QĐ-24): Module 3 +3 — `TC_TRIP_051`, `TC_TRIP_053` (Happy Path), `TC_TRIP_052` (Error/Edge); Module 4 +1 — `TC_AI_021` (Error/Edge); Module 5 +3 — `TC_APR_018`, `TC_APR_019` (Happy Path), `TC_APR_020` (Error/Edge); Module 10 +7 — `TC_RC_014`, `TC_RC_020` (Happy Path), `TC_RC_015`…`TC_RC_019` (Error/Edge/Regression) — cộng theo cùng cách. `TC_AI_007`–`TC_AI_009` viết lại tại chỗ theo khung (CT8c); nhóm 4.1 thêm một ghi chú.)* *(2026-11-25, CT9 (QĐ-25, QĐ-26): Module 4 +1 — `TC_AI_022` (Error/Edge); Module 5 +1 — `TC_APR_021` (Happy Path); Module 10 +6 — `TC_RC_021`, `TC_RC_023`, `TC_RC_025`, `TC_RC_026` (Happy Path), `TC_RC_022`, `TC_RC_024` (Error/Edge); Module 11 +1 — `TC_WI_007` (Regression) — cộng theo cùng cách.)*
+> theo đúng cách bảng này vẫn đang được duy trì; phần lệch cũ chưa đối soát vẫn nguyên.)* *(2026-09-23: Module 5 +1 — `TC_APR_014`, Group C(a) — cộng theo cùng cách. Group C(c) — cảnh báo khi sửa km của tuyến có chuyến `DEPARTED` — chưa có TC thủ công vì Quản lý Tuyến chưa có module (xem "Khoảng trống đã biết" ngay dưới); nó được khoá bằng `RouteServiceDistanceWarningTest` (4 test).)* *(2026-09-24: Module 5 +1 — `TC_APR_015`, lỗi #27 (nút Từ chối ở MANUAL MODE) — cộng theo cùng cách, tính vào Error/Edge Case.)* *(2026-09-24: Module 5 +1 — `TC_APR_016`, mục #26 (số ghế theo xe khi duyệt thủ công) — tính vào Happy Path. `TC_AI_010`/`TC_AI_011` được cập nhật tại chỗ, không đổi số lượng.)* *(2026-11-17: Module 1 +2 — `TC_BUS_012` (bến nhà bắt buộc, Error/Edge) và `TC_BUS_013` (đổi bến nhà, Happy Path), CT5a của đợt cặp tuyến — cộng theo cùng cách. Bến nhà của **tài xế** chưa có case thủ công vì Quản lý Tài xế chưa có module (xem "Khoảng trống đã biết"); nó được khoá bằng `DriverServiceHomeStationTest` (4 test) và đã chạy tay trên bản sao ngày 2026-11-17.)* *(2026-11-17, CT5b: Module 4 +2 — `TC_AI_019` (Happy Path), `TC_AI_020` (Error/Edge); Module 5 +1 — `TC_APR_017` (Happy Path) — cộng theo cùng cách. Màn Đề xuất tăng cường (Module 10) không thêm case: phép kiểm 25 thẻ / 0 vi phạm vị trí ghi ở `route_pairs_progress.md`, CT5b.)* *(2026-11-17, lỗi #35/#36: Module 3 +1 — `TC_TRIP_044` (Error/Edge) — cộng theo cùng cách. Phần hiệu năng của #35 đo bằng `performance_schema`, không thành test case.)* *(2026-11-19, CT6 lịch thường lệ: Module 3 +4 — `TC_TRIP_045` (Happy Path), `TC_TRIP_046`, `TC_TRIP_047`, `TC_TRIP_048` (Error/Edge) — cộng theo cùng cách. Lịch thường lệ đặt ở Module 3 vì nó tạo chuyến qua đúng lối của form Tạo.)* *(2026-11-22, CT7 lãi cả vòng và trang Kế hoạch cặp tuyến: Module 8 +1 — `TC_FC_010`; Module 10 +4 — `TC_RC_008` (Happy Path), `TC_RC_009`, `TC_RC_010` (Error/Edge), `TC_RC_011` (Happy Path); Module 11 +1 — `TC_WI_006` (Regression). Bảng trên chỉ có Module 1–7 như trước, nên các dòng của nó không đổi. `TC_RC_001`, `TC_RC_002` sửa tại chỗ theo cách 2a và lãi cả vòng.)* *(2026-11-23, CT7c + CT7d (CM-24, CM-25): Module 1 +1 — `TC_BUS_014` (Happy Path); Module 3 +2 — `TC_TRIP_049` (Happy Path), `TC_TRIP_050` (Error/Edge); Module 10 +2 — `TC_RC_012` (Happy Path), `TC_RC_013` (Error/Edge) — cộng theo cùng cách. `TC_RC_008` sửa tại chỗ: lượt về là cùng xe, cùng tài xế.)* *(2026-11-25, CT8 (QĐ-24): Module 3 +3 — `TC_TRIP_051`, `TC_TRIP_053` (Happy Path), `TC_TRIP_052` (Error/Edge); Module 4 +1 — `TC_AI_021` (Error/Edge); Module 5 +3 — `TC_APR_018`, `TC_APR_019` (Happy Path), `TC_APR_020` (Error/Edge); Module 10 +7 — `TC_RC_014`, `TC_RC_020` (Happy Path), `TC_RC_015`…`TC_RC_019` (Error/Edge/Regression) — cộng theo cùng cách. `TC_AI_007`–`TC_AI_009` viết lại tại chỗ theo khung (CT8c); nhóm 4.1 thêm một ghi chú.)* *(2026-11-25, CT9 (QĐ-25, QĐ-26): Module 4 +1 — `TC_AI_022` (Error/Edge); Module 5 +1 — `TC_APR_021` (Happy Path); Module 10 +6 — `TC_RC_021`, `TC_RC_023`, `TC_RC_025`, `TC_RC_026` (Happy Path), `TC_RC_022`, `TC_RC_024` (Error/Edge); Module 11 +1 — `TC_WI_007` (Regression) — cộng theo cùng cách.)* *(2026-12-23, lỗi #44, #46, #47: Module 1 +1 — `TC_BUS_015` (Error/Edge); Module 3 +1 — `TC_TRIP_056`, Module 5 +1 — `TC_APR_025` (Happy Path) — cộng theo cùng cách. Lỗi #45 chưa có case tay: khoá bằng `DashboardServiceAiStatsTest`.)*
 
 > **Khoảng trống đã biết:** Phase 1 (Quản lý Tài xế, Quản lý Tuyến đường, Bảng Điều hành)
 > chưa có module test case riêng — các chức năng đó hiện chỉ được chạm tới gián tiếp qua
 > TC_INC_012/TC_INC_013. Phase 4 (Đề xuất tài xế khả dụng) cũng chưa có case nào. Đây là nợ
 > tài liệu, không phải nợ tính năng.
+>
+> *(Bổ sung 2026-12-23, lỗi #43.)* **Khoá lộ trình của tuyến đã có chuyến** cũng thuộc khoảng trống này: khoá bằng
+> `RouteServiceStopsLockTest` (9 lượt chạy). Cách thử tay: mở form Sửa tuyến 2 — hai ô bến bị khoá, có khung vàng, không
+> có nút "Thêm Trạm Dừng"; đổi km rồi Lưu vẫn thành công. Mở form Sửa một tuyến chưa có chuyến: thêm, xóa, đổi bến như
+> cũ.
 >
 > *(Bổ sung 2026-10-23, GĐ7 của đợt thiết kế lại dự báo.)* Ba thay đổi của đợt đó chưa có case thủ công
 > nhưng đã được khoá bằng test tự động: **hướng dòng khách dịp lễ** trên form tuyến (GĐ1) —

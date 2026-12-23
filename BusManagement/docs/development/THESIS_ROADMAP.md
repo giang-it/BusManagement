@@ -2405,6 +2405,92 @@ The project is evolving from a simple Bus Management System into a **thesis-leve
 - **Still open:** #41, #42, #43 (needs a ruling); `project_report.md` Warn #2, Warn #4, Incon #3, 🟣#2, 🟣#4.
 - **Next:** directions for #41–#43.
 
+### 2026-12-22 — Defects #41 and #42 fixed; #43 ruled (a) — REAL DB UNTOUCHED; COMMITTED 2026-12-24 (`4778a22`, `a22561c`) AND PUSHED
+- **Ask:** *"đọc kỹ thesis này, còn những lỗi nào nữa"* (read-only audit), then *"đồng ý tất cả, 43 mình chọn a. hãy sửa 41 và 42 trước … sửa xong cũng test lại"*.
+- **Audit (read only):**
+  - New finding, not yet recorded (asked the owner first): the "AI" tab of the analytics page counts every `is_extra_trip = 1` row, including about 1,973 simulated history extras from the backfill.
+  - `project_report.md` 🟣#2 looks stale: only the text "hoặc đã đủ 8h" at `approve-form.html:186` is wrong.
+- **#41 (code):** `TripService.rejectTrip` now calls `requirePendingApproval(trip, "từ chối")` before `updateTripStatus`. All three doors of the approval screen share one precondition. `requirePendingApproval` takes the verb for its message and names the way out: the dispatch board. `loopNote` and `cancelTripOrLoop` are unchanged.
+- **#42 (code):**
+  - `RegularTimetableService` has one `ReentrantLock` for all timetable runs:
+    - `generate` (the "Tạo lịch" button) uses `tryLock` and refuses at once when the lock is taken;
+    - the new `generateWaiting` (the nightly job's step) waits for the lock.
+  - The transaction opens and commits inside the lock: `TransactionTemplate` in `generateInTransaction`, and `generate` lost `@Transactional`.
+  - `NightlyDispatchService` calls `generateWaiting`.
+  - `timetable.html` disables the button on submit and shows "Đang xếp lịch…"; it re-enables on bfcache Back.
+- **Tests:**
+  - New: `RegularTimetableLockTest` (real MySQL; it holds the first run mid-INSERT with a gap lock), two tests in `TripServiceStatusTransitionTest`, one in `ForecastLoopServiceTest`.
+  - Changed: `NightlyDispatchServiceTest` now stubs `generateWaiting`.
+  - Full suite `./mvnw -o clean test`: **407 run, 0 failures, 0 errors, 1 skipped** (403 + 4).
+  - Sabotage: removing the guard turns exactly the two new "refused" tests red; a no-op lock turns the lock test red.
+- **Driven on a clone** (`busmanagement_test`, port 8098, job off; checksums matched after restore; the clone was taken twice):
+  - **#41:**
+    - Rejecting a leg of an approved loop (#51950 after "Xác nhận" #51949, and the 18/12 case #51906) is refused with the status message; both legs stay `ACTIVE`.
+    - Rejecting a pending loop (#51946) still cancels both legs.
+  - **#42:**
+    - Two presses 0.3 s apart: the second is refused after 0.32 s. Result: 36 slots, 36 main trips, 0 double slots, 0 bus or driver clashes. On 18/12 this was 36/36 doubled.
+    - Pressing while the job runs its timetable step: refused in 0.26 s.
+    - "Chạy ngay" pressed during a 41 s press: the job waited about 37 s, then added 0 trips and skipped 126 slots, with no error.
+  - App log: 0 `ERROR`.
+  - The button script was checked from the served page: `node --check`, plus a stub DOM. It was **not** clicked in a real browser: the Chrome extension was not connected.
+  - Real DB `CHECKSUM TABLE` of 8 tables: identical before and after.
+- **Docs:**
+  - `current_bugs_found.md`: #41 and #42 fix and verification; #43 ruling; ruling section 2026-12-22.
+  - `current_functional_spec.md`: approval-screen rule; "One run at a time".
+  - `Proj_functions_summary.md`: §8.5 and §20.1/§20.3.
+  - `trip_lifecycle_fsm.md`: CANCELLED entry, transition table, §5.1.
+  - `route_pairs_decisions.md`: nightly-job note and the reject note under #37.
+  - `test_case.md`: TC_APR_010 rewritten, TC_TRIP_055 new.
+  - Lesson 05: the rejectTrip passages; HTML rebuilt.
+- **Still open:** #43 (ruled (a), not implemented); the AI-tab count (unrecorded, awaiting the owner); `project_report.md` Warn #2, Warn #4, Incon #3, 🟣#2 (stale), 🟣#4.
+- **Next:** the owner tests and says when to commit. Then #43 (a).
+
+### 2026-12-23 — Defect #43 fixed: a route with trips keeps its stops — REAL DB UNTOUCHED; COMMITTED 2026-12-24 (`a14d8bb`) AND PUSHED
+- **Ask:** *"hiện tại còn bao nhiêu bug nữa"* (read-only audit), then *"fix 43 đi. hãy đảm bảo logic, nhất quán và phù hợp với thesis. sau đó cũng test lại"*.
+- **Code (ruling (a), 2026-12-22):**
+  - `RouteService.stopsLockReason(routeId)`: the delete guard's condition (`existsByRouteId`), one method for the form and the service.
+  - `updateRoute` compares the submitted stops with the saved ones before copying any field. A change on a locked route throws and saves nothing. Unchanged stops are no longer deleted and re-inserted.
+  - `AdminRouteController.showEditForm` passes `stopsLock`. `route-form.html` shows the stops read-only with the reason; the old values go through hidden inputs, as on the trip edit form.
+- **Tests:** new `RouteServiceStopsLockTest` (9 runs). Full suite `./mvnw -o clean test`: **416 run, 0 failures, 0 errors, 1 skipped**. Sabotage (no throw): exactly the 6 "refused" runs red.
+- **Driven on a clone** (`busmanagement_test`, port 8098, job off) over HTTP and in headless Edge: details in the register, #43. 0 JavaScript errors, 0 `ERROR` in the log. Real DB `CHECKSUM TABLE` of 8 tables identical before and after.
+- **Known consequence (existing CM-6 behaviour):** a new route with the same first and last stop as a timetabled route makes that pair ambiguous, and both routes leave the timetable until the new route is deleted.
+- **Docs:** register, functional spec, functions summary, schema, `route_pairs_decisions.md`, test cases; lessons 02 and 03 (HTML rebuilt).
+- **Audit findings, recorded later the same day as #44–#47** (register) with 🟣#2 and 🟣#4 re-measured (`project_report.md`); all seen in a browser on the clone. #44–#47 were fixed the same day — next entry:
+  - The approve screen's "đã lái hôm nay" prints the mock column `totalDrivingHours24h` beside hard-coded ✔ badges. #51945 would read 9.0 h next to "✔ < 8h/ngày"; the real figure on its departure day is 3.5 h.
+  - The analytics AI tab counts about 1,973 simulated history extras (1,990 in total, 17 real).
+- **Still open:** `project_report.md` Warn #2, Warn #4, Incon #3, 🟣#2 (only the wrong text), 🟣#4 (approve screen only).
+- **Next:** the owner tests #41–#43 and says when to commit.
+
+### 2026-12-23 (later) — Defects #44–#47 fixed — REAL DB UNTOUCHED; COMMITTED 2026-12-24 (`392c6d5`, `dfa8566`, `4fc4b3f`, `4635307`) AND PUSHED
+- **Ask:** *"fix lại cái nào mà có sửa backend đi. còn cái nào chỉ sửa frontend thì để sửa sau"*. The two frontend-only items (`project_report.md` 🟣#2, 🟣#4) are deferred by the owner.
+- **#44 (approve screen):** hours now come from `TripService.drivingHoursOnDepartureDay`, the 8 h/day rule applied to the trip's own day; hard-coded ✔ labels are gone.
+- **#45 (AI tab and KPI card):** `countAiSuggestionsByStatus` also requires `createdAt < departureTime`. **The fix first recorded, "count only `forecast_loop_id`", was wrong**: the 10-second scan still creates suggestions without that id, and they would have vanished from the pending card.
+- **#46 (bus form):** nothing is preselected; `BusService.requireBusType` refuses a bus without a type. This replaces part of decision #16 (i).
+- **#47 (trip edit form):** a new bus fills in its seat count; selling fewer than the new bus has is saved with a reminder, since #22 allows it; buses smaller than the tickets sold are not offered.
+- **Tests:** 11 new runs. Full suite, split over three copies with one database each: **427 run, 0 failures, 0 errors, 1 skipped**. Sabotage of all four fixes: 10 tests red.
+- **Driven on a clone** over HTTP and in headless Edge: 0 JavaScript errors, 0 `ERROR` in the log. Real DB checksums identical. Details in the register.
+- **Docs:** register, `project_report.md`, functional spec, functions summary, test cases (TC_BUS_015, TC_TRIP_056, TC_APR_025), lessons 00a, 01 and 06 (HTML rebuilt).
+- **Still open:** 🟣#2 and 🟣#4 (frontend, deferred); Warn #2, Warn #4, Incon #3.
+- **Next:** the owner tests #41–#47 and says when to commit; then the UI redesign.
+
+### 2026-12-23 (night) — After changing a bus or a person, the later trip left without them: "Đổi ngay" / "Để sau" — REAL DB UNTOUCHED; COMMITTED 2026-12-24 (`cd98be4`) AND PUSHED
+- **Ask:** the owner's idea, agreed after a long discussion: *"làm một cái thông báo, nhắc và đồng thời có nút đổi ngay hoặc từ chối"*. The outbound and the return are separate trips, so replacing the bus of one left the other naming a bus that is not there; only an approved loop leg got a warning.
+- **What it does:** new `TripFollowUpService` + `TripFollowUpDto`, `POST /admin/trip-management/trips/follow-up`, a notice and two labels in `trip-list.html`. Bus and each person are separate lines (their next trips differ on Đà Lạt); an approved forecast loop is one line. It replaces `loopCrewWarning`. No new table, no new blocking rule, the machine's scheduling unchanged. Details: `Proj_functions_summary.md` §6.4, functional spec, QĐ-23.
+- **Stricter than the edit form on purpose:** `validateBusForTrip` checks one trip with today's kilometres, so two legs could pass the 90 % mark together; the offer counts both, and the days the bus waits at the far end.
+- **Found while testing:** when two people were replaced at once, the search could offer somebody already on the return trip; fixed (everyone's own next trip first, then the open places).
+- **Tests:** `TripFollowUpServiceTest` (20 runs), the loop test rewritten. Full suite **447 run, 0 failures, 0 errors, 1 skipped** (62 classes, in parallel parts; one part had to be repeated because five JVMs at once ran the machine out of memory). Eleven rules broken one at a time: ten turned a test red at once, the eleventh had no test, got one, and is now caught too.
+- **Driven on a clone** in headless Edge: bus accepted, refused by planned maintenance, replaced twice, 22 → 50 seats, Đà Lạt person on another bus, role swap (nothing asked), loop, stale and broken posts; 0 JavaScript errors. The trip list costs about 0.1 s more unfiltered (1.45 → 1.53 s), 0.2 s with a status filter.
+- **Known limits:** the box appears after the edit form only — not after "Hủy"; the label covers that case. A new bus's own later trip from its old station is labelled, not asked about.
+- **Still open:** as in the entry above.
+- **Next:** ~~the owner tests this and #41–#47, then says when to commit;~~ then the UI redesign.
+
+### 2026-12-24 — #41–#47 and the follow-up notice committed and pushed to origin/temp
+- **Ask:** *"oke, commit và push hết lên origin/temp đi"*. Eight code commits (one per defect, one for the notice) and this docs commit, split in a separate worktree.
+- **Checked before pushing:** each of the first seven commits compiles and passes its own tests; the last code commit passes the full suite, **447 run, 0 failures, 0 errors, 1 skipped**. It was also driven on a clone: every fix, the notice, 25 pages, 0 JavaScript errors, 0 `ERROR` lines.
+- **Note on the real DB:** the owner's app started at 00:07 and its nightly catch-up ran once, as it does on every new day. A `mvnw clean` of this session ran in the same `target/` half a minute later, because port 8080 had been checked before the app started. The app stayed up and the job did not run a second time. Lesson: check :8080 immediately before each build in the main tree, or build in a worktree.
+- **Left out of the commits:** the owner's untracked notes (`*.txt`, `2026-12-18-fix`) and `docs/study/00-toan-canh-luong-van-hanh.*`.
+- **Next:** the UI redesign, with 🟣#2 and 🟣#4.
+
 ---
 
 ## 9. Developer Notes

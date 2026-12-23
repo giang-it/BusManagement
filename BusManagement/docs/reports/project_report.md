@@ -75,6 +75,8 @@ Vẫn tồn tại trong `TripRepository`, chưa được gọi ở đâu trong `
 ### #2: Mâu thuẫn hiển thị vs validate khi thiếu phụ xe (chuyến >8h) — ⚠️ **CÒN MỞ**
 `approve-form.html` (khu vực hiển thị kết quả AI auto-assign) vẫn hiện thông báo "Chuyến vẫn có thể chạy nhưng không có phụ xe" mà **không** disable nút "Xác nhận & Kích hoạt", trong khi `validateStaffForTrip()` sẽ chặn cứng (`throw IllegalArgumentException`) nếu chuyến >8h thiếu assistant. Cần đồng bộ: disable nút + ghi rõ đây là hard block khi rơi vào trường hợp này.
 
+**Đo lại 2026-12-23 — chỉ còn sai ở câu chữ.** Chuyến AI trên 8 giờ mà không có phụ xe thì `autoAssignResources` đã báo thất bại, nên không tới màn 1-click này. Chuyến ngắn thì phụ xe là tùy chọn, nút Xác nhận dùng được là đúng. Nhưng câu *"Tất cả phụ xe đều bận hoặc đã đủ 8h"* sai: vòng dự báo **không tìm** phụ xe (không chỗ nào trong đường tạo vòng gọi `setAssistant`; 14/14 chuyến của 7 vòng trên DB thật có `assistant_id` NULL), và phụ xe không bị áp luật 8 giờ. Đề xuất: đổi thành "Chuyến này không có phụ xe (không bắt buộc với chuyến từ 8 giờ trở xuống)". *(Chủ dự án, 2026-12-23: chỉ thuộc frontend, để sửa sau.)*
+
 ### #3: `trip-create-form.html`/`trip-edit-form.html` hiển thị toàn bộ DB thay vì lọc động — ✅ **ĐÃ FIX** (form tạo từ 2026-06-17; form sửa 2026-12-18, commit `8182da3`)
 *(Câu gốc, giữ nguyên để không xoá dấu vết:)* Chưa gọi API `/api/admin/trips/available-resources` để lọc xe/tài xế rảnh theo thời gian như wizard đã làm ở nơi khác.
 
@@ -114,6 +116,8 @@ Nửa **form sửa** thì vẫn đúng đến hôm nay, đo trên code và DB th
 
 ### #4: Dropdown co-driver không loại trừ lẫn nhau trên FE — ⚠️ **CÒN MỞ**
 Admin có thể chọn trùng tài xế phụ trên giao diện, chỉ bị chặn khi submit lên server.
+
+**Đo lại 2026-12-23:** chỉ còn ở màn Duyệt thủ công (`approve-form.html`): chọn cùng một người làm tài xế chính và tài xế phụ được, trang không báo gì; `validateStaffForTrip` từ chối lúc gửi. Form Tạo và form Sửa đã chặn. Đề xuất: dùng lại cách chặn của hai form đó. *(Chủ dự án, 2026-12-23: chỉ thuộc frontend, để sửa sau.)*
 
 ---
 

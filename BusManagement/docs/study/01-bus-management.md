@@ -64,7 +64,7 @@ sang bảo trì thay vì xóa.
 | Luật thuần | `…/domain/LocationRule.java` | Xe đang ở bến nào, nhận thêm chuyến có vừa chuỗi không (QĐ-23). Từ CT5b gắn vào việc chọn xe (`TripService.java:2030`) |
 | Entity | `…/domain/BusType.java` | Bảng `bus_types`: tên loại + số ghế |
 | Enum | `…/domain/BusStatus.java` | `READY`, `TRAVELING`, `REPAIRING` |
-| Test | `test/service/BusServiceTest.java` | 21 test ghim tạo/sửa, ba con số bảo trì, hai guard, bến nhà bắt buộc |
+| Test | `test/service/BusServiceTest.java` | 23 test ghim tạo/sửa, ba con số bảo trì, hai guard, bến nhà và loại xe bắt buộc |
 | Test | `test/domain/LocationRuleTest.java` | 6 test luật vị trí (JUnit thuần) |
 | Seed | `…/config/DataInitializer.java:58-60` | Nơi **duy nhất** tạo loại xe (profile `demo`) |
 
@@ -260,7 +260,7 @@ sequenceDiagram
 | 18 | Service | `:118-119` | `busRepository.findById(id)` | 5 | nạp bản ghi thật; không thấy ⇒ `RuntimeException("Không tìm thấy xe với ID: 5")` | `existing` (**managed**) | [CODE] |
 | 19 | Service | `:135-142` | guard REPAIRING | `form.status` | chỉ chạy khi `form.getStatus() == REPAIRING`. Ở ca này status là `READY` ⇒ bỏ qua | — | [CODE] |
 | 20 | Service | `:168-170` | guard hạ loại xe | 2 sức chứa | `newCapacity` / `oldCapacity` lấy từ hai `BusType`; chỉ chạy khi cả hai khác null **và** `new < old`. Ở ca này giữ nguyên loại ⇒ bỏ qua | — | [CODE] |
-| 21 | Service | `:182-185` | chép 4 field chữ | form | `licensePlate`, `brand`, `busType`, `status` chép **nguyên** — kể cả khi null | — | [CODE] |
+| 21 | Service | `:182-185` | chép 4 field chữ | form | `licensePlate`, `brand`, `busType`, `status` chép **nguyên** — kể cả khi null; riêng loại xe null thì `validate()` ngay sau đó từ chối, transaction rollback (lỗi #46) | — | [CODE] |
 | 22 | Service | `:187-195` | chép 3 field số | form | mỗi ô chỉ chép khi `!= null`. `odometer` null ⇒ **giữ 8.000**; hai ô còn lại được chép | — | [CODE] |
 | 23 | Service | `:197`, `:218-233` | `validate(existing)` | xe sau khi chép | 4 luật: odometer ≥ 0; km bảo trì cuối ≥ 0; odometer ≥ km bảo trì cuối; ngưỡng > 0. Hợp lệ | — | [CODE] |
 | 24 | Service | `:198` | `busRepository.save(existing)` | entity managed có id | `save()` với id khác null ⇒ `merge`; entity đang managed nên merge không làm gì thêm (Bài 00b §3.1) | — | [SPRING] |
@@ -490,7 +490,8 @@ Lưu ý: lỗi của `validate()` ném **sau** các setter (`:197`). Vẫn an to
 
 | Luật | Lớp không-mời (UI) | Lớp chặn thật (server) | POST tự chế vượt lớp đầu thì sao |
 |---|---|---|---|
-| Biển số, hãng, loại xe, trạng thái phải có | `required` (`bus-form.html:28-29, :34, :40, :51`) + JS `checkValidity()` `:121` | **Không có** — cố ý, javadoc `BusService.java:109-114` | Lọt: xe lưu được với biển số/hãng/loại rỗng. **Chỉ một lớp**, theo quyết định ghi ở #16 (i) |
+| Loại xe phải có (lỗi #46, 2026-12-23) | `required`, ô mở ra ở "-- Chọn loại xe --" | `validate()` → `requireBusType()` | Bị chặn: loại xe quyết định số chỗ, luật #22 không kiểm được xe không có loại |
+| Biển số, hãng, trạng thái phải có | `required` (`bus-form.html:28-29, :34, :40, :51`) + JS `checkValidity()` `:121` | **Không có** — cố ý, javadoc `BusService.java:109-114` | Lọt: xe lưu được với biển số/hãng rỗng. **Chỉ một lớp**, theo quyết định ghi ở #16 (i) |
 | Odometer, km bảo trì cuối không âm | `min="0"` `:65`, `:70` | `validate()` `BusService.java:220-225` | Bị chặn: "Lỗi: Odometer không được âm!" |
 | Ngưỡng bảo trì > 0 | `min="1"` `:75` | `validate()` `:230-232` | Bị chặn: "Lỗi: Ngưỡng cảnh báo bảo trì phải lớn hơn 0 km!" |
 | Odometer ≥ km bảo trì cuối | **Không có** (HTML không so được hai ô) | `validate()` `:225-229` | Người dùng thường cũng đi tới đây; bị chặn kèm hai con số |
@@ -768,7 +769,7 @@ bù lại có `confirm()` và guard ở service. Nếu làm tiếp em sẽ chu�
 
 **8. (Nếu… thì sao) Nếu ai đó gửi POST tự chế bỏ qua form?**
 Các luật về số km, trạng thái, loại xe và xóa đều nằm ở service nên vẫn bị chặn (bảng §6.1). Riêng
-"biển số / hãng / loại / trạng thái bắt buộc" chỉ có ở HTML `required` và JavaScript — đó là lựa
+"biển số / hãng / trạng thái bắt buộc" chỉ có ở HTML `required` và JavaScript — đó là lựa
 chọn có ghi lý do (`BusService.java:109-114`): các ô này không tham gia phép tính nào. Một POST tự
 chế mang `id` vào `/create` bị tripwire chặn (`:70-73`).
 

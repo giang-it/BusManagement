@@ -472,9 +472,9 @@ Ngoài #21 và #39, sổ lỗi **không có lỗi nào riêng cho bến xe**. M�
    hoá đơn/vé in ra cần giữ nguyên văn), nhưng nên nói được khi bị hỏi.
 2. **Không kiểm gì ở server cho tên/địa chỉ; không chống trùng tên.** Xem bảng §6.1. Không tìm thấy
    ghi chép nào trong sổ lỗi về điểm này.
-3. **Muốn xóa bến đang dùng phải đi đường vòng.** Phải sửa từng tuyến chứa bến để bỏ nó ra (hoặc xóa
-   tuyến). Tuyến đã có chuyến thì không xóa được (Bài 03), nên thực tế chỉ còn cách sửa tuyến — và
-   sửa lộ trình của tuyến có chuyến lịch sử lại làm đổi nhãn của các chuyến đó (điểm 1). Câu báo lỗi
+3. **Bến của tuyến đã có chuyến thì không xóa được nữa.** Phải bỏ bến ra khỏi từng tuyến chứa nó (hoặc xóa
+   tuyến), mà tuyến đã có chuyến thì không xóa được, và từ lỗi #43 (2026-12-23) cũng không đổi được lộ trình
+   (Bài 03). Đó là chủ ý: chuyến cũ vẫn cần tên bến. Chỉ bến của tuyến chưa có chuyến mới gỡ được. Câu báo lỗi
    cũng không nói bến thuộc tuyến nào. Bến nhà thì nhẹ hơn: đổi bến nhà ở form xe, form tài xế — câu
    báo của lỗi #39 nêu tên họ.
 4. **Mâu thuẫn tài liệu ↔ code (code thắng):**
@@ -609,8 +609,8 @@ phá hoại trên bản sao DB.
 2. Trong `deleteById()`, dòng nào làm Hibernate chạy câu `SELECT` thứ hai?
 3. `mappedBy = "station"` trong `Station.java` nghĩa là gì — cột khoá ngoại nằm ở bảng nào?
 4. Admin gửi POST `/admin/stations/edit/3` với body có thêm `id=7`. Bến nào bị sửa?
-5. Bến 5 chỉ nằm trên một tuyến đã có 400 chuyến lịch sử. Admin làm cách nào để xóa được bến 5, và
-   cái giá là gì?
+5. Bến 5 chỉ nằm trên một tuyến đã có 400 chuyến lịch sử. Admin có xóa được bến 5
+   không, vì sao?
 6. Nếu xóa guard ở `StationService.java:67-70`, xóa bến 1 sẽ gây ra điều gì với dữ liệu?
 
 **Bài tự trace.** Admin mở "Thêm Bến Xe Mới", để **trống** ô Địa chỉ, gõ tên "Bến xe Vũng Tàu",
@@ -644,9 +644,9 @@ stationRepository.save(station);
    nằm ở bảng `route_stations`, bảng `stations` không có cột nào cho quan hệ này.
 4. Bến 3. `updateStation(id, form)` dùng id từ URL; `id` trong form bị bỏ qua
    (`AdminStationController.java:58-60`, `StationService.java:53`).
-5. Không xóa được tuyến (đã có chuyến). Phải **sửa tuyến** thay bến 5 bằng bến khác, rồi mới xóa bến
-   5. Cái giá: 400 chuyến lịch sử của tuyến đó sẽ hiện theo lộ trình mới (nhãn điểm đi/đến có thể
-   đổi), vì nhãn được suy ra lúc hiển thị.
+5. Không xóa được. Tuyến đã có chuyến thì không xóa được, và từ lỗi #43 (2026-12-23) cũng không đổi được lộ
+   trình, nên bến 5 không gỡ ra được. Đó là chủ ý: nhãn của 400 chuyến lịch sử được suy ra lúc hiển thị, đổi
+   hay xóa bến 5 là đổi lịch sử.
 6. `cascade = ALL` sẽ xóa luôn các dòng `route_stations` của bến 1 — các tuyến chứa bến 1 mất điểm
    dừng đó, không có thông báo lỗi. [SUY LUẬN — chưa kiểm chứng] nếu tuyến chỉ còn một bến hoặc
    không còn bến nào, nhãn tuyến sẽ thành sai hoặc "(Chưa gán trạm)" (`Route.java:131`).
