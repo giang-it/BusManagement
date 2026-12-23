@@ -37,10 +37,13 @@
                                 <div class="col-md-6">
                                     <label class="form-label fw-semibold">Cấu Hình Loại Xe <span
                                             class="text-danger">*</span></label>
-                                    <select class="form-select" th:field="*{busType}" required>
-                                        <option value="" disabled selected>-- Chọn loại xe --</option>
+                                    <!-- Không dùng th:field, cùng lý do ô Bến Nhà bên dưới: trình duyệt sẽ tự
+                                         chọn loại đầu danh sách và xe 50 chỗ bị lưu thành 22 chỗ (lỗi #46). -->
+                                    <select class="form-select" name="busType" required>
+                                        <option value="" disabled th:selected="${bus.busType == null}">-- Chọn loại xe --</option>
                                         <option th:each="type : ${busTypes}" th:value="${type.id}"
-                                            th:text="${type.typeName} + ' (' + ${type.capacity} + ' Ghế)'"></option>
+                                            th:text="${type.typeName} + ' (' + ${type.capacity} + ' Ghế)'"
+                                            th:selected="${bus.busType != null and bus.busType.id == type.id}"></option>
                                     </select>
                                     <div class="form-text text-muted">ℹ️ Số ghế xe tự động quyết định dựa trên Loại xe
                                         đã chọn để tránh sai sót.</div>

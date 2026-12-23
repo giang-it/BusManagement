@@ -106,12 +106,12 @@ public class BusService {
      * thẳng sẽ ghi đè X thành null". Muốn đặt odometer bằng 0 (xe mới tinh) thì
      * GÕ SỐ 0 — validate() cho phép 0, nên không lựa chọn nào bị mất.
      *
-     * Chỉ BA Ô SỐ áp quy tắc này. Biển số / hãng / loại xe / trạng thái vẫn chép
-     * nguyên như form gửi: cả bốn đều là input `required` nên form không bao giờ
-     * gửi rỗng, và chúng không tham gia phép tính nào — mất một trong số đó là lỗi
-     * hiển thị thấy ngay, không phải một con số sai âm thầm rồi lan sang bộ lọc
-     * bảo trì như odometer. Giữ nguyên khuôn IncidentService.updateIncident(),
-     * nơi các FK bắt buộc cũng được chép thẳng.
+     * Chỉ BA Ô SỐ áp quy tắc này. Biển số / hãng / trạng thái vẫn chép nguyên như
+     * form gửi: cả ba đều `required` nên form không bao giờ gửi rỗng, và chúng không
+     * tham gia phép tính nào — mất một trong số đó là lỗi hiển thị thấy ngay. Loại
+     * xe thì quyết định số chỗ, nên thiếu là bị validate() từ chối (lỗi #46), như
+     * bến nhà. Giữ nguyên khuôn IncidentService.updateIncident(), nơi các FK bắt
+     * buộc cũng được chép thẳng.
      */
     @Transactional
     public void updateBus(Long id, Bus form) {
@@ -231,6 +231,7 @@ public class BusService {
         if (bus.getMaintenanceThreshold() == null || bus.getMaintenanceThreshold() <= 0) {
             throw new IllegalArgumentException("Ngưỡng cảnh báo bảo trì phải lớn hơn 0 km!");
         }
+        requireBusType(bus);
         requireHomeStation(bus);
     }
 
@@ -300,5 +301,15 @@ public class BusService {
         recordMaintenance(bus, bus.getOdometer() != null ? bus.getOdometer() : 0.0);
         bus.setPlannedMaintenanceDate(null);
         busRepository.save(bus);
+    }
+
+    /**
+     * Loại xe là bắt buộc (lỗi #46): loại xe quyết định số chỗ, mà số ghế mở bán, luật #22 và dự báo đều tính từ đó;
+     * xe không có loại thì luật #22 phải bỏ qua. Form đã đánh dấu required; kiểm lại ở đây cùng lý do với bến nhà.
+     */
+    private static void requireBusType(Bus bus) {
+        if (bus.getBusType() == null || bus.getBusType().getId() == null) {
+            throw new IllegalArgumentException("Phải chọn loại xe — số chỗ của xe được tính theo loại!");
+        }
     }
 }

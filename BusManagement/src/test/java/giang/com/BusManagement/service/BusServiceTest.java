@@ -90,6 +90,7 @@ class BusServiceTest {
         f.setLastMaintenanceOdometer(lastMaintenance);
         f.setMaintenanceThreshold(threshold);
         f.setHomeStation(home); // ô bắt buộc của form (QĐ-23, CT5a)
+        f.setBusType(anyType); // ô bắt buộc của form (lỗi #46)
         return f;
     }
 
@@ -447,6 +448,36 @@ class BusServiceTest {
         s.setStationName("Bến test CT5a");
         s.setAddress("UNIT-TEST");
         home = stationRepository.save(s);
+        anyType = busType("ANY-Loại test", 40);
+    }
+
+    /** Loại xe mặc định của form(...) — test nào quan tâm tới loại thì tự đặt loại riêng. */
+    private BusType anyType;
+
+    @Test
+    @DisplayName("Tạo xe thiếu loại xe → bị từ chối, không có xe nào được lưu (lỗi #46)")
+    void create_rejectsMissingBusType() {
+        Bus f = form(0.0, 0.0, 5000.0);
+        f.setLicensePlate("99T-TYPE.01");
+        f.setBusType(null);
+        long before = busRepository.count();
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> busService.saveBus(f));
+        org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains("loại xe"), ex.getMessage());
+        assertEquals(before, busRepository.count());
+    }
+
+    @Test
+    @DisplayName("Sửa xe mà bỏ trống loại xe → bị từ chối, loại xe trong DB giữ nguyên (lỗi #46)")
+    void update_rejectsMissingBusType_andKeepsTheOldOne() {
+        BusType seater = busType("TYPE-Ghế ngồi", 50);
+        Bus bus = persistedBusWithType(seater);
+        entityManager.flush();
+        Bus f = formWithType(null);
+
+        assertThrows(IllegalArgumentException.class, () -> busService.updateBus(bus.getId(), f));
+        entityManager.clear();
+        assertEquals(seater.getId(), busRepository.findById(bus.getId()).orElseThrow().getBusType().getId());
     }
 
     @Test
