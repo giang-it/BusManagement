@@ -29,8 +29,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Phase 9 P9-4) — chỉ khi bật {@code dispatch.nightly.simulate-operations}, và chỉ khi bước khách ảo không lỗi: bước
  * đóng khung không còn tự thêm vé, nên đóng một khung mà khách ảo chưa đặt xong sẽ để nó thiếu khách mãi mãi (chuyến
  * đã COMPLETED không nhận khách nữa). Bỏ qua lần này thì lần chạy sau đặt nốt rồi mới đóng, như chạy bù (ĐV-10);</li>
- * <li>lịch thường lệ luôn đủ tới D+7 ({@link RegularTimetableService#generate}, CM-14) — khung đã có chuyến thì bỏ
- * qua, ngày bảo trì CT7d tự xếp theo;</li>
+ * <li>lịch thường lệ luôn đủ tới D+7 ({@link RegularTimetableService#generateWaiting}, CM-14) — khung đã có chuyến
+ * thì bỏ qua, ngày bảo trì CT7d tự xếp theo; Admin đang bấm "Tạo lịch" thì bước này chờ lần đó xong (lỗi #42);</li>
  * <li>dự báo học lại (trong bước 4: ForecastService khớp lại khi dữ liệu đổi, dùng lại khi không);</li>
  * <li>vòng tăng cường chờ duyệt cho D+3…D+7, rút vòng không còn cần ({@link ForecastLoopService}).</li>
  * </ol>
@@ -39,7 +39,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 06:00), MỘT lần chạy bù khi app khởi động (app chạy trên máy cá nhân, đêm thường tắt), và nút "Chạy ngay" của màn
  * Đề xuất. Mọi bước chạy lại được an toàn, nên chạy hai lần một ngày không sao. Hẹn giờ và chạy bù chỉ chạy khi
  * {@code dispatch.nightly.enabled=true} — tắt trong test và khi chạy app để kiểm tra chỉ đọc trên DB thật; nút
- * bấm là thao tác chủ ý của Admin nên chạy cả khi tắt. Không bao giờ chạy hai lần chồng nhau.
+ * bấm là thao tác chủ ý của Admin nên chạy cả khi tắt. Không bao giờ chạy hai lần chồng nhau. Cờ {@code running}
+ * chỉ chặn job chồng chính nó; bước lịch và nút "Tạo lịch" chặn nhau bằng khoá riêng của RegularTimetableService.
  *
  * Job này KHÔNG reset giờ lái và không sửa hồ sơ bảo trì ngoài việc mô phỏng ngày bảo trì lịch đã xếp
  * (roadmap §4, sửa theo QĐ-24).
@@ -140,7 +141,7 @@ public class NightlyDispatchService {
                 }
             }
             step(result, "Lịch thường lệ", () -> {
-                RegularTimetableRunDto timetable = regularTimetableService.generate(LocalDate.now(),
+                RegularTimetableRunDto timetable = regularTimetableService.generateWaiting(LocalDate.now(),
                         RegularTimetableService.DEFAULT_DAYS + 1);
                 result.setTimetableCreated(timetable.getCreated());
                 result.setTimetablePending(timetable.getPending());

@@ -14,7 +14,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -27,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -59,6 +62,9 @@ import java.util.stream.Collectors;
  * Lịch là theo cặp (QĐ-22): thiếu chiều về thì xe đi rồi không có chuyến nào đưa về.
  *
  * <p>Toàn bộ một lần bấm là MỘT transaction: lỗi giữa chừng thì không chuyến nào được lưu.
+ *
+ * <p><b>Một lần xếp lịch một lúc (lỗi #42):</b> nút "Tạo lịch" và bước lịch của job đêm dùng chung một khoá,
+ * giữ tới sau khi transaction commit. Nút gặp khoá đang giữ thì từ chối ngay; job thì chờ.
  */
 @Service
 @RequiredArgsConstructor
@@ -79,6 +85,15 @@ public class RegularTimetableService {
     private final RouteRepository routeRepository;
     private final TripRepository tripRepository;
     private final BusRepository busRepository;
+    private final PlatformTransactionManager transactionManager;
+
+    /**
+     * Một lần xếp lịch một lúc (lỗi #42). Mỗi lần xếp đọc MỘT lần, ở đầu, những khung đã có chuyến chính và những xe,
+     * người đang rảnh, rồi mới tạo chuyến. Hai lần chạy chồng nhau (bấm đúp "Tạo lịch", bấm lại vì trang im nửa phút,
+     * hay bấm đúng lúc job đêm đang xếp) cùng thấy khung trống và cùng tạo: mỗi khung hai chuyến chính, cùng xe, cùng
+     * tài xế (bản sao DB thật 18/12: 36/36 khung). App chạy một instance, nên một khoá trong JVM là đủ.
+     */
+    private final ReentrantLock generating = new ReentrantLock();
 
     /** Tuyến có lịch: cùng khoá cấu hình với bộ sinh lịch sử (CM-4). Package-private để test gán thẳng. */
     @Value(RegularTimetable.ROUTE_IDS_PROPERTY)
@@ -141,12 +156,41 @@ public class RegularTimetableService {
     // =========================================================================
 
     /**
-     * Tạo chuyến chính cho mọi khung của các ngày [from, from + days). Xem javadoc của lớp.
+     * Nút "Tạo lịch": tạo chuyến chính cho mọi khung của các ngày [from, from + days). Xem javadoc của lớp.
+     * Đang có một lần xếp lịch khác (nút hay job đêm) thì từ chối ngay, không tạo gì (lỗi #42).
      *
      * @throws IllegalArgumentException khi đầu vào sai (from ở quá khứ, days ngoài 1…MAX_DAYS)
+     * @throws IllegalStateException    khi một lần xếp lịch khác đang chạy
      */
-    @Transactional
     public RegularTimetableRunDto generate(LocalDate from, int days) {
+        checkInput(from, days);
+        if (!generating.tryLock()) {
+            throw new IllegalStateException(
+                    "Đang có một lần xếp lịch khác (nút Tạo lịch hay job đêm). Hãy thử lại sau ít phút.");
+        }
+        try {
+            return generateInTransaction(from, days);
+        } finally {
+            generating.unlock();
+        }
+    }
+
+    /**
+     * Bước "Lịch thường lệ" của job đêm: như {@link #generate}, nhưng gặp một lần xếp lịch khác (Admin vừa bấm "Tạo
+     * lịch") thì CHỜ nó xong rồi mới xếp (lỗi #42). Lần đó chạy chừng nửa phút; xếp sau nó thì khung nó đã tạo được
+     * bỏ qua. Job không mất bước này chỉ vì Admin bấm đúng lúc.
+     */
+    public RegularTimetableRunDto generateWaiting(LocalDate from, int days) {
+        checkInput(from, days);
+        generating.lock();
+        try {
+            return generateInTransaction(from, days);
+        } finally {
+            generating.unlock();
+        }
+    }
+
+    private static void checkInput(LocalDate from, int days) {
         if (from == null) {
             throw new IllegalArgumentException("Hãy chọn ngày bắt đầu.");
         }
@@ -157,6 +201,20 @@ public class RegularTimetableService {
             throw new IllegalArgumentException("Ngày bắt đầu " + from.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
                     + " đã qua — lịch chỉ tạo cho hôm nay trở đi.");
         }
+    }
+
+    /**
+     * MỘT transaction cho cả lần xếp, mở và commit TRONG khoá. Không dùng @Transactional ở hai hàm trên: proxy commit
+     * SAU khi hàm trả về, tức sau khi đã nhả khoá, nên lần chờ kế tiếp có thể đọc trước lúc commit và lại thấy khung
+     * trống. Gọi từ trong một transaction có sẵn thì transaction này nhập vào nó và commit muộn hơn khoá; nút và job
+     * đều gọi từ ngoài transaction, chỉ test @Transactional (một luồng) gọi từ trong.
+     */
+    private RegularTimetableRunDto generateInTransaction(LocalDate from, int days) {
+        return new TransactionTemplate(transactionManager).execute(status -> createSlots(from, days));
+    }
+
+    /** Thân của một lần xếp; chỉ gọi qua {@link #generateInTransaction}. */
+    private RegularTimetableRunDto createSlots(LocalDate from, int days) {
         long startedAt = System.currentTimeMillis();
         LocalDateTime now = LocalDateTime.now();
         Plan plan = plan();

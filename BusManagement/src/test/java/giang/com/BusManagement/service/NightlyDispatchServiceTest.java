@@ -73,9 +73,9 @@ class NightlyDispatchServiceTest {
                 return new Result(2, 1, 7, 0, List.of(), 0, List.of(), null);
             }
         };
-        RegularTimetableService timetable = new RegularTimetableService(null, null, null, null, null) {
+        RegularTimetableService timetable = new RegularTimetableService(null, null, null, null, null, null) {
             @Override
-            public RegularTimetableRunDto generate(LocalDate from, int days) {
+            public RegularTimetableRunDto generateWaiting(LocalDate from, int days) { // job chờ nút "Tạo lịch" (#42)
                 calls.add("lịch");
                 RegularTimetableRunDto run = new RegularTimetableRunDto();
                 run.setMaintenancePlanned(List.of());
