@@ -15,6 +15,7 @@ public class StrategicAnalyticsDto {
     private TripStatsDto trips;
     private RouteStatsDto routes;
     private DriverStatsDto drivers;
-    private OccupancyStatsDto occupancy;
+    /** Số chuyến đang mở bán đã bán quá 90% ghế — cùng ngưỡng với Trip.needsReinforcement(). */
+    private long hotTripsCount;
     private AiStatsDto aiAnalytics;
 }

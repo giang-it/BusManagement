@@ -13,7 +13,6 @@ import giang.com.BusManagement.dto.DashboardOverviewDto;
 import giang.com.BusManagement.dto.DriverStatsDto;
 import giang.com.BusManagement.dto.DriverWorkloadDto;
 import giang.com.BusManagement.dto.FleetStatsDto;
-import giang.com.BusManagement.dto.OccupancyStatsDto;
 import giang.com.BusManagement.dto.OperationalKpisDto;
 import giang.com.BusManagement.dto.RoutePerformanceDto;
 import giang.com.BusManagement.dto.RouteStatsDto;
@@ -61,9 +60,6 @@ public class DashboardService {
 
     /** Cùng ngưỡng "sắp hết hạn" mà TripService.findBestAvailableDriver() đang dùng cho bằng lái. */
     private static final int EXPIRING_LICENSE_DAYS = 7;
-
-    /** Cùng ngưỡng với Trip.needsReinforcement() — không định nghĩa lại "hot trip". */
-    private static final double HOT_TRIP_OCCUPANCY_THRESHOLD = 0.90;
 
     /** Trạng thái được coi là "đã vận hành thực tế" khi tính doanh thu/số liệu tuyến. */
     private static final List<TripStatus> OPERATIONAL_STATUSES = List.of(
@@ -148,7 +144,7 @@ public class DashboardService {
                 buildTripStats(),
                 buildRouteStats(),
                 buildDriverStats(),
-                buildOccupancyStats(),
+                countHotTrips(),
                 buildAiStats(aiByStatusRows));
     }
 
@@ -253,28 +249,14 @@ public class DashboardService {
                 avgExperience != null ? avgExperience : 0.0, topLoadedDrivers, activeInactiveChart);
     }
 
-    private OccupancyStatsDto buildOccupancyStats() {
-        List<Double> occupancyRates = tripRepository.findSeatsAndSoldByStatus(TripStatus.ACTIVE).stream()
-                .map(row -> {
-                    int totalSeats = ((Number) row[0]).intValue();
-                    int ticketsSold = ((Number) row[1]).intValue();
-                    return totalSeats > 0 ? (double) ticketsSold / totalSeats : 0.0;
-                })
-                .toList();
-
-        double averageOccupancyRate = occupancyRates.stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
-        long hotTripsCount = occupancyRates.stream().filter(r -> r > HOT_TRIP_OCCUPANCY_THRESHOLD).count();
-
-        long under50 = occupancyRates.stream().filter(r -> r < 0.5).count();
-        long from50to70 = occupancyRates.stream().filter(r -> r >= 0.5 && r < 0.7).count();
-        long from70to90 = occupancyRates.stream().filter(r -> r >= 0.7 && r <= 0.9).count();
-        long over90 = occupancyRates.stream().filter(r -> r > 0.9).count();
-
-        ChartSeriesDto occupancyBucketChart = new ChartSeriesDto(
-                List.of("<50%", "50-70%", "70-90%", ">90%"),
-                numbers(under50, from50to70, from70to90, over90));
-
-        return new OccupancyStatsDto(averageOccupancyRate, hotTripsCount, occupancyBucketChart);
+    /**
+     * Số chuyến đang mở bán đã bán quá 90% ghế. Tỉ lệ lấp đầy trung bình và biểu đồ phân bố đã bỏ (LD-8): lịch 45 ngày
+     * luôn có hàng trăm chuyến mới mở, 0 vé, nên con số trung bình không nói được gì.
+     */
+    private long countHotTrips() {
+        return tripRepository.findSeatsAndSoldByStatus(TripStatus.ACTIVE).stream()
+                .filter(row -> Trip.exceedsReinforcementThreshold(((Number) row[1]).intValue(), ((Number) row[0]).intValue()))
+                .count();
     }
 
     private AiStatsDto buildAiStats(List<Object[]> aiByStatusRows) {
