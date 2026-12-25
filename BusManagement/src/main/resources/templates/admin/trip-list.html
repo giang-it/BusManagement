@@ -339,7 +339,7 @@
                 </div>
                 <div class="mt-1" th:switch="${f.kind.name()}">
                     <span th:case="'LOOP'"
-                        th:text="|Cùng vòng dự báo với chuyến #${f.sourceId} vừa sửa, nhưng đang ghi: ${f.current}.|"></span>
+                        th:text="|Cùng một vòng với chuyến #${f.sourceId} vừa sửa, nhưng đang ghi: ${f.current}.|"></span>
                     <span th:case="*"
                         th:text="|Đang ghi ${f.current}, nhưng theo lịch mới thì không có ở ${f.from} lúc đó.|"></span>
                 </div>
@@ -533,8 +533,8 @@
                                         method="post" class="m-0"
                                         th:data-confirm="${trip.forecastLoopId == null ? 'Bạn có chắc chắn muốn hủy chuyến xe này?'
                                             : (trip.status.name() == 'PENDING_APPROVAL'
-                                                ? 'Chuyến này thuộc vòng dự báo #' + trip.forecastLoopId + ' còn chờ duyệt: Hủy là TỪ CHỐI cả vòng — mọi lượt sang CANCELLED, job đêm không đề xuất lại khung này. Tiếp tục?'
-                                                : 'Chuyến này thuộc vòng dự báo #' + trip.forecastLoopId + ': Hủy là hủy CẢ VÒNG — mọi lượt chưa hủy. Tiếp tục?')}"
+                                                ? 'Chuyến này thuộc ' + trip.loopLabel + ' còn chờ duyệt: Hủy là TỪ CHỐI cả vòng — mọi lượt sang CANCELLED, ' + (trip.scanLoop ? 'máy đề xuất lại nếu khung vẫn bán quá 90% ghế' : 'job đêm không đề xuất lại khung này') + '. Tiếp tục?'
+                                                : 'Chuyến này thuộc ' + trip.loopLabel + ': Hủy là hủy CẢ VÒNG — mọi lượt chưa hủy. Tiếp tục?')}"
                                         onsubmit="return confirm(this.dataset.confirm)">
                                         <button type="submit" class="action-btn btn-cancel" title="Hủy chuyến">
                                             <i class="bi bi-slash-circle"></i>
@@ -546,8 +546,8 @@
                                         method="post" class="m-0"
                                         th:data-confirm="${trip.forecastLoopId == null or trip.status.name() == 'CANCELLED'
                                             ? 'Xóa chuyến xe này khỏi hệ thống? (Xóa mềm — bản ghi được ẩn khỏi mọi màn hình.)'
-                                            : 'Chuyến này thuộc vòng dự báo #' + trip.forecastLoopId + ': Xóa là xóa mềm CẢ VÒNG — mọi lượt chưa hủy.'
-                                                + (trip.status.name() == 'PENDING_APPROVAL' ? ' Job đêm được lập lại vòng nếu dự báo vẫn cần.' : '') + ' Tiếp tục?'}"
+                                            : 'Chuyến này thuộc ' + trip.loopLabel + ': Xóa là xóa mềm CẢ VÒNG — mọi lượt chưa hủy.'
+                                                + (trip.status.name() == 'PENDING_APPROVAL' ? ' Máy được lập lại vòng nếu khung vẫn cần.' : '') + ' Tiếp tục?'}"
                                         onsubmit="return confirm(this.dataset.confirm)">
                                         <button type="submit" class="action-btn btn-delete" title="Xóa chuyến (ẩn khỏi hệ thống)">
                                             <i class="bi bi-trash3"></i>

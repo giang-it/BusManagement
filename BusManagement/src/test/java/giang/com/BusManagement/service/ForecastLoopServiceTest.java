@@ -669,6 +669,47 @@ class ForecastLoopServiceTest {
     }
 
     // =====================================================================
+    // LD-12 — vòng của job 10 giây không thuộc bước này
+    // =====================================================================
+
+    /**
+     * Vòng do job 10 giây tạo từ vé bán thật: job đêm không đếm, không rút nó, và thấy nó như một chuyến đã có trong khung
+     * (không tạo thêm vòng dự báo cho khung đó). Admin từ chối nó thì khung không bị khoá với dự báo — khác một vòng dự
+     * báo bị từ chối (CM-27).
+     */
+    @Test
+    void aScanLoop_isNotManagedByTheForecast_andItsRejectionDoesNotLockTheSlot() {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime slot = LocalDate.now().plusDays(10).atTime(6, 0);
+        Trip main = tripRepository.findMainTripsOfSlot(out.getId(), TripStatus.CANCELLED, slot, slot.plusHours(1)).get(0);
+        main.setTicketsSold(22);
+        tripRepository.save(main);
+        flushAndClear();
+        tripService.scanAndSuggestExtraTrips();
+        flushAndClear();
+        List<Trip> scanLegs = tripRepository.findAll().stream().filter(Trip::isScanLoop).toList();
+        assertEquals(2, scanLegs.size(), "tiền đề: job 10 giây tạo một vòng hai lượt");
+
+        ForecastLoopService.Result result = forecastLoopService.reconcile(now);
+        flushAndClear();
+
+        assertEquals(0, result.kept());
+        assertTrue(result.withdrawnByForecast().isEmpty(), "" + result.withdrawnByForecast());
+        assertTrue(result.withdrawnByDeadline().isEmpty());
+        for (Trip leg : scanLegs) {
+            assertEquals(TripStatus.PENDING_APPROVAL, tripRepository.findById(leg.getId()).orElseThrow().getStatus());
+        }
+        assertEquals(expectedLoops(now) - 1, result.created().size(), "khung đã có vòng của job 10 giây thì đủ chuyến");
+
+        tripService.rejectTrip(scanLegs.get(0).getId());
+        flushAndClear();
+        ForecastLoopService.Result again = forecastLoopService.reconcile(now);
+
+        assertEquals(1, again.created().size(), "khung trống lại: dự báo vẫn được đề xuất");
+        assertEquals(0, again.refusedSkipped());
+    }
+
+    // =====================================================================
     // Helpers
     // =====================================================================
 

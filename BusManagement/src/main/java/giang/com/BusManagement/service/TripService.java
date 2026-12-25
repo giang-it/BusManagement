@@ -63,8 +63,7 @@ public class TripService {
 
     /**
      * AI Scheduling Job: Mỗi 10 giây quét các KHUNG (tuyến × ngày × giờ) đang mở bán có tỉ lệ lấp đầy > 90%.
-     * Khi phát hiện, tự động tạo chuyến tăng cường VÀ phân công đầy đủ
-     * (xe + tài xế + phụ xe) theo ràng buộc hệ thống.
+     * Khi phát hiện, tự động tạo chuyến tăng cường VÀ phân công xe + tài xế cho cả vòng đi và về (LD-12, cuối lớp).
      *
      * Route pairs CT8c (QĐ-24 mục 6): job chỉ còn lo phần BẤT NGỜ mà dự báo không thấy — tổng vé thật ÷ tổng
      * ghế của MỌI chuyến đang bán trong khung (chuyến chính, chuyến tăng cường đã duyệt, vòng dự báo đã duyệt),
@@ -75,9 +74,8 @@ public class TripService {
      * @Transactional BẮT BUỘC ở đây vì:
      *                1. Giữ Hibernate session mở suốt vòng lặp → trip.getRoute()
      *                (lazy) không bị LazyInitializationException.
-     *                2. Khi gọi createExtraTrip() từ cùng class (self-invocation),
-     *                Spring AOP KHÔNG tạo proxy → @Transactional trên method đó bị
-     *                bỏ qua.
+     *                2. Khi gọi createExtraTrip() từ cùng class (self-invocation), Spring AOP KHÔNG
+     *                tạo proxy → @Transactional trên method đó bị bỏ qua.
      */
     @Scheduled(fixedRate = 10_000)
     @Transactional
@@ -88,10 +86,12 @@ public class TripService {
                 slots.computeIfAbsent(scanSlotKey(trip), key -> new java.util.ArrayList<>()).add(trip);
             }
         }
+        AvailabilityContext ctx = null; // lịch: nạp một lần cho cả lượt quét, và chỉ khi có khung cần chuyến thêm
         for (List<Trip> slot : slots.values()) {
             Trip main = slotMainTrip(slot);
             if (main != null && isHotTrip(main, slot) && !hasPendingExtra(main)) {
-                createExtraTrip(main);
+                ctx = ctx != null ? ctx : buildScanContext(slots.values());
+                createExtraTrip(main, ctx);
             }
         }
     }
@@ -159,7 +159,7 @@ public class TripService {
      * Chạy trong cùng transaction của scanAndSuggestExtraTrips (self-invocation).
      * Gán originalTrip trực tiếp vì chuyến gốc đã tồn tại trong DB.
      */
-    private void createExtraTrip(Trip trip) {
+    private void createExtraTrip(Trip trip, AvailabilityContext ctx) {
         log.info("🤖 [AI] Chuyến #{} đạt {}% lấp đầy. Đang tạo chuyến tăng cường...",
                 trip.getId(), String.format("%.1f", trip.getOccupancyRate() * 100));
 
@@ -186,7 +186,7 @@ public class TripService {
         extraTrip.setOriginalTrip(trip); // trip đã tồn tại trong DB, gán trực tiếp không vi phạm FK
 
         // --- Bước 3: AI phân công tài nguyên ---
-        AutoAssignResult result = autoAssignResources(extraTrip, null);
+        AutoAssignResult result = assignExtra(extraTrip, ctx); // LD-12: cả vòng đi và về, cuối lớp
 
         if (result.isSuccess()) {
             extraTrip.setBus(result.getBus());
@@ -220,7 +220,7 @@ public class TripService {
                     result.getFailureReason());
         }
 
-        tripRepository.save(extraTrip);
+        saveExtra(extraTrip, result, ctx); // LD-12: kèm lượt đi kèm của vòng, nếu có
     }
 
     // =========================================================================
@@ -229,7 +229,7 @@ public class TripService {
 
     /**
      * Thuật toán trung tâm: Tự động phân công xe + tài xế chính + phụ xe
-     * cho một chuyến xe, tuân theo tất cả ràng buộc hệ thống. ctx: null = hỏi DB (job 10 giây); lịch thường lệ (CT6) truyền context lập lịch.
+     * cho một chuyến xe, tuân theo tất cả ràng buộc hệ thống. ctx: null = hỏi DB; job 10 giây (LD-12) và lịch thường lệ (CT6) truyền context nạp sẵn.
      */
     private AutoAssignResult autoAssignResources(Trip trip, AvailabilityContext ctx) {
         LocalDateTime departure = trip.getDepartureTime();
@@ -2847,14 +2847,14 @@ public class TripService {
         StringBuilder warnings = new StringBuilder(warning != null ? warning : "");
         for (Trip leg : pendingLoopPartners(trip)) {
             if (leg.getBus() == null || leg.getDriver() == null) {
-                throw new IllegalStateException("Lượt #" + leg.getId() + " của vòng dự báo #" + trip.getForecastLoopId()
-                        + " chưa có xe hay tài xế — hãy Xóa cả vòng để job đêm lập lại nếu dự báo vẫn cần.");
+                throw new IllegalStateException("Lượt #" + leg.getId() + " của " + trip.getLoopLabel()
+                        + " chưa có xe hay tài xế — hãy Xóa cả vòng để máy lập lại nếu khung vẫn cần.");
             }
             String legWarning = validateBusForTrip(leg.getBus(), leg, leg.getId());
             validateStaffForTrip(leg, leg.getId());
             changeStatusToActive(leg);
             tripRepository.save(leg);
-            log.info("✅ Kích hoạt cùng vòng dự báo #{}: chuyến #{} | Xe: {}", trip.getForecastLoopId(), leg.getId(),
+            log.info("✅ Kích hoạt cùng {}: chuyến #{} | Xe: {}", trip.getLoopLabel(), leg.getId(),
                     leg.getBus().getLicensePlate());
             if (legWarning != null) {
                 warnings.append(warnings.length() > 0 ? " " : "").append("Lượt #").append(leg.getId()).append(": ")
@@ -2867,7 +2867,7 @@ public class TripService {
     /** Đường duyệt tay (chọn xe, tài xế khác) không dùng cho vòng dự báo: đổi xe một lượt là vỡ vòng. */
     private static void requireNotForecastLoop(Trip trip) {
         if (trip.getForecastLoopId() != null) {
-            throw new IllegalStateException("Chuyến #" + trip.getId() + " thuộc vòng dự báo #" + trip.getForecastLoopId()
+            throw new IllegalStateException("Chuyến #" + trip.getId() + " thuộc " + trip.getLoopLabel()
                     + " (cùng một xe và một tài xế cho cả vòng): hãy bấm Xác nhận để kích hoạt cả vòng, hoặc Từ chối"
                     + " để hủy cả vòng.");
         }
@@ -2881,7 +2881,7 @@ public class TripService {
         }
         for (Trip leg : pendingLoopPartners(trip)) {
             updateTripStatus(leg.getId(), TripStatus.CANCELLED);
-            log.info("❌ Hủy cùng vòng dự báo #{}: chuyến #{}", trip.getForecastLoopId(), leg.getId());
+            log.info("❌ Hủy cùng {}: chuyến #{}", trip.getLoopLabel(), leg.getId());
         }
     }
 
@@ -2986,7 +2986,7 @@ public class TripService {
 
     private static String routeTimeLock(Trip trip, int ticketsSold) {
         if (trip.getForecastLoopId() != null) {
-            return "Chuyến #" + trip.getId() + " là một lượt của vòng dự báo #" + trip.getForecastLoopId()
+            return "Chuyến #" + trip.getId() + " là một lượt của " + trip.getLoopLabel()
                     + ": không đổi tuyến, giờ đi, giờ đến — lượt kia của vòng chờ xe ở đúng bến, đúng giờ. Muốn chạy"
                     + " tuyến hay giờ khác thì hủy (hay xóa) cả vòng rồi tạo chuyến mới.";
         }
@@ -3003,9 +3003,9 @@ public class TripService {
         if (trip.getForecastLoopId() == null || trip.getStatus() != TripStatus.PENDING_APPROVAL) {
             return null;
         }
-        return "Chuyến #" + trip.getId() + " thuộc vòng dự báo #" + trip.getForecastLoopId() + " còn chờ duyệt: xe và"
-                + " kíp do máy chọn và kiểm cho cả vòng, không đổi ở form Sửa. Muốn kíp khác thì Xóa cả vòng để job"
-                + " đêm lập lại.";
+        return "Chuyến #" + trip.getId() + " thuộc " + trip.getLoopLabel() + " còn chờ duyệt: xe và"
+                + " kíp do máy chọn và kiểm cho cả vòng, không đổi ở form Sửa. Muốn kíp khác thì " + (trip.isScanLoop()
+                ? "Xác nhận cả vòng trước, rồi mới đổi được ở form Sửa." : "Xóa cả vòng để job đêm lập lại.");
     }
 
     /**
@@ -3018,12 +3018,12 @@ public class TripService {
             return null;
         }
         if (trip.getStatus() == TripStatus.PENDING_APPROVAL) {
-            return "Chuyến #" + trip.getId() + " thuộc vòng dự báo #" + trip.getForecastLoopId() + " còn chờ duyệt:"
+            return "Chuyến #" + trip.getId() + " thuộc " + trip.getLoopLabel() + " còn chờ duyệt:"
                     + " duyệt hay từ chối cả vòng ở màn Chuyến chờ phê duyệt (Xác nhận / Từ chối), không đổi trạng"
                     + " thái ở form Sửa.";
         }
         if (newStatus == TripStatus.CANCELLED) {
-            return "Chuyến #" + trip.getId() + " thuộc vòng dự báo #" + trip.getForecastLoopId() + ": hủy cả vòng"
+            return "Chuyến #" + trip.getId() + " thuộc " + trip.getLoopLabel() + ": hủy cả vòng"
                     + " bằng nút Hủy ở danh sách chuyến, không hủy riêng một lượt ở form Sửa.";
         }
         return null;
@@ -3072,7 +3072,7 @@ public class TripService {
     }
 
     private static String wholeLoopRefusal(Trip trip, String verb, String legRefusal) {
-        return "Vòng dự báo #" + trip.getForecastLoopId() + " " + verb + " theo cả vòng, nên chuyến #" + trip.getId()
+        return "Lượt của " + trip.getLoopLabel() + " " + verb + " theo cả vòng, nên chuyến #" + trip.getId()
                 + " không " + verb + " được: " + legRefusal;
     }
 
@@ -3135,7 +3135,7 @@ public class TripService {
             updateTripStatus(leg.getId(), TripStatus.CANCELLED);
             cancelled.add(leg.getId());
         }
-        log.info("❌ Admin hủy cả vòng dự báo #{}: {}", trip.getForecastLoopId(), cancelled);
+        log.info("❌ Admin hủy cả {}: {}", trip.getLoopLabel(), cancelled);
         return cancelled;
     }
 
@@ -3188,7 +3188,7 @@ public class TripService {
             deleted.add(leg.getId());
         }
         if (!others.isEmpty()) {
-            log.info("🗑️ Admin xóa cả vòng dự báo #{}: {}", trip.getForecastLoopId(), deleted);
+            log.info("🗑️ Admin xóa cả {}: {}", trip.getLoopLabel(), deleted);
         }
         return deleted;
     }
@@ -3358,5 +3358,134 @@ public class TripService {
 
     private List<Driver> everyone(AvailabilityContext ctx) {
         return ctx != null && ctx.people() != null ? ctx.people() : driverRepository.findAll();
+    }
+
+    // =========================================================================
+    // VÒNG CỦA JOB 10 GIÂY — LD-12 (chủ dự án duyệt 2026-12-25)
+    // =========================================================================
+    //
+    // Job 10 giây từng tìm xe cho MỘT lượt đi (autoAssignResources). Khi lịch thường lệ phủ 45 ngày thì xe nào đang ở bến
+    // nhà cũng có chuyến kế tiếp đi từ bến nhà, nên luật vị trí hai phía (QĐ-23) loại hết: đo trên bản sao DB thật ngày
+    // 25/12, 53 khung đầy vé thì 53 chuyến tăng cường không có xe. Đây là đúng điều CM-24 đã gặp ở màn Đề xuất, và cách
+    // chữa cũng vậy: chọn CẢ VÒNG một lần. Chuyến thêm vẫn chạy sau giờ khung 30 phút; lượt đi kèm chạy đúng một giờ
+    // khung của chiều ngược, cùng xe, cùng tài xế. Luật chọn là LoopChooser, chung với màn Đề xuất và job đêm.
+    //
+    // Khác vòng dự báo ở ba điểm, đều vì vòng này sinh ra từ vé bán thật:
+    //   - không xét lãi: khách đã mua đầy khung, chạy thêm hay không do Admin quyết (như trước);
+    //   - job đêm không giữ, không rút nó theo dự báo (TripRepository.findForecastLoopLegsByStatus không trả nó); không ai
+    //     duyệt tới lúc lượt đầu khởi hành thì job đêm hủy cả vòng (cancelExpiredPending);
+    //   - Admin từ chối thì job 10 giây được đề xuất lại khi khung vẫn đầy (TC_AI_009), và khung không bị khoá với dự báo.
+    // Mọi luật cả vòng khác (CM-27, #37) dùng chung, vì cùng nối bằng Trip.forecastLoopId.
+
+    /**
+     * Phân công cho chuyến tăng cường của job 10 giây. Tuyến có đúng một tuyến chiều ngược: chọn cả vòng bằng
+     * {@link LoopChooser}, mỗi lượt qua cổng; không xếp được cả vòng thì không phân công — Admin chọn tay, như trước. Xe
+     * đang đứng sẵn ở bến xa (vòng một lượt), tuyến không có chiều ngược, hay tuyến cần hai tài xế (trên 8 giờ, QĐ-27):
+     * phân công một lượt bằng {@link #autoAssignResources} như trước.
+     */
+    private AutoAssignResult assignExtra(Trip extra, AvailabilityContext ctx) {
+        Route route = extra.getRoute();
+        List<Route> reverses = RouteService.reverseRoutesOf(route, routeRepository.findAllWithStations());
+        if (reverses.size() != 1 || needsTwoDrivers(route) || needsTwoDrivers(reverses.get(0))) {
+            return autoAssignResources(extra, ctx);
+        }
+        Route reverse = reverses.get(0);
+        // Bản nháp cùng tuyến, cùng giờ: cổng ghi số ghế vào chuyến nó kiểm, mà số ghế của extra do createExtraTrip đặt.
+        Trip draft = LoopChooser.candidate(route, extra.getDepartureTime());
+        LoopChooser.Loop loop = LoopChooser.choose(this, draft, reverse,
+                LoopEconomics.plannedKind(route, reverse, LoopChooser.homeStations(busRepository.findAll())), ctx,
+                LocalDateTime.now());
+        if (!loop.isComplete()) {
+            return AutoAssignResult.failure(loop.bus() == null
+                    ? "Không có xe nào chạy được cả vòng đi và về (rảnh, đúng bến, chưa tới ngưỡng bảo trì tính cả lịch)"
+                    : "Có xe " + loop.bus().getLicensePlate() + " nhưng không có tài xế nào chạy được cả vòng đi và về");
+        }
+        if (loop.companion() == null) {
+            return autoAssignResources(extra, ctx);
+        }
+        for (Trip leg : loop.legs()) {
+            String refused = LoopChooser.gate(this, leg, loop.bus(), loop.driver());
+            if (refused != null) {
+                return AutoAssignResult.failure(refused);
+            }
+        }
+        return AutoAssignResult.loop(loop.bus(), loop.driver(), loop.companion());
+    }
+
+    /**
+     * Lịch của cả đội từ hôm nay tới hết mọi giờ mà lượt đi kèm của khung muộn nhất có thể chạy (cách màn Đề xuất nạp).
+     * Nạp một lần cho cả lượt quét: phần lâu nhất là vị trí của từng xe, từng người, không phải việc chọn. Mỗi chuyến
+     * vừa lưu có xe được giữ chỗ vào đây ({@link #saveExtra}), nên khung sau thấy xe và người đó đã bận.
+     */
+    private AvailabilityContext buildScanContext(java.util.Collection<List<Trip>> slots) {
+        java.time.LocalDate last = slots.stream().flatMap(List::stream)
+                .map(trip -> trip.getDepartureTime().toLocalDate()).max(Comparator.naturalOrder())
+                .orElse(java.time.LocalDate.now());
+        return buildAvailabilityContext(java.time.LocalDate.now().atStartOfDay(),
+                last.plusDays(LoopEconomics.COMPANION_SEARCH_DAYS + 2L).atStartOfDay());
+    }
+
+    private static boolean needsTwoDrivers(Route route) {
+        return LoopEconomics.requiredDrivers(LoopEconomics.durationMinutes(route) / 60.0) > 1;
+    }
+
+    /**
+     * Lưu chuyến tăng cường của job 10 giây, kèm lượt đi kèm của vòng nếu có. Lượt đi kèm là chuyến tăng cường của khung
+     * chiều ngược: gốc là chuyến chính của khung đó, bán đúng giá của nó; khung chưa có chuyến chính (sau tầm lên lịch)
+     * thì lấy giá của chuyến thêm — cùng cặp, cùng quãng đường.
+     */
+    private void saveExtra(Trip extra, AutoAssignResult result, AvailabilityContext ctx) {
+        tripRepository.save(extra);
+        if (result.isSuccess()) {
+            ctx.reserve(extra);
+        }
+        Trip companion = result.getCompanion();
+        if (companion == null) {
+            return;
+        }
+        extra.setForecastLoopId(extra.getId());
+        extra.setLoopByScan(true);
+        tripRepository.save(extra);
+
+        Trip main = mainTripOfSlot(companion.getRoute().getId(), companion.getDepartureTime());
+        companion.setStatus(TripStatus.PENDING_APPROVAL);
+        companion.setExtraTrip(true);
+        companion.setOriginalTrip(main);
+        companion.setPrice(main != null ? main.getPrice() : extra.getPrice());
+        companion.setTotalSeats(extra.getTotalSeats()); // cùng xe nên cùng số ghế
+        companion.setForecastLoopId(extra.getId());
+        companion.setLoopByScan(true);
+        tripRepository.save(companion);
+        ctx.reserve(companion);
+        log.info("🔁 [AI] {}: chuyến thêm #{} kèm lượt #{} {} → {} lúc {}, cùng xe và tài xế", extra.getLoopLabel(),
+                extra.getId(), companion.getId(), companion.getRoute().getDeparturePointDisplay(),
+                companion.getRoute().getDestinationPointDisplay(), companion.getDepartureTime());
+    }
+
+    /** Chuyến chính của khung chứa departure (CT8: không bao giờ là một chuyến tăng cường); khung chưa có thì null. */
+    Trip mainTripOfSlot(Long routeId, LocalDateTime departure) {
+        LocalDateTime hour = departure.truncatedTo(java.time.temporal.ChronoUnit.HOURS);
+        List<Trip> mains = tripRepository.findMainTripsOfSlot(routeId, TripStatus.CANCELLED, hour, hour.plusHours(1));
+        return mains.isEmpty() ? null : mains.get(0);
+    }
+
+    /**
+     * Job đêm: chuyến chờ duyệt đã qua giờ khởi hành mà không ai duyệt → CANCELLED, qua FSM. Lượt của vòng job 10 giây thì
+     * hủy cả vòng: lượt kia chờ đúng chiếc xe này ở bến kia, để lại một mình thì Admin duyệt được một chuyến mà xe không
+     * có mặt. Vòng dự báo vẫn do bước 4 của job (ForecastLoopService) rút, từ khi còn dưới 72 giờ.
+     *
+     * @return số chuyến vừa hủy; 0 khi chuyến đã hủy cùng lượt kia ở lần gọi trước
+     */
+    @Transactional
+    public int cancelExpiredPending(Long tripId) {
+        Trip trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy chuyến xe #" + tripId));
+        if (trip.getStatus() != TripStatus.PENDING_APPROVAL) {
+            return 0;
+        }
+        List<Trip> partners = trip.isScanLoop() ? pendingLoopPartners(trip) : List.of();
+        updateTripStatus(tripId, TripStatus.CANCELLED);
+        partners.forEach(leg -> updateTripStatus(leg.getId(), TripStatus.CANCELLED));
+        return 1 + partners.size();
     }
 }

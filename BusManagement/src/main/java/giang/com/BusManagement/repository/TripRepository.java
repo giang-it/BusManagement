@@ -742,12 +742,15 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
        boolean existsPendingExtraInSlot(@Param("routeId") Long routeId, @Param("pending") TripStatus pending,
                      @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
-       /** CT8b (CM-26): các lượt của vòng dự báo ở một trạng thái, kèm tuyến, theo vòng rồi theo giờ khởi hành. */
+       /**
+        * CT8b (CM-26): các lượt của vòng DỰ BÁO ở một trạng thái, kèm tuyến, theo vòng rồi theo giờ khởi hành. Không gồm
+        * vòng của job 10 giây (LD-12): job đêm rút vòng theo dự báo, mà vòng đó sinh ra từ vé bán thật.
+        */
        @Query("SELECT t FROM Trip t JOIN FETCH t.route WHERE t.forecastLoopId IS NOT NULL AND t.status = :status " +
-                     "ORDER BY t.forecastLoopId, t.departureTime, t.id")
+                     "AND (t.loopByScan IS NULL OR t.loopByScan = false) ORDER BY t.forecastLoopId, t.departureTime, t.id")
        List<Trip> findForecastLoopLegsByStatus(@Param("status") TripStatus status);
 
-       /** CT8b (CM-27): mọi lượt chưa xoá của một vòng dự báo, theo giờ khởi hành. */
+       /** CT8b (CM-27): mọi lượt chưa xoá của một vòng (dự báo, hay theo vé bán — LD-12), theo giờ khởi hành. */
        List<Trip> findByForecastLoopIdOrderByDepartureTimeAsc(Long forecastLoopId);
 
        /**

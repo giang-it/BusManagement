@@ -89,7 +89,7 @@
                                     <form th:if="${cancellableIds.contains(trip.id)}"
                                         th:action="@{/admin/dispatch/status}" method="post" class="d-inline"
                                         th:data-confirm="${trip.forecastLoopId == null ? 'Hủy chuyến này?'
-                                            : 'Chuyến này thuộc vòng dự báo #' + trip.forecastLoopId + ': Hủy là hủy CẢ VÒNG — mọi lượt chưa hủy. Tiếp tục?'}"
+                                            : 'Chuyến này thuộc ' + trip.loopLabel + ': Hủy là hủy CẢ VÒNG — mọi lượt chưa hủy. Tiếp tục?'}"
                                         onsubmit="return confirm(this.dataset.confirm);">
                                         <input type="hidden" name="tripId" th:value="${trip.id}">
                                         <input type="hidden" name="newStatus" value="CANCELLED">
@@ -216,7 +216,7 @@
                                     <form th:if="${cancellableIds.contains(trip.id)}"
                                         th:action="@{/admin/dispatch/status}" method="post" class="d-inline"
                                         th:data-confirm="${trip.forecastLoopId == null ? 'Hủy chuyến này?'
-                                            : 'Chuyến này thuộc vòng dự báo #' + trip.forecastLoopId + ': Hủy là hủy CẢ VÒNG — mọi lượt chưa hủy. Tiếp tục?'}"
+                                            : 'Chuyến này thuộc ' + trip.loopLabel + ': Hủy là hủy CẢ VÒNG — mọi lượt chưa hủy. Tiếp tục?'}"
                                         onsubmit="return confirm(this.dataset.confirm);">
                                         <input type="hidden" name="tripId" th:value="${trip.id}">
                                         <input type="hidden" name="newStatus" value="CANCELLED">

@@ -49,7 +49,8 @@ import java.util.TreeMap;
  * cùng xe: xe vẫn giữ TRAVELING (xem updateTripStatus).</li>
  * <li>Ngày bảo trì dự kiến (CT7d) đã qua: xe đã đứng ở bến nhà cả ngày đó như lịch xếp, nên lần bảo trì được ghi
  * nhận ({@link BusService#recordPlannedService}) đúng thứ tự thời gian giữa các chuyến của xe.</li>
- * <li>Chuyến chờ duyệt đã qua giờ khởi hành (không ai duyệt) → CANCELLED, qua FSM.</li>
+ * <li>Chuyến chờ duyệt đã qua giờ khởi hành (không ai duyệt) → CANCELLED, qua FSM; lượt của vòng job 10 giây thì cả
+ * vòng ({@link TripService#cancelExpiredPending}, LD-12).</li>
  * </ul>
  *
  * Không mô phỏng bão hay hủy chuyến đã lên lịch (giữ nguyên chuỗi vị trí của xe và người). Chuyến ngoài các tuyến
@@ -118,8 +119,8 @@ public class SimulatedOperations {
 
         int cancelledPending = 0;
         for (Trip pending : tripRepository.findPlanTrips(ids, List.of(TripStatus.PENDING_APPROVAL), epoch, now)) {
-            tripService.updateTripStatus(pending.getId(), TripStatus.CANCELLED);
-            cancelledPending++;
+            // LD-12: lượt của vòng job 10 giây thì hủy cả vòng, kể cả lượt chưa tới giờ
+            cancelledPending += tripService.cancelExpiredPending(pending.getId());
         }
 
         // Khung → các chuyến đang bán / đang chạy đã khởi hành; chỉ giờ khung mới có nhu cầu mô phỏng.

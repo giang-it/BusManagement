@@ -17,7 +17,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -51,7 +50,10 @@ import java.util.Map;
  * khung đã bị từ chối, nên chuyến thêm còn lại của đôi vẫn được xét như một thẻ riêng.</li>
  * </ul>
  *
- * Chạy lại bao nhiêu lần cũng an toàn: kế hoạch dựng lần hai đã trừ các vòng vừa giữ (chúng chiếm chỗ trong
+ * <p>Vòng của job 10 giây (LD-12, {@link Trip#isScanLoop()}) không thuộc bước này: nó sinh ra từ vé bán thật, nên không
+ * được giữ, rút hay đếm theo dự báo; kế hoạch thấy nó như mọi chuyến đã có trong khung.
+ *
+ * <p>Chạy lại bao nhiêu lần cũng an toàn: kế hoạch dựng lần hai đã trừ các vòng vừa giữ (chúng chiếm chỗ trong
  * khung và giữ xe, tài xế như mọi chuyến chờ duyệt), nên không tạo trùng.
  *
  * Phép "tạm coi như chưa có" đổi trạng thái các lượt sang CANCELLED NGAY TRONG transaction này để mọi truy vấn
@@ -111,7 +113,7 @@ public class ForecastLoopService {
         pending.values().forEach(legs -> legs.forEach(leg -> leg.setStatus(TripStatus.CANCELLED)));
         tripRepository.flush();
         Map<String, Integer> wanted = new HashMap<>();
-        for (Map.Entry<RecommendationCardDto, RecommendationService.Loop> entry : recommendationService
+        for (Map.Entry<RecommendationCardDto, LoopChooser.Loop> entry : recommendationService
                 .buildPlan(refused).loops().entrySet()) {
             if (qualifies(entry.getKey(), deadline)) {
                 wanted.merge(loopKey(entry.getKey(), entry.getValue()), 1, Integer::sum);
@@ -220,7 +222,7 @@ public class ForecastLoopService {
     }
 
     /** Lưu một vòng: chuyến thêm trước (để có id của vòng), rồi lượt đi kèm. */
-    private String create(RecommendationCardDto card, RecommendationService.Loop loop,
+    private String create(RecommendationCardDto card, LoopChooser.Loop loop,
             Map<Long, Map<Integer, BigDecimal>> prices) {
         Trip companionLeg = loop.companion();
         Trip extraLeg = loop.legs().stream().filter(leg -> leg != companionLeg).findFirst().orElseThrow();
@@ -241,7 +243,7 @@ public class ForecastLoopService {
         return "#" + extra.getId() + " " + label;
     }
 
-    private Trip persist(Trip leg, RecommendationService.Loop loop, Map<Long, Map<Integer, BigDecimal>> prices,
+    private Trip persist(Trip leg, LoopChooser.Loop loop, Map<Long, Map<Integer, BigDecimal>> prices,
             Long loopId) {
         Route route = leg.getRoute();
         LocalDateTime departure = leg.getDepartureTime();
@@ -255,17 +257,10 @@ public class ForecastLoopService {
         trip.setPrice(prices.getOrDefault(route.getId(), Map.of()).get(departure.getHour()));
         trip.setStatus(TripStatus.PENDING_APPROVAL);
         trip.setExtraTrip(true);
-        trip.setOriginalTrip(mainTripOf(route.getId(), departure));
+        trip.setOriginalTrip(tripService.mainTripOfSlot(route.getId(), departure));
         trip.setForecastLoopId(loopId);
         trip.setForecastLoopHold(loop.kind() == LoopLegKind.HOLD ? Boolean.TRUE : null); // CT9: vòng giữ xe
         return tripRepository.save(trip);
-    }
-
-    /** Chuyến chính của khung (CT8: không bao giờ là một chuyến tăng cường); khung chưa có thì null. */
-    private Trip mainTripOf(Long routeId, LocalDateTime departure) {
-        LocalDateTime hour = departure.truncatedTo(ChronoUnit.HOURS);
-        List<Trip> mains = tripRepository.findMainTripsOfSlot(routeId, TripStatus.CANCELLED, hour, hour.plusHours(1));
-        return mains.isEmpty() ? null : mains.get(0);
     }
 
     /**
@@ -305,7 +300,7 @@ public class ForecastLoopService {
      * Khoá để giữ / rút một vòng (CT9): vòng thường theo khung chuyến thêm của nó, như CT8b — lượt đi kèm đổi giờ
      * thì vòng vẫn được giữ; vòng giữ xe theo CẢ HAI khung, vì hai chuyến thêm đó cùng phục vụ hai khung.
      */
-    private static String loopKey(RecommendationCardDto card, RecommendationService.Loop loop) {
+    private static String loopKey(RecommendationCardDto card, LoopChooser.Loop loop) {
         return loop.kind() == LoopLegKind.HOLD ? cardSlot(card) + ">" + tripSlot(loop.companion()) : cardSlot(card);
     }
 
@@ -320,7 +315,7 @@ public class ForecastLoopService {
     }
 
     /** Các khung mà vòng của thẻ chiếm như chuyến thêm: khung của thẻ, và khung chuyến thêm về của vòng giữ. */
-    private static List<String> loopSlots(RecommendationCardDto card, RecommendationService.Loop loop) {
+    private static List<String> loopSlots(RecommendationCardDto card, LoopChooser.Loop loop) {
         return loop.kind() == LoopLegKind.HOLD ? List.of(cardSlot(card), tripSlot(loop.companion()))
                 : List.of(cardSlot(card));
     }

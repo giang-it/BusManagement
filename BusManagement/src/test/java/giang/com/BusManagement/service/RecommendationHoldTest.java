@@ -148,10 +148,10 @@ class RecommendationHoldTest {
         }
 
         RecommendationService.Plan plan = recommendationService.buildPlan();
-        List<RecommendationService.Loop> heldLoops = plan.loops().values().stream()
+        List<LoopChooser.Loop> heldLoops = plan.loops().values().stream()
                 .filter(loop -> loop.kind() == LoopLegKind.HOLD).toList();
         assertEquals(DAYS - 1, heldLoops.size());
-        for (RecommendationService.Loop loop : heldLoops) {
+        for (LoopChooser.Loop loop : heldLoops) {
             assertEquals(2, loop.legs().size());
             assertEquals(out.getId(), loop.legs().get(0).getRoute().getId());
             assertEquals(back.getId(), loop.legs().get(1).getRoute().getId());

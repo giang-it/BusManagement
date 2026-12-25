@@ -177,9 +177,9 @@ public class Trip {
     }
 
     /**
-     * Vòng tăng cường do job đêm tạo từ dự báo (route pairs CT8b, CM-26 cách K1): id của chuyến thêm của
-     * vòng — chuyến thêm trỏ vào chính nó, lượt đi kèm (về ngay / đưa xe tới) trỏ vào chuyến thêm. Null =
-     * chuyến do người, lịch thường lệ hay job 10 giây tạo. Cột cho phép null, thêm bằng ddl-auto=update; đặt
+     * Vòng tăng cường do máy tạo — job đêm từ dự báo (route pairs CT8b, CM-26 cách K1), hay job 10 giây từ vé bán
+     * thật (LD-12, {@link #loopByScan}): id của chuyến thêm của vòng — chuyến thêm trỏ vào chính nó, lượt đi kèm (về
+     * ngay / đưa xe tới) trỏ vào chuyến thêm. Null = chuyến không thuộc vòng nào. Cột cho phép null, thêm bằng ddl-auto=update; đặt
      * ở cuối lớp để không xê dịch số dòng mà các bài học đang trích.
      */
     @jakarta.persistence.Column(name = "forecast_loop_id")
@@ -198,6 +198,26 @@ public class Trip {
     /** Lượt này thuộc một vòng giữ xe do job đêm tạo (CT9). */
     public boolean isHeldForecastLoop() {
         return Boolean.TRUE.equals(forecastLoopHold);
+    }
+
+    /**
+     * LD-12 (2026-12-25): true ở mọi lượt của một vòng do JOB 10 GIÂY tạo — khung bán vé thật quá 90% — thay vì do job
+     * đêm tạo từ dự báo. Hai loại vòng dùng chung {@link #forecastLoopId} và mọi luật "cả vòng" (duyệt, từ chối, hủy,
+     * xóa, khoá form Sửa, nhắc đổi theo). Chỉ khác ai được rút nó: job đêm rút và đếm vòng DỰ BÁO theo dự báo, nên không
+     * được đụng tới vòng này, và Admin từ chối vòng này không khoá khung của dự báo. null / false = vòng dự báo hay
+     * không thuộc vòng nào. Cột cho phép null, thêm bằng ddl-auto=update, như forecastLoopHold.
+     */
+    @jakarta.persistence.Column(name = "loop_by_scan")
+    private Boolean loopByScan;
+
+    /** Lượt này thuộc một vòng do job 10 giây tạo theo vé bán thật (LD-12). */
+    public boolean isScanLoop() {
+        return Boolean.TRUE.equals(loopByScan);
+    }
+
+    /** Tên vòng cho mọi câu báo và nhãn: "vòng dự báo #12" (job đêm), "vòng theo vé bán #12" (job 10 giây); null = không thuộc vòng. */
+    public String getLoopLabel() {
+        return forecastLoopId == null ? null : (isScanLoop() ? "vòng theo vé bán #" : "vòng dự báo #") + forecastLoopId;
     }
 
 }

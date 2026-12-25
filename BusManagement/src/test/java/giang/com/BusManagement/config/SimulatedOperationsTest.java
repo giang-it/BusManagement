@@ -290,6 +290,40 @@ class SimulatedOperationsTest {
         assertEquals(BusStatus.READY, busRepository.findById(stuck.getId()).orElseThrow().getStatus());
     }
 
+    /**
+     * LD-12: vòng của job 10 giây không ai duyệt mà lượt đầu (hôm qua) đã qua giờ — hủy cả lượt về ngày mai: chiếc xe
+     * không có mặt ở bến xa. Vòng dự báo thì bước này chỉ hủy lượt đã qua, phần còn lại do ForecastLoopService rút.
+     */
+    @Test
+    void anExpiredScanLoop_isCancelledWhole_whileAForecastLoopKeepsItsFutureLeg() {
+        LocalDateTime now = LocalDateTime.now();
+        Bus bus = bus("SO-L");
+        Trip[] scan = pendingLoop(bus, now, true);
+        Trip[] forecast = pendingLoop(bus, now, null);
+        flushAndClear();
+
+        SimulatedOperations.Result result = simulatedOperations.closeFinishedTrips(now, routeIds);
+        flushAndClear();
+
+        assertEquals(3, result.cancelledPending());
+        assertEquals(TripStatus.CANCELLED, tripRepository.findById(scan[0].getId()).orElseThrow().getStatus());
+        assertEquals(TripStatus.CANCELLED, tripRepository.findById(scan[1].getId()).orElseThrow().getStatus());
+        assertEquals(TripStatus.CANCELLED, tripRepository.findById(forecast[0].getId()).orElseThrow().getStatus());
+        assertEquals(TripStatus.PENDING_APPROVAL, tripRepository.findById(forecast[1].getId()).orElseThrow().getStatus());
+    }
+
+    /** Vòng chờ duyệt hai lượt: đi lúc 06:00 hôm qua, về lúc 06:00 ngày mai. */
+    private Trip[] pendingLoop(Bus bus, LocalDateTime now, Boolean byScan) {
+        Trip go = tripRepository.save(trip(out, now.toLocalDate().minusDays(1).atTime(6, 0),
+                TripStatus.PENDING_APPROVAL, bus, true));
+        Trip comeBack = trip(back, now.toLocalDate().plusDays(1).atTime(6, 0), TripStatus.PENDING_APPROVAL, bus, true);
+        for (Trip leg : List.of(go, comeBack)) {
+            leg.setForecastLoopId(go.getId());
+            leg.setLoopByScan(byScan);
+        }
+        return new Trip[] { tripRepository.save(go), tripRepository.save(comeBack) };
+    }
+
     // =====================================================================
     // Helpers
     // =====================================================================

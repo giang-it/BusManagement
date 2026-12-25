@@ -138,7 +138,7 @@ public class DispatchController {
                 tripService.updateTripStatus(tripId, newStatus);
             }
             redirectAttributes.addFlashAttribute("success", cancelled.size() > 1
-                    ? "Đã hủy cả vòng dự báo: chuyến " + cancelled.stream().map(id -> "#" + id)
+                    ? "Đã hủy cả vòng: chuyến " + cancelled.stream().map(id -> "#" + id)
                             .collect(java.util.stream.Collectors.joining(", ")) + "."
                     : "Đã cập nhật chuyến #" + tripId + " sang trạng thái " + newStatus + ".");
         } catch (IllegalStateException e) {

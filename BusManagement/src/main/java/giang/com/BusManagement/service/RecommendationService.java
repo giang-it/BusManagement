@@ -4,7 +4,6 @@ import giang.com.BusManagement.domain.Bus;
 import giang.com.BusManagement.domain.CostParameters;
 import giang.com.BusManagement.domain.Driver;
 import giang.com.BusManagement.domain.Route;
-import giang.com.BusManagement.domain.Station;
 import giang.com.BusManagement.domain.Trip;
 import giang.com.BusManagement.domain.TripStatus;
 import giang.com.BusManagement.dto.DemandForecastViewDto;
@@ -30,7 +29,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -60,7 +58,8 @@ import java.util.stream.Collectors;
  *   <li><b>Chọn tài nguyên:</b> {@code TripService.selectBestAvailableBus/Driver}
  *       — chính các bộ lọc rule+availability đã kiểm chứng (kể cả luật vị trí CT5b), không nhân bản.
  *       Vòng có lượt đi kèm (chuyến thêm + lượt về, hay lượt đưa xe tới + chuyến thêm) được chọn một lần
- *       bằng {@code TripService.selectLoop} — cùng các luật đó, áp cho cả vòng (CT7c).</li>
+ *       bằng {@code TripService.selectLoop} — cùng các luật đó, áp cho cả vòng (CT7c). Vòng gồm lượt nào là
+ *       việc của {@link LoopChooser}, dùng chung với job 10 giây (LD-12).</li>
  *   <li><b>Cổng validation (Phase 3):</b> {@code validateBusForTripDryRun} /
  *       {@code validateStaffForTripDryRun} xác nhận lần cuối, đúng khuôn
  *       confirmAutoAssignedTrip (chọn xong rồi validate lại).</li>
@@ -196,17 +195,6 @@ public class RecommendationService {
             .thenComparingInt(u -> u.out().series().getDepartureHour())
             .thenComparingInt(u -> u.out().index());
 
-    /**
-     * Một vòng của thẻ (CT7c, CM-24 PA-A): loại lượt đi kèm, các lượt theo giờ (chuyến thêm và lượt đi kèm,
-     * nếu có), và MỘT xe + MỘT tài xế cho cả vòng. bus null = không có xe; driver null = có xe mà không có
-     * tài xế.
-     */
-    record Loop(LoopLegKind kind, List<Trip> legs, Trip companion, Bus bus, Driver driver) {
-        boolean isComplete() {
-            return bus != null && driver != null;
-        }
-    }
-
     @Transactional(readOnly = true)
     Plan buildPlan() {
         return buildPlan(Set.of());
@@ -237,7 +225,7 @@ public class RecommendationService {
         Map<Long, Route> routesById = routes.stream()
                 .collect(Collectors.toMap(Route::getId, Function.identity(), (a, b) -> a));
         Map<Long, Route> reverseOf = reverseRoutes(routes);
-        Set<Long> homeStations = homeStations();
+        Set<Long> homeStations = LoopChooser.homeStations(busRepository.findAll());
 
         // Tham số chi phí do Admin cấu hình (hoặc mặc định nếu chưa đặt). Nạp MỘT
         // LẦN cho cả request — một dòng cấu hình duy nhất, không phụ thuộc thẻ.
@@ -346,7 +334,7 @@ public class RecommendationService {
         Map<String, Integer> seatsSoFar = new HashMap<>();
         Map<String, Integer> extrasSoFar = new HashMap<>();
         List<RecommendationCardDto> cards = new ArrayList<>();
-        Map<RecommendationCardDto, Loop> loops = new java.util.IdentityHashMap<>(); // vòng của thẻ đủ điều kiện (CT8b)
+        Map<RecommendationCardDto, LoopChooser.Loop> loops = new java.util.IdentityHashMap<>(); // vòng của thẻ đủ điều kiện (CT8b)
         for (int u = 0; u < work.size(); u++) {
             Unit unit = work.get(u);
             if (unit.in() != null) {
@@ -428,19 +416,19 @@ public class RecommendationService {
      */
     private RecommendationCardDto buildHeldCard(Unit unit, Map<String, Integer> seatsSoFar,
             Map<String, Integer> extrasSoFar, double nbSize, AvailabilityContext availability,
-            Map<RecommendationCardDto, Loop> loops) {
+            Map<RecommendationCardDto, LoopChooser.Loop> loops) {
         ExtraTrip out = unit.out();
         ExtraTrip in = unit.in();
         LoopEconomics.Hold hold = unit.hold();
-        Trip outTrip = candidate(out.route(), out.departure());
-        Trip inTrip = candidate(in.route(), in.departure());
+        Trip outTrip = LoopChooser.candidate(out.route(), out.departure());
+        Trip inTrip = LoopChooser.candidate(in.route(), in.departure());
         List<Trip> legs = List.of(outTrip, inTrip);
         TripService.LoopChoice choice = tripService.selectLoop(legs, availability);
         if (!choice.isComplete()) {
             return null;
         }
         for (Trip leg : legs) {
-            if (gate(leg, choice.bus(), choice.driver()) != null) {
+            if (LoopChooser.gate(tripService, leg, choice.bus(), choice.driver()) != null) {
                 return null;
             }
         }
@@ -509,7 +497,7 @@ public class RecommendationService {
                 + (hold.separate().signum() > 0 ? "có lãi theo kế hoạch " + money(hold.separate())
                         : "đều lỗ theo kế hoạch (không vòng nào đáng chạy riêng)")
                 + "; cả vòng được giữ cho đúng xe và tài xế này, các thẻ khác không dùng lại");
-        loops.put(card, new Loop(LoopLegKind.HOLD, legs, inTrip, choice.bus(), choice.driver()));
+        loops.put(card, new LoopChooser.Loop(LoopLegKind.HOLD, legs, inTrip, choice.bus(), choice.driver()));
         return card;
     }
 
@@ -534,19 +522,20 @@ public class RecommendationService {
      * @param seatsBefore ghế khung đã có trước chuyến này: các chuyến đã có và các chuyến thêm trước nó
      */
     private RecommendationCardDto buildCard(ExtraTrip extra, int index, int seatsBefore, double nbSize,
-            AvailabilityContext availability, LoopEconomics economics, LocalDateTime now, Map<RecommendationCardDto, Loop> loops) {
+            AvailabilityContext availability, LoopEconomics economics, LocalDateTime now, Map<RecommendationCardDto, LoopChooser.Loop> loops) {
 
         ForecastSeriesDto series = extra.series();
         ForecastPointDto point = extra.point();
         LocalDateTime departure = point.getDate().atTime(series.getDepartureHour(), 0);
-        Trip candidate = candidate(extra.route(), departure);
+        Trip candidate = LoopChooser.candidate(extra.route(), departure);
 
         RecommendationCardDto card = baseCard(extra, index);
         card.setTicketPrice(extra.price());
         card.setTripCost(extra.cost());
 
         // ── Bước: chọn cả vòng — một xe, một tài xế (CT7c) ─────────────────────
-        Loop loop = chooseLoop(extra, candidate, availability, now);
+        LoopChooser.Loop loop = LoopChooser.choose(tripService, candidate, extra.reverse(), extra.plannedLeg().kind(),
+                availability, now);
 
         int capacity = 0;
         if (loop.bus() != null) {
@@ -576,7 +565,7 @@ public class RecommendationService {
 
         // ── Cổng Business Rule Validation (Phase 3) — xác nhận lần cuối, từng lượt của vòng ──
         for (Trip leg : loop.legs()) {
-            String refused = gate(leg, loop.bus(), loop.driver());
+            String refused = LoopChooser.gate(tripService, leg, loop.bus(), loop.driver());
             if (refused != null) {
                 setLoop(card, extra.plannedLeg(), null, null);
                 card.setStatus(RecommendationStatus.STALE);
@@ -625,70 +614,8 @@ public class RecommendationService {
         return card;
     }
 
-    /**
-     * Vòng của một chuyến thêm (CT7c, CM-24 PA-A). Một vòng là một khối bến nhà → bến nhà, chọn MỘT LẦN cho
-     * một xe và một tài xế ({@link TripService#selectLoop}):
-     * <ul>
-     *   <li>chuyến thêm rời bến nhà → "về ngay" (RETURN): khung chiều ngược sớm nhất mà cùng xe và cùng tài
-     *       xế chạy được cả vòng — đúng luật H1 của lịch sử (QĐ-21 (d));</li>
-     *   <li>chuyến thêm về bến nhà → xe đang đứng ở bến xa thì chỉ một lượt (NONE); không có thì "đưa xe
-     *       tới trước" (BRING): khung chiều đi muộn nhất còn kịp, cùng xe và cùng tài xế;</li>
-     *   <li>tuyến không có đúng một tuyến chiều ngược → chỉ chọn cho chuyến thêm, chiều về tính như một
-     *       lượt rỗng (ASSUMED_RETURN).</li>
-     * </ul>
-     * Không xếp được cả vòng thì trả vòng thiếu (bus hay driver null) — thẻ "thiếu tài nguyên", như luật
-     * H1 không chạy chuyến thêm khi không có lượt về. Không có gì bị giữ chỗ ở đây.
-     */
-    private Loop chooseLoop(ExtraTrip extra, Trip candidate, AvailabilityContext availability, LocalDateTime now) {
-        if (extra.reverse() == null) {
-            return single(LoopLegKind.ASSUMED_RETURN, candidate, availability);
-        }
-        if (extra.plannedLeg().kind() == LoopLegKind.RETURN) {
-            return firstLoop(LoopLegKind.RETURN, candidate, extra.reverse(),
-                    LoopEconomics.returnTimes(candidate.getArrivalTimeExpected()), availability);
-        }
-        Loop home = single(LoopLegKind.NONE, candidate, availability);
-        if (home.isComplete() && endsAtHome(home.bus(), extra.route())) {
-            return home;
-        }
-        Loop bring = firstLoop(LoopLegKind.BRING, candidate, extra.reverse(),
-                LoopEconomics.bringTimes(candidate.getDepartureTime(), LoopEconomics.durationMinutes(extra.reverse()),
-                        now), availability);
-        return bring.isComplete() || bring.bus() != null ? bring : home;
-    }
-
-    /**
-     * Vòng có lượt đi kèm cụ thể: thử các giờ theo thứ tự (về ngay: sớm trước; đưa xe tới: muộn trước), giờ
-     * đầu tiên mà cả vòng có xe + tài xế thì lấy. Không giờ nào được thì trả vòng thiếu, giữ xe của giờ đầu
-     * tiên có xe (để ghi vào thẻ).
-     */
-    private Loop firstLoop(LoopLegKind kind, Trip candidate, Route reverse, List<LocalDateTime> times,
-            AvailabilityContext availability) {
-        Loop partial = new Loop(kind, List.of(candidate), null, null, null);
-        for (LocalDateTime time : times) {
-            Trip companion = candidate(reverse, time);
-            List<Trip> legs = kind == LoopLegKind.BRING ? List.of(companion, candidate) : List.of(candidate, companion);
-            TripService.LoopChoice choice = tripService.selectLoop(legs, availability);
-            if (choice.isComplete()) {
-                return new Loop(kind, legs, companion, choice.bus(), choice.driver());
-            }
-            if (choice.bus() != null && partial.bus() == null) {
-                partial = new Loop(kind, legs, companion, choice.bus(), null);
-            }
-        }
-        return partial;
-    }
-
-    /** Vòng một lượt: chỉ chuyến thêm, chọn bằng đúng bộ chọn một chuyến của TripService. */
-    private Loop single(LoopLegKind kind, Trip candidate, AvailabilityContext availability) {
-        Bus bus = tripService.selectBestAvailableBus(candidate, candidate.getDepartureTime(),
-                candidate.getArrivalTimeExpected(), availability);
-        Driver driver = bus != null ? driverFor(candidate, availability) : null;
-        return new Loop(kind, List.of(candidate), null, bus, driver);
-    }
-
     /** Lý do thẻ thiếu tài nguyên: thiếu xe hay thiếu tài xế, cho một chuyến hay cho cả vòng. */
-    private static String noResourceNote(ExtraTrip extra, Loop loop, int standardSeats) {
+    private static String noResourceNote(ExtraTrip extra, LoopChooser.Loop loop, int standardSeats) {
         String money = " — số khách tính với xe chuẩn " + standardSeats + " chỗ, chiều đi kèm theo kế hoạch";
         if (extra.reverse() == null) {
             return (loop.bus() == null
@@ -708,38 +635,6 @@ public class RecommendationService {
                         + " nhưng không có tài xế nào rảnh, đang đứng đúng bến và còn đủ giờ lái (≤ 8 giờ/ngày) cho"
                         + " mọi lượt của vòng")
                 + money;
-    }
-
-    /** Tài xế chính cho một lượt, đúng bộ chọn của TripService (luật 8 giờ, nghỉ 30 phút, vị trí). */
-    private Driver driverFor(Trip trip, AvailabilityContext availability) {
-        double hours = LoopEconomics.durationMinutes(trip.getRoute()) / 60.0;
-        return tripService.selectBestAvailableDriver(trip.getDepartureTime(), trip.getArrivalTimeExpected(), hours,
-                LoopEconomics.requiredDrivers(hours), List.of(), false, availability, trip.getRoute());
-    }
-
-    /**
-     * Cổng Business Rule Validation (Phase 3) cho một lượt: gán xe, tài xế, số ghế theo xe, rồi chạy hai
-     * bản dry-run. Trả null khi qua; ngược lại là lý do của validator.
-     */
-    private String gate(Trip trip, Bus bus, Driver driver) {
-        trip.setBus(bus);
-        trip.setDriver(driver);
-        trip.setTotalSeats(capacityOf(bus));
-        ValidationResult busGate = tripService.validateBusForTripDryRun(bus, trip, null);
-        if (!busGate.isValid()) {
-            return busGate.getFailureReason();
-        }
-        ValidationResult staffGate = tripService.validateStaffForTripDryRun(trip, null);
-        return staffGate.isValid() ? null : staffGate.getFailureReason();
-    }
-
-    /** Chuyến tạm trên tuyến route lúc departure, giờ đến suy từ estimatedDuration — khuôn createExtraTrip(). */
-    private static Trip candidate(Route route, LocalDateTime departure) {
-        Trip trip = new Trip();
-        trip.setRoute(route);
-        trip.setDepartureTime(departure);
-        trip.setArrivalTimeExpected(departure.plusMinutes(LoopEconomics.durationMinutes(route)));
-        return trip;
     }
 
     /**
@@ -823,22 +718,6 @@ public class RecommendationService {
         return result;
     }
 
-    /** Các bến nhà của đội xe (QĐ-23): nơi lượt đi kèm theo kế hoạch giả định xe dự phòng đang đứng. */
-    private Set<Long> homeStations() {
-        return busRepository.findAll().stream()
-                .map(Bus::getHomeStation)
-                .filter(Objects::nonNull)
-                .map(Station::getId)
-                .collect(Collectors.toSet());
-    }
-
-    /** Chuyến trên tuyến route đưa xe về đúng bến nhà của nó (xe chưa có bến nhà thì không). */
-    private static boolean endsAtHome(Bus bus, Route route) {
-        Station home = bus.getHomeStation();
-        Station end = route.getDestinationStation();
-        return home != null && end != null && Objects.equals(home.getId(), end.getId());
-    }
-
     private int capacityOf(Bus bus) {
         return bus.getBusType() != null ? bus.getBusType().getCapacity() : 0;
     }
@@ -863,6 +742,6 @@ public class RecommendationService {
      * ghi. Lớp này vẫn KHÔNG ghi DB: job đêm (ForecastLoopService) là nơi duy nhất lưu một số vòng trong đó
      * thành chuyến chờ duyệt (QĐ-24). Map theo danh tính thẻ.
      */
-    record Plan(RecommendationViewDto view, Map<RecommendationCardDto, Loop> loops) {
+    record Plan(RecommendationViewDto view, Map<RecommendationCardDto, LoopChooser.Loop> loops) {
     }
 }

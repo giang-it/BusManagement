@@ -205,7 +205,7 @@ public class AdminTripManagementController {
             trip.setTicketsSold(0);
             trip.setSaleOpenedAt(null);
             trip.setForecastLoopId(null);
-            trip.setForecastLoopHold(null);
+            trip.setForecastLoopHold(null); trip.setLoopByScan(null);
             trip.setOriginalTrip(null);
 
             // Lưu qua Service để kích hoạt Validate; lối form Tạo còn chặn giờ khởi hành đã qua (#28)
@@ -602,7 +602,7 @@ public class AdminTripManagementController {
         try {
             List<Long> cancelled = tripService.cancelTripOrLoop(id);
             redirectAttributes.addFlashAttribute("success", cancelled.size() > 1
-                    ? "Đã hủy cả vòng dự báo: chuyến " + legList(cancelled) + "."
+                    ? "Đã hủy cả vòng: chuyến " + legList(cancelled) + "."
                     : "Hủy chuyến thành công!");
         } catch (IllegalStateException e) {
             // FSM từ chối transition không hợp lệ (ví dụ: COMPLETED → CANCELLED)
@@ -629,7 +629,7 @@ public class AdminTripManagementController {
         try {
             List<Long> deleted = tripService.deleteTripOrLoop(id);
             redirectAttributes.addFlashAttribute("success", deleted.size() > 1
-                    ? "✅ Đã xóa cả vòng dự báo: chuyến " + legList(deleted) + "."
+                    ? "✅ Đã xóa cả vòng: chuyến " + legList(deleted) + "."
                     : "✅ Đã xóa chuyến xe #" + id + " thành công.");
         } catch (IllegalStateException e) {
             // Vi phạm ràng buộc nghiệp vụ → thông báo rõ ràng cho Admin

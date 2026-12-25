@@ -235,13 +235,13 @@ public class AdminTripController {
         return "redirect:/admin/trips/pending";
     }
 
-    /** Route pairs CT8b (CM-27): chuyến thuộc vòng dự báo thì nói rõ cả vòng đã được kích hoạt / hủy cùng lúc. */
+    /** Route pairs CT8b (CM-27): chuyến thuộc một vòng thì nói rõ cả vòng đã được kích hoạt / hủy cùng lúc. */
     private String loopNote(Long tripId, String verb) {
         List<Long> legs = tripService.forecastLoopLegIds(tripId);
         if (legs.size() < 2) {
             return "";
         }
-        return " Cả vòng dự báo cũng được " + verb + ": "
+        return " Cả vòng cũng được " + verb + ": "
                 + String.join(", ", legs.stream().map(legId -> "#" + legId).toList()) + ".";
     }
 }

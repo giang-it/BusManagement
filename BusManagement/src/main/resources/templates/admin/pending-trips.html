@@ -84,9 +84,9 @@
                         th:text="${trip.route.departurePointDisplay + ' → ' + trip.route.destinationPointDisplay}">
                     </div>
                     <span th:unless="${trip.extraTrip}" class="badge bg-info text-dark">📅 Chuyến thường lệ</span>
-                    <!-- Route pairs CT8b (CM-27): lượt của một vòng do job đêm tạo từ dự báo — duyệt / từ chối cả vòng -->
+                    <!-- Lượt của một vòng do máy tạo — job đêm từ dự báo (CT8b, CM-27), job 10 giây từ vé bán (LD-12) — duyệt / từ chối cả vòng -->
                     <span th:if="${trip.forecastLoopId != null}" class="badge bg-primary"
-                        th:text="${'🤖 Vòng dự báo #' + trip.forecastLoopId + (trip.heldForecastLoop ? (trip.forecastLoopId == trip.id ? ' · giữ xe · chuyến thêm đi' : ' · giữ xe · chuyến thêm về') : (trip.forecastLoopId == trip.id ? ' · chuyến thêm' : ' · lượt đi kèm'))}"></span>
+                        th:text="${'🤖 ' + #strings.capitalize(trip.loopLabel) + (trip.heldForecastLoop ? (trip.forecastLoopId == trip.id ? ' · giữ xe · chuyến thêm đi' : ' · giữ xe · chuyến thêm về') : (trip.forecastLoopId == trip.id ? ' · chuyến thêm' : ' · lượt đi kèm'))}"></span>
                     <!-- Route pairs CT9 (CM-29): vòng giữ xe — xe và kíp chờ ở bến xa giữa hai chuyến thêm -->
                     <div th:if="${trip.heldForecastLoop}" class="text-muted small">
                         Vòng giữ xe: xe và kíp lái chờ ở bến xa giữa chuyến thêm đi và chuyến thêm về.
@@ -156,9 +156,9 @@
                         method="post" class="mt-2" onsubmit="return confirm('Từ chối chuyến tăng cường này?')">
                         <button type="submit" class="btn btn-outline-danger btn-sm w-100">Từ chối</button>
                     </form>
-                    <!-- Vòng dự báo (CT8b, CM-27): từ chối là hủy cả vòng -->
+                    <!-- Lượt của một vòng (CM-27): từ chối là hủy cả vòng -->
                     <form th:if="${trip.forecastLoopId != null}" th:action="@{/admin/trips/reject/{id}(id=${trip.id})}"
-                        method="post" class="mt-2" onsubmit="return confirm('Từ chối cả vòng dự báo này (mọi lượt của vòng)?')">
+                        method="post" class="mt-2" onsubmit="return confirm('Từ chối cả vòng này (mọi lượt của vòng)?')">
                         <button type="submit" class="btn btn-outline-danger btn-sm w-100">Từ chối cả vòng</button>
                     </form>
                 </div>
