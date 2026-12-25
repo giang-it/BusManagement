@@ -27,11 +27,13 @@ Every `Trip` holds a `TripStatus` field that progresses through a defined set of
 - **Meaning:** Bus has left. Trip is underway.
 - **When entered:** Administrator action via `updateTripStatus(id, DEPARTED)` (dispatch board, edit form), or the nightly job's simulated closing on its way to `COMPLETED`.
 - **Refused when the bus is still on an earlier trip (defect #29, ruling V3, 2026-12-18):** another `DEPARTED` trip of the same bus that left at or before this one. The rule is `TripService.departRefusalReason()`; see §8.2.
+- **Refused before its time (defect #51, 2026-12-26):** earlier than 30 minutes before the departure time. The rule is `TripTimingRule`; see §8.3.
 - **Side effects on entry:** `bus.status = TRAVELING`, saved to DB.
 
 ### `COMPLETED`
 - **Meaning:** Trip finished. **Terminal state.**
-- **When entered:** Administrator action via `updateTripStatus(id, COMPLETED)`.
+- **When entered:** Administrator action via `updateTripStatus(id, COMPLETED)`, or the nightly job's simulated closing.
+- **Refused before its time (defect #51, 2026-12-26):** earlier than 30 minutes before the expected arrival; see §8.3.
 - **Side effects on entry:** `bus.status = READY` — or stays `TRAVELING` while another `DEPARTED` trip of the bus remains (defect #29, §8.2); `bus.odometer += route.distanceKm`; bus saved.
 
 ### `CANCELLED`
@@ -47,9 +49,9 @@ Every `Trip` holds a `TripStatus` field that progresses through a defined set of
 |--------------------|----------------------------------|-------------|----------------------------------------|
 | `PENDING_APPROVAL` | Admin approves                   | `ACTIVE`    | Bus + staff validation must pass       |
 | `PENDING_APPROVAL` | Admin rejects                    | `CANCELLED` | `rejectTrip()` refuses any other source state (defect #41); a forecast loop is rejected as a whole |
-| `ACTIVE`           | Admin marks departed             | `DEPARTED`  | The bus has no other `DEPARTED` trip that left at or before this one (defect #29) |
+| `ACTIVE`           | Admin marks departed             | `DEPARTED`  | From 30 minutes before departure (defect #51); the bus has no other `DEPARTED` trip that left at or before this one (defect #29) |
 | `ACTIVE`           | Admin cancels                    | `CANCELLED` | No ticket sold — counted under a row lock (Phase 9, ĐV-3) |
-| `DEPARTED`         | Admin marks completed            | `COMPLETED` | Whitelist only                         |
+| `DEPARTED`         | Admin marks completed            | `COMPLETED` | From 30 minutes before the expected arrival (defect #51) |
 | *(any)*            | Same state set again             | *(same)*    | Always allowed (`from == to` guard) — **no-op, no side effects** |
 
 > **The UI asks this table, it does not copy it (defects #23/#24, 2026-09-19).**
@@ -346,3 +348,20 @@ The edit form asks the rule before its first write, with the form's bus and depa
 and the dispatch board shows "Xe chưa về" with the reason instead of a "Xuất phát" button that would be refused.
 Not covered: two departures of the same bus sent in the same instant (check-then-write, no row lock on the bus),
 and the bus edit form, which lets the admin set a bus status by hand.
+
+### 8.3. Not before its time (defect #51, owner's ruling 2026-12-25)
+
+Until 2026-12-26 the FSM looked at states only: a trip of next week could be marked departed, and completed a second
+later, which set the bus `READY` and credited the whole distance while the bus was hours away.
+
+| Rule | Where |
+|---|---|
+| `ACTIVE → DEPARTED` only from **30 minutes before** the departure time | `domain/TripTimingRule`, asked by `TripService.departRefusal()` before the rule of §8.2 |
+| `DEPARTED → COMPLETED` only from **30 minutes before** the expected arrival (departure + route duration when the arrival is empty) | `domain/TripTimingRule`, asked by `updateTripStatus()` |
+
+- **The clock belongs to the caller.** The screens use the machine's clock. The nightly job passes the clock of its own
+  run (`updateTripStatus(id, status, now)`), the same one it uses to find the trips that have arrived, so it is never held back.
+- **Not offered, then refused.** The board shows "Xuất phát từ …" / "Hoàn thành từ …" instead of the button; the edit form leaves
+  `DEPARTED` out of the list and says why. When the only obstacle is a bus that is not back (§8.2), the edit form still
+  offers `DEPARTED`, because choosing another bus in the same form makes it valid.
+- **Not covered:** no upper limit (a late click is normal), and actual times are not stored.

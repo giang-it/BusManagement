@@ -27,7 +27,7 @@ Nói gọn: đây là **"sổ hồ sơ đội xe"**. Nó đơn giản (thêm / x
 khó hơn đều đứng trên nó.
 
 **Một kịch bản cụ thể.** Anh admin mở Dashboard, bấm "Quản lý xe". Danh sách hiện 20 xe; xe
-`29A-001.05` có huy hiệu đỏ **"Cần bảo trì gấp!"** vì đã chạy 5.100 km kể từ lần bảo dưỡng cuối,
+`29A-001.05` có huy hiệu đỏ **"Quá hạn"** vì đã chạy 5.100 km kể từ lần bảo dưỡng cuối,
 vượt ngưỡng 5.000 km. Anh bấm **Sửa**, đổi "Trạng Thái Vận Hành" sang `REPAIRING`, bấm **Lưu**.
 
 - Nếu xe không còn chuyến nào chưa chạy xong → màn hình quay về danh sách, hiện khung xanh
@@ -557,7 +557,7 @@ Xe có: odometer = **8.000**, lastMaintenanceOdometer = **4.000**, maintenanceTh
 | Km kể từ lần bảo trì cuối | `odometer - lastMaintenanceOdometer` (`Bus.java:42-46`) | 8.000 − 4.000 = **4.000** |
 | Quá hạn chưa? | `km >= threshold` (`Bus.java:48-52`) | 4.000 ≥ 5.000? **Không** → huy hiệu "An Toàn" |
 | Cột "Chạy Từ Lần Bảo Trì Cuối" | `bus-list.html:64` | "4000 / 5000 km" |
-| Sắp đến hạn (không tính chuyến)? | `km + 0 >= threshold × 0,9` (`Bus.java:72-76`) | 4.000 ≥ 4.500? **Không** |
+| Sắp đến hạn (không tính chuyến)? | `km + 0 >= threshold × 0,9` (`Bus.java:72-76`) | 4.000 ≥ 4.500? **Không**. Nếu có, danh sách xe hiện huy hiệu vàng "Sắp đến hạn", cùng mức với Dashboard (từ lỗi #53, 2026-12-26; trước đó danh sách xe chỉ có hai mức) |
 | Gán vào chuyến tuyến 600 km? | `isNearMaintenance(600)` — trong `validateBusForTrip` nay viết `reachesNearMaintenance(km từ lần bảo trì + 600)` (`TripService.java:1282`; từ CT7d km này bằng 0 cho chuyến sau ngày bảo trì dự kiến) | 4.000 + 600 = 4.600 ≥ 4.500 ⇒ **bị chặn** "sẽ SẮP/QUÁ ngưỡng bảo trì" |
 | Gán vào chuyến tuyến 300 km? | `isNearMaintenance(300)` | 4.300 ≥ 4.500? Không ⇒ **được** |
 
@@ -639,10 +639,10 @@ gỡ được (javadoc `BusService.java:213-217`).
    §9 gọi tên — `Bus.status` có hai người ghi — và **đã có quyết định không tách cột**; roadmap dặn
    không coi đây là phát hiện mới. [SUY LUẬN] việc đặt tay `READY` giữa chuyến chưa thấy sổ lỗi
    đo riêng.
-2. **Biển số không duy nhất.** `Bus.licensePlate` không có ràng buộc `unique`, service không kiểm
-   trùng — hai xe cùng biển số lưu được. Đây là hạn chế đã ghi trong
-   `docs/architecture/database_schema.md:91` ("No unique constraint declared in entity"), không
-   phải phát hiện mới.
+2. **Biển số: service chặn trùng, DB thì không (lỗi #52, 2026-12-26).** `BusService.refusePlateOfAnotherBus()`
+   từ chối khi tạo xe, hoặc khi **đổi** biển số, sang biển của xe khác; bỏ qua hoa thường và khoảng trắng thừa
+   (`service/SameText`). Xe đang trùng sẵn vẫn sửa được các ô khác. Cột không có `unique` (theo ruling), nên hai
+   người lưu cùng một biển số trong cùng một tích tắc vẫn lọt.
 3. **Không có màn quản lý loại xe.** Loại xe chỉ được tạo bởi `DataInitializer.java:58-60` (profile
    `demo`); `BusTypeRepository` chỉ được gọi `findAll()`. Trên một DB mới không chạy `demo`, dropdown
    loại xe trống và ô này lại `required` ⇒ [SUY LUẬN — chưa kiểm chứng] không tạo được xe nào qua
@@ -896,7 +896,7 @@ sai sự thật và không lưu được bất kỳ thay đổi nào khi để t
 **Bài tính tay**
 
 (a) Km kể từ bảo trì = 12.000 − 8.000 = 4.000 ≥ ngưỡng 4.000 ⇒ `needsMaintenance()` đúng ⇒ huy hiệu
-đỏ "Cần bảo trì gấp!"; cột hiện "4000 / 4000 km".
+đỏ "Quá hạn"; cột hiện "4000 / 4000 km".
 (b) Không — `validateBusForTrip` chặn ngay ở `needsMaintenance()` (`TripService.java:1262`), chưa
 cần xét 100 km. (Từ CT7d chỉ trừ một trường hợp: Lịch thường lệ đã xếp cho xe một ngày bảo trì
 trước chuyến — xe trong bài không có ngày đó.)

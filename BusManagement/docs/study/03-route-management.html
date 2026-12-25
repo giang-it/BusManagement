@@ -1408,10 +1408,10 @@ endpoint của bảng §2.2.</p>
 <td>Nhập 4500 phút được (tuyến id 9 trên DB thật là 4500′ — <code>current_bugs_found.md</code>, mục #12)</td>
 </tr>
 <tr>
-<td>Không trùng tuyến (cùng lộ trình)</td>
+<td>Không trùng tuyến (lỗi #52, 2026-12-26)</td>
 <td><strong>Không có</strong></td>
-<td><strong>Không có</strong></td>
-<td>Tạo được hai tuyến giống hệt nhau</td>
+<td><code>RouteService.refuseStopsOfAnotherRoute()</code>: cùng các bến, cùng thứ tự</td>
+<td>Bị chặn, câu báo nêu tuyến đang có. Chiều ngược, hay cùng hai đầu nhưng khác bến giữa, là tuyến khác nên được phép</td>
 </tr>
 </tbody></table></div>
 <p>Tuyến có lớp chặn thật <strong>dày hơn</strong> bến xe (Bài 02 §6.1): bốn luật số và cấu trúc đều có ở cả hai
@@ -1859,7 +1859,7 @@ loại — bán quá số ghế — do luật #22 chặn. Chủ dự án chốt 
 <code>Route.java:53-61</code>).</p>
 <p><strong>11. (Hạn chế) Màn này còn thiếu gì?</strong>
 Trung thực: lỗi khi lưu làm mất dữ liệu đã gõ; không có nút đổi chỗ điểm dừng; không giới hạn trên cho
-thời lượng, mà thời lượng quyết định số tài xế; không chống trùng tuyến; chưa có test tự động cho
+thời lượng, mà thời lượng quyết định số tài xế; chưa có test tự động cho
 guard xoá và bốn luật validate (đã kiểm bằng chạy app thật lúc giao Phase 1).</p>
 <h3 id="10-3-diem-phai-noi-that">10.3. Điểm phải nói thật</h3>
 <ul>

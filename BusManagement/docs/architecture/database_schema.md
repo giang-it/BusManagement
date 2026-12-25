@@ -56,7 +56,7 @@ Stores driver-specific profile data. Shares its primary key with `users` (shared
 | Column                    | Java Type       | Constraints         | Notes                                       |
 |---------------------------|-----------------|---------------------|---------------------------------------------|
 | `user_id`                 | `Long`          | PK, FK → `users.id` | Shared PK — no separate auto-increment      |
-| `license_number`          | `String`        | nullable            |                                             |
+| `license_number`          | `String`        | nullable            | No unique constraint; `DriverService` refuses a duplicate (#52) |
 | `experience_years`        | `Integer`       | nullable            |                                             |
 | `total_driving_hours24h`  | `Double`        | nullable            | Seeded baseline value, not real-time synced |
 | `monthly_rest_days`       | `Integer`       | nullable            | Unused (all `NULL`): rest days are counted from the trips (LD-13) |
@@ -93,7 +93,7 @@ Physical bus records including odometer tracking and maintenance data.
 | Column                      | Java Type    | Constraints            | Notes                                      |
 |-----------------------------|--------------|------------------------|--------------------------------------------|
 | `id`                        | `Long`       | PK, auto-increment     |                                            |
-| `license_plate`             | `String`     | nullable               | No unique constraint declared in entity    |
+| `license_plate`             | `String`     | nullable               | No unique constraint in the database; `BusService` refuses a duplicate (#52) |
 | `bus_type_id`               | `Integer`    | FK → `bus_types.id`    | Nullable FK                                |
 | `brand`                     | `String`     | nullable               |                                            |
 | `odometer`                  | `Double`     | nullable               | Total km driven since manufacture          |
@@ -131,7 +131,7 @@ Geographical bus terminals and intermediate stops.
 | Column         | Java Type   | Constraints              | Notes               |
 |----------------|-------------|--------------------------|---------------------|
 | `id`           | `Long`      | PK, auto-increment       |                     |
-| `station_name` | `String`    | NOT NULL, max length 100 |                     |
+| `station_name` | `String`    | NOT NULL, max length 100 | No unique constraint; `StationService` refuses a duplicate (#52) |
 | `address`      | `String`    | nullable, TEXT           |                     |
 
 **Relationships:**

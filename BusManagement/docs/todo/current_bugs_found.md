@@ -4209,6 +4209,48 @@ JavaScript. DB thật: `CHECKSUM TABLE` 8 bảng giống hệt trước và sau.
   chạy nổi lịch đã có thì báo thẳng. Cùng kịch bản đó nay phủ 0 / 160 và nêu "Thiếu xe".
 - **Kiểm chứng:** `WhatIfCoverageTest`, `WhatIfSimulationServiceTest` (hai ca mới); số chuyến mỗi ngày khớp SQL riêng (18–31, trung bình 20,4).
 
+## Lỗi #51–#54 ghi ngày 2026-12-25 (rà soát trước báo cáo, mục B1–B4) — ĐÃ SỬA 2026-12-26 (commit `efc8367`, `d9a0cca`, `a020c8f`, chưa push)
+
+### #51 (B1) — Bấm Xuất phát, Hoàn thành được bất kỳ lúc nào, kể cả chuyến của tuần sau
+- **Thấy khi rà soát:** máy trạng thái chỉ xét **trạng thái**, không xét **giờ**. Chuyến còn 30 giờ nữa mới chạy vẫn bấm Xuất phát được;
+  vừa bấm Xuất phát xong bấm Hoàn thành luôn thì xe `READY`, cộng đủ 300 km, trong khi xe còn 5 giờ đường. Bài học 05 đã ghi đây là hạn chế.
+- **Ruling (chủ dự án, 2026-12-25):** Xuất phát từ 30 phút trước giờ đi; Hoàn thành từ 30 phút trước giờ đến dự kiến; chặn ở service; Bảng
+  điều hành và form Sửa không mời thao tác sẽ bị từ chối; job đêm vẫn phải chạy.
+- **✅ Bản sửa:** một luật (`domain/TripTimingRule`), hỏi ở `TripService.updateTripStatus()`. Bảng điều hành hiện giờ mở nút thay cho nút
+  ("Xuất phát từ 05:30 26/12"). Form Sửa không mời "Đã khởi hành" khi chưa tới giờ và nêu lý do. Job đêm truyền **giờ của lần chạy** vào
+  cùng luật đó: nó chỉ đóng chuyến đã tới nơi nên không bao giờ vướng.
+- **Không thuộc bản sửa:** giờ đi, giờ đến **thực tế** vẫn không được ghi; bấm muộn bao lâu cũng được. Chuyến `DEPARTED` bị gõ nhầm giờ
+  đến quá xa thì phải chờ tới 30 phút trước giờ đó (chuyến đang chạy không sửa được, #18).
+- **Kiểm chứng:** `TripTimingRuleTest`, `TripTimingScreensTest`, `TripServiceStatusTransitionTest`, `SimulatedOperationsTest`; trên bản sao DB
+  thật: #51951 (06:00) chỉ mở nút từ 05:30, POST tay bị từ chối; #51957 xuất phát trước 20 phút, Hoàn thành chỉ được từ 30 phút trước giờ đến.
+
+### #52 (B2) — Hai xe cùng biển số, hai bến cùng tên, hai tuyến y hệt nhau, hai người cùng số bằng lái
+- **Thấy khi rà soát:** không lớp nào chặn trùng: form không, service không, DB không. DB thật đang có **8 cặp trùng số bằng lái**
+  (B2-002, 003, 004, 006, 010, 011, 012, 020), đều do bộ dữ liệu mẫu; không có biển số, tên bến hay lộ trình trùng.
+- **Ruling (chủ dự án, 2026-12-25):** chặn khi tạo mới hoặc khi **đổi** giá trị đó, bỏ qua hoa thường và khoảng trắng thừa. Bản ghi đang
+  trùng sẵn vẫn sửa được các ô khác. Không thêm `unique` vào DB, không tự sửa dữ liệu.
+- **✅ Bản sửa:** `service/SameText` giữ cách so chung; `BusService`, `StationService`, `DriverService` (kể cả tài xế đã khoá), `RouteService`
+  (cùng các bến, cùng thứ tự; chiều ngược hay khác bến giữa là tuyến khác) hỏi trước khi ghi. Câu báo nêu ai đang giữ giá trị đó.
+- **So bằng Java, không bằng SQL:** collation `utf8mb4_0900_ai_ci` của DB coi "Đà Lạt" và "Da Lat" là một; ở đây dấu tiếng Việt có nghĩa.
+- **Không thuộc bản sửa:** hai người cùng lưu một giá trị trong cùng một tích tắc vẫn lọt (kiểm rồi ghi, DB không có `unique`); ô để trống
+  không bị so.
+- **Kiểm chứng:** `DuplicateRefusalTest`; trên bản sao DB thật từng màn tạo và sửa, kể cả sửa số năm kinh nghiệm của một người đang trùng bằng.
+
+### #53 (B3) — Màn Quản lý xe và Dashboard nói khác nhau về cùng một xe
+- **Thấy khi rà soát:** Dashboard có ba mức (quá hạn / sắp đến hạn / bình thường), màn Quản lý xe chỉ có hai. Xe 51B-SAT.BT đã chạy
+  4.995 / 5.000 km: Dashboard cảnh báo "sắp đến hạn", màn Quản lý xe ghi "An Toàn".
+- **✅ Bản sửa:** `bus-list.html` hỏi đúng hai hàm có sẵn mà Dashboard hỏi, `Bus.needsMaintenance()` và `Bus.isNearMaintenance(0)`, dùng cùng
+  chữ: "Quá hạn", "Sắp đến hạn", "An Toàn". Không có luật mới.
+- **Kiểm chứng:** `FleetStatusScreensTest` so hai màn với nhau; trên bản sao DB thật hai màn và câu SQL riêng cùng ra 1 quá hạn, 1 sắp đến hạn.
+
+### #54 (B4) — "Tỉ lệ xe đang vận hành 3,8%" trong khi gần nửa đội xe có chuyến hôm nay
+- **Thấy khi rà soát:** ô này đếm xe mang cờ `TRAVELING` **đúng lúc mở trang** (1 / 26). Job đêm mới là nơi đóng chuyến, nên giữa ngày
+  hầu như không xe nào mang cờ đó; con số đúng mà vô nghĩa.
+- **Ruling (chủ dự án, 2026-12-25):** số xe có chuyến hôm nay (không tính chuyến đã hủy) / tổng số xe; sửa nhãn cho đúng nghĩa.
+- **✅ Bản sửa:** `TripRepository.countBusesWithTripBetween`, mỗi xe đếm một lần, tính cả chuyến đêm qua còn chạy sang hôm nay và chuyến chờ
+  duyệt đã có xe. Nhãn: "Tỉ lệ xe có chuyến hôm nay", kèm "12 / 26 xe, không tính chuyến đã hủy". Mẫu số là cả đội xe, kể cả xe đang sửa.
+- **Kiểm chứng:** `FleetStatusScreensTest`; trên bản sao DB thật màn hình 46,2% = 12 / 26 = câu SQL riêng.
+
 ## Ruling mới cho #29 (2026-12-18, tối): V3 thay cho luật cũ
 
 Chủ dự án hỏi #29 có thật không và luật đã chốt sáng 18/12 có giải quyết được không. Thử ba tình huống trên bản sao DB

@@ -499,7 +499,7 @@ model.addAttribute("roles", roles);   // còn ROLE_ADMIN, ROLE_USER
 | Họ tên, số bằng, hạn bằng, mật khẩu (khi tạo) bắt buộc | `required` + JS `checkValidity()` | **Không có** | [SUY LUẬN — chưa kiểm chứng] lưu được tài xế thiếu hạn bằng; hệ quả an toàn: `isLicenseValid` trả `false` nên người đó bị loại khỏi **mọi** phân công (`Driver.java:48`) và hiện "Hết hạn" |
 | Kinh nghiệm ≥ 0 | `min="0"` (`:91`) | **Không có** | Lưu được số âm |
 | Số bằng in hoa | chỉ **CSS** `text-uppercase` (`:77`, `driver-list.html:70`) — đổi cách **hiển thị**, không đổi giá trị gửi đi | **Không có** | DB lưu đúng như gõ (`b2-123`), màn hình vẫn hiện `B2-123` |
-| Số bằng duy nhất | **Không có** | **Không có** | Hai tài xế cùng số bằng |
+| Số bằng duy nhất (lỗi #52, 2026-12-26) | **Không có** | `DriverService.refuseLicenceOfAnotherDriver()`, gọi ở tạo và sửa; so cả với tài xế đã khoá; bỏ qua hoa thường. DB không có `unique` | Bị chặn, câu báo nêu tên người đang giữ số đó. Người đang trùng sẵn vẫn sửa được các ô khác |
 | Hai cột ẩn `totalDrivingHours24h`, `monthlyRestDays` không sửa qua UI | không có ô trên form (roadmap §9:1232) | `updateDriver()` không chép; **`createDriver()` lưu nguyên object form** | [SUY LUẬN — chưa kiểm chứng] POST tạo kèm `totalDrivingHours24h=7` sẽ được bind và lưu, làm tài xế mới có sẵn 7 giờ nền hôm nay |
 
 ### 6.2. Bảng "thay đổi gì trong DB"

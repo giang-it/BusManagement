@@ -376,11 +376,10 @@ Kịch bản này có trong test tay chính thức `docs/testing/test_case.md` T
 | Không xóa bến nhà của xe hay tài xế (lỗi #39, 2026-12-18) | cùng `confirm()` (`station-list.html:56`), nay nói cả luật này | `refuseIfHomeStation()` gọi ở `StationService.java:72-73`; câu báo nêu tối đa năm xe, năm tài xế | Bị chặn. Trước bản sửa: xóa được, rồi trang Quản Lý Xe, Quản Lý Tài Xế gãy giữa chừng |
 | "Tạo" không ghi đè bến có sẵn | form tạo không có ô `id` | tripwire `createStation()` `:38-42` | Bị chặn; bản ghi nạn nhân không đổi (test `:281`) |
 | "Sửa" chỉ sửa đúng bến trên URL | — | `updateStation(id, form)` lấy id từ URL | `id` gửi kèm bị lờ đi |
-| Không trùng tên bến | **Không có** | **Không có** — không `unique`, không kiểm | Tạo được hai "Bến xe Mỹ Đình" |
+| Không trùng tên bến (lỗi #52, 2026-12-26) | **Không có** | `StationService.refuseNameOfAnotherStation()`, gọi ở tạo và sửa; bỏ qua hoa thường, khoảng trắng thừa, nhưng **giữ dấu**. DB không có `unique` | Bị chặn, câu báo nêu bến đang giữ tên đó. Sửa bến đang trùng sẵn mà không đổi tên thì vẫn lưu được |
 
 Nhận xét: đây là chức năng có **lớp chặn thật mỏng nhất** trong các màn danh mục. Bài 01 có
-`validate()` 4 luật số; `RouteService` có `validateRoute()`; còn `StationService` không có hàm
-validate nào. [SUY LUẬN] Lý do có thể là tên/địa chỉ không tham gia phép tính nào — cùng lập luận
+`validate()` 4 luật số; `RouteService` có `validateRoute()`; còn `StationService` chỉ có luật trùng tên. [SUY LUẬN] Lý do có thể là tên/địa chỉ không tham gia phép tính nào — cùng lập luận
 javadoc `BusService.java:109-114` dùng cho bốn ô chữ của xe — nhưng không tìm thấy tài liệu nào
 phát biểu quyết định này cho bến xe.
 
@@ -470,8 +469,7 @@ Ngoài #21 và #39, sổ lỗi **không có lỗi nào riêng cho bến xe**. M�
    thị (`Route.java:126-140`). Đổi "Bến xe Mỹ Đình" thành "Bến xe Mỹ Đình (Mới)" thì các chuyến đã
    hoàn thành từ tháng trước cũng hiện tên mới. [SUY LUẬN] Với MVP đây là chấp nhận được (không có
    hoá đơn/vé in ra cần giữ nguyên văn), nhưng nên nói được khi bị hỏi.
-2. **Không kiểm gì ở server cho tên/địa chỉ; không chống trùng tên.** Xem bảng §6.1. Không tìm thấy
-   ghi chép nào trong sổ lỗi về điểm này.
+2. **Server chỉ kiểm trùng tên (lỗi #52, 2026-12-26), chưa kiểm tên hay địa chỉ để trống.** Xem bảng §6.1.
 3. **Bến của tuyến đã có chuyến thì không xóa được nữa.** Phải bỏ bến ra khỏi từng tuyến chứa nó (hoặc xóa
    tuyến), mà tuyến đã có chuyến thì không xóa được, và từ lỗi #43 (2026-12-23) cũng không đổi được lộ trình
    (Bài 03). Đó là chủ ý: chuyến cũ vẫn cần tên bến. Chỉ bến của tuyến chưa có chuyến mới gỡ được. Câu báo lỗi
@@ -529,8 +527,8 @@ của xe, của tài xế đã khoá, đếm đủ và nêu tối đa năm tên,
 > đến của mọi tuyến đều suy ra từ đây. Chức năng đi đúng kiến trúc phân lớp:
 > `AdminStationController` chỉ gọi `StationService`. Em tách tạo và sửa: tạo thì từ chối nếu request
 > mang sẵn id, vì trước đây một POST tự chế đã ghi đè được bến có sẵn; sửa thì nạp bản ghi cũ rồi chỉ
-> chép tên và địa chỉ. Luật nghiệp vụ duy nhất là không cho xóa bến đang nằm trong lộ trình của bất
-> kỳ tuyến nào — service kiểm bằng cách đọc danh sách điểm dừng của bến trước khi xóa.
+> chép tên và địa chỉ. Hai luật nghiệp vụ: không cho hai bến trùng tên, và không cho xóa bến đang nằm trong
+> lộ trình của tuyến nào hay đang là bến nhà của xe, tài xế — service kiểm trước khi ghi.
 
 ### 10.2. Câu hỏi hội đồng + gợi ý trả lời
 
@@ -570,9 +568,9 @@ của việc chỉ có một nguồn sự thật. Nếu cần giữ tên lịch 
 lúc bán — hiện hệ thống không có vé thật nên chưa cần.
 
 **7. (Hạn chế) Có chống trùng tên bến hay kiểm dữ liệu không?**
-Trung thực: không. Chỉ có `required` ở form và JavaScript; service không validate, cột tên không
-`unique`. Tên/địa chỉ không tham gia phép tính nào nên rủi ro là hiển thị, không làm sai số liệu.
-Nếu làm tiếp em sẽ thêm kiểm tra rỗng và trùng tên (không phân biệt hoa thường) ở service.
+Trùng tên thì có, từ 2026-12-26 (lỗi #52): service từ chối khi tạo, hoặc khi đổi sang tên của bến khác, không phân
+biệt hoa thường và khoảng trắng thừa. Em so bằng Java chứ không bằng SQL, vì DB coi "Đà Lạt" và "Da Lat" là một. Còn
+ô để trống thì chỉ có `required` ở form; nếu làm tiếp em sẽ kiểm cả ở service.
 
 **8. (Hạn chế) Một tuyến đi qua cùng một bến hai lần được không?**
 Không, vì khoá chính của `route_stations` là `(route_id, station_id)`. Tuyến vòng A→B→A không biểu
@@ -593,7 +591,7 @@ phá hoại trên bản sao DB.
 ### 10.3. Điểm phải nói thật
 
 - **Không có đăng nhập / phân quyền, CSRF tắt** (roadmap §4): ai vào được URL là sửa/xóa bến được.
-- **Không có kiểm tra dữ liệu ở server** cho bến; không chống trùng tên.
+- **Server chưa kiểm ô để trống** cho bến; trùng tên thì service chặn (lỗi #52), DB không có `unique`.
 - **Query tìm bến theo tên cho khách đặt vé chưa ai dùng** — Customer Portal (Phase 9) chưa làm;
   comment trong code nói về tính năng chưa tồn tại.
 - **Đổi tên bến làm đổi nhãn của cả chuyến lịch sử.**
@@ -683,6 +681,6 @@ bến không đổi, và người dùng thấy **"Thêm mới bến xe thành c�
    cũ và chép đúng hai field.
 3. Hai luật xóa: **không xóa bến đang thuộc lộ trình** — guard đọc collection LAZY `routeStations`
    trong transaction, và đứng chắn trước `cascade = ALL` — và **không xóa bến nhà** của xe, tài xế (lỗi #39).
-4. Đây là màn có **lớp chặn thật mỏng nhất**: không validate tên/địa chỉ, không chống trùng tên.
+4. Đây là màn có **lớp chặn thật mỏng nhất**: chỉ chặn trùng tên (lỗi #52), chưa kiểm tên, địa chỉ để trống.
 5. Bến chỉ xuất hiện **một lần** mỗi tuyến vì khoá kép `(routeId, stationId)` — chuẩn bị sẵn câu trả
    lời về giới hạn này và về tuyến vòng.

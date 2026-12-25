@@ -162,7 +162,7 @@ làm việc</strong> — tất cả đều đọc bảng <code>buses</code> mà 
 <p>Nói gọn: đây là <strong>&quot;sổ hồ sơ đội xe&quot;</strong>. Nó đơn giản (thêm / xem / sửa / xóa), nhưng mọi chức năng
 khó hơn đều đứng trên nó.</p>
 <p><strong>Một kịch bản cụ thể.</strong> Anh admin mở Dashboard, bấm &quot;Quản lý xe&quot;. Danh sách hiện 20 xe; xe
-<code>29A-001.05</code> có huy hiệu đỏ <strong>&quot;Cần bảo trì gấp!&quot;</strong> vì đã chạy 5.100 km kể từ lần bảo dưỡng cuối,
+<code>29A-001.05</code> có huy hiệu đỏ <strong>&quot;Quá hạn&quot;</strong> vì đã chạy 5.100 km kể từ lần bảo dưỡng cuối,
 vượt ngưỡng 5.000 km. Anh bấm <strong>Sửa</strong>, đổi &quot;Trạng Thái Vận Hành&quot; sang <code>REPAIRING</code>, bấm <strong>Lưu</strong>.</p>
 <ul>
 <li>Nếu xe không còn chuyến nào chưa chạy xong → màn hình quay về danh sách, hiện khung xanh
@@ -1402,7 +1402,7 @@ có cho luật quan trọng; lớp không-mời có thì tốt. Ở màn này, c
 <tr>
 <td>Sắp đến hạn (không tính chuyến)?</td>
 <td><code>km + 0 &gt;= threshold × 0,9</code> (<code>Bus.java:72-76</code>)</td>
-<td>4.000 ≥ 4.500? <strong>Không</strong></td>
+<td>4.000 ≥ 4.500? <strong>Không</strong>. Nếu có, danh sách xe hiện huy hiệu vàng &quot;Sắp đến hạn&quot;, cùng mức với Dashboard (từ lỗi #53, 2026-12-26; trước đó danh sách xe chỉ có hai mức)</td>
 </tr>
 <tr>
 <td>Gán vào chuyến tuyến 600 km?</td>
@@ -1540,10 +1540,10 @@ Xe <code>TRAVELING</code> không chuyến nào giải thích sẽ bị <code>val
 §9 gọi tên — <code>Bus.status</code> có hai người ghi — và <strong>đã có quyết định không tách cột</strong>; roadmap dặn
 không coi đây là phát hiện mới. <span class="tag tag-guess">SUY LUẬN</span> việc đặt tay <code>READY</code> giữa chuyến chưa thấy sổ lỗi
 đo riêng.</li>
-<li><strong>Biển số không duy nhất.</strong> <code>Bus.licensePlate</code> không có ràng buộc <code>unique</code>, service không kiểm
-trùng — hai xe cùng biển số lưu được. Đây là hạn chế đã ghi trong
-<code>docs/architecture/database_schema.md:91</code> (&quot;No unique constraint declared in entity&quot;), không
-phải phát hiện mới.</li>
+<li><strong>Biển số: service chặn trùng, DB thì không (lỗi #52, 2026-12-26).</strong> <code>BusService.refusePlateOfAnotherBus()</code>
+từ chối khi tạo xe, hoặc khi <strong>đổi</strong> biển số, sang biển của xe khác; bỏ qua hoa thường và khoảng trắng thừa
+(<code>service/SameText</code>). Xe đang trùng sẵn vẫn sửa được các ô khác. Cột không có <code>unique</code> (theo ruling), nên hai
+người lưu cùng một biển số trong cùng một tích tắc vẫn lọt.</li>
 <li><strong>Không có màn quản lý loại xe.</strong> Loại xe chỉ được tạo bởi <code>DataInitializer.java:58-60</code> (profile
 <code>demo</code>); <code>BusTypeRepository</code> chỉ được gọi <code>findAll()</code>. Trên một DB mới không chạy <code>demo</code>, dropdown
 loại xe trống và ô này lại <code>required</code> ⇒ <span class="tag tag-guess">SUY LUẬN — chưa kiểm chứng</span> không tạo được xe nào qua
@@ -1817,7 +1817,7 @@ sai sự thật và không lưu được bất kỳ thay đổi nào khi để t
 <code>update_blankNumberKeepsExistingValue</code> sẽ đỏ (ném exception thay vì giữ 8000).</p>
 <p><strong>Bài tính tay</strong></p>
 <p>(a) Km kể từ bảo trì = 12.000 − 8.000 = 4.000 ≥ ngưỡng 4.000 ⇒ <code>needsMaintenance()</code> đúng ⇒ huy hiệu
-đỏ &quot;Cần bảo trì gấp!&quot;; cột hiện &quot;4000 / 4000 km&quot;.
+đỏ &quot;Quá hạn&quot;; cột hiện &quot;4000 / 4000 km&quot;.
 (b) Không — <code>validateBusForTrip</code> chặn ngay ở <code>needsMaintenance()</code> (<code>TripService.java:1262</code>), chưa
 cần xét 100 km. (Từ CT7d chỉ trừ một trường hợp: Lịch thường lệ đã xếp cho xe một ngày bảo trì
 trước chuyến — xe trong bài không có ngày đó.)

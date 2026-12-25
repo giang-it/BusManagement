@@ -912,15 +912,14 @@ MySQL sinh (không đợi tới commit) <span class="tag tag-spring">SPRING</spa
 <td><code>id</code> gửi kèm bị lờ đi</td>
 </tr>
 <tr>
-<td>Không trùng tên bến</td>
+<td>Không trùng tên bến (lỗi #52, 2026-12-26)</td>
 <td><strong>Không có</strong></td>
-<td><strong>Không có</strong> — không <code>unique</code>, không kiểm</td>
-<td>Tạo được hai &quot;Bến xe Mỹ Đình&quot;</td>
+<td><code>StationService.refuseNameOfAnotherStation()</code>, gọi ở tạo và sửa; bỏ qua hoa thường, khoảng trắng thừa, nhưng <strong>giữ dấu</strong>. DB không có <code>unique</code></td>
+<td>Bị chặn, câu báo nêu bến đang giữ tên đó. Sửa bến đang trùng sẵn mà không đổi tên thì vẫn lưu được</td>
 </tr>
 </tbody></table></div>
 <p>Nhận xét: đây là chức năng có <strong>lớp chặn thật mỏng nhất</strong> trong các màn danh mục. Bài 01 có
-<code>validate()</code> 4 luật số; <code>RouteService</code> có <code>validateRoute()</code>; còn <code>StationService</code> không có hàm
-validate nào. <span class="tag tag-guess">SUY LUẬN</span> Lý do có thể là tên/địa chỉ không tham gia phép tính nào — cùng lập luận
+<code>validate()</code> 4 luật số; <code>RouteService</code> có <code>validateRoute()</code>; còn <code>StationService</code> chỉ có luật trùng tên. <span class="tag tag-guess">SUY LUẬN</span> Lý do có thể là tên/địa chỉ không tham gia phép tính nào — cùng lập luận
 javadoc <code>BusService.java:109-114</code> dùng cho bốn ô chữ của xe — nhưng không tìm thấy tài liệu nào
 phát biểu quyết định này cho bến xe.</p>
 <h3 id="6-2-bang-thay-doi-gi-trong-db">6.2. Bảng &quot;thay đổi gì trong DB&quot;</h3>
@@ -1100,8 +1099,7 @@ và tài xế 7, xóa bến #13 ⇒ <em>&quot;Xóa bến xe thành công!&quot;<
 thị (<code>Route.java:126-140</code>). Đổi &quot;Bến xe Mỹ Đình&quot; thành &quot;Bến xe Mỹ Đình (Mới)&quot; thì các chuyến đã
 hoàn thành từ tháng trước cũng hiện tên mới. <span class="tag tag-guess">SUY LUẬN</span> Với MVP đây là chấp nhận được (không có
 hoá đơn/vé in ra cần giữ nguyên văn), nhưng nên nói được khi bị hỏi.</li>
-<li><strong>Không kiểm gì ở server cho tên/địa chỉ; không chống trùng tên.</strong> Xem bảng §6.1. Không tìm thấy
-ghi chép nào trong sổ lỗi về điểm này.</li>
+<li><strong>Server chỉ kiểm trùng tên (lỗi #52, 2026-12-26), chưa kiểm tên hay địa chỉ để trống.</strong> Xem bảng §6.1.</li>
 <li><strong>Bến của tuyến đã có chuyến thì không xóa được nữa.</strong> Phải bỏ bến ra khỏi từng tuyến chứa nó (hoặc xóa
 tuyến), mà tuyến đã có chuyến thì không xóa được, và từ lỗi #43 (2026-12-23) cũng không đổi được lộ trình
 (Bài 03). Đó là chủ ý: chuyến cũ vẫn cần tên bến. Chỉ bến của tuyến chưa có chuyến mới gỡ được. Câu báo lỗi
@@ -1163,8 +1161,8 @@ tuyến không lưu tên mà ghép các bến theo thứ tự qua bảng nối <
 đến của mọi tuyến đều suy ra từ đây. Chức năng đi đúng kiến trúc phân lớp:
 <code>AdminStationController</code> chỉ gọi <code>StationService</code>. Em tách tạo và sửa: tạo thì từ chối nếu request
 mang sẵn id, vì trước đây một POST tự chế đã ghi đè được bến có sẵn; sửa thì nạp bản ghi cũ rồi chỉ
-chép tên và địa chỉ. Luật nghiệp vụ duy nhất là không cho xóa bến đang nằm trong lộ trình của bất
-kỳ tuyến nào — service kiểm bằng cách đọc danh sách điểm dừng của bến trước khi xóa.</p>
+chép tên và địa chỉ. Hai luật nghiệp vụ: không cho hai bến trùng tên, và không cho xóa bến đang nằm trong
+lộ trình của tuyến nào hay đang là bến nhà của xe, tài xế — service kiểm trước khi ghi.</p>
 </aside>
 <h3 id="10-2-cau-hoi-hoi-dong-goi-y-tra-loi">10.2. Câu hỏi hội đồng + gợi ý trả lời</h3>
 <p><strong>1. (Cái gì) Bến xe dùng để làm gì trong hệ thống?</strong>
@@ -1197,9 +1195,9 @@ Hiện tên mới — chuyến không lưu bản sao tên bến, nhãn tuyến �
 của việc chỉ có một nguồn sự thật. Nếu cần giữ tên lịch sử (ví dụ in vé), phải chụp tên vào chuyến
 lúc bán — hiện hệ thống không có vé thật nên chưa cần.</p>
 <p><strong>7. (Hạn chế) Có chống trùng tên bến hay kiểm dữ liệu không?</strong>
-Trung thực: không. Chỉ có <code>required</code> ở form và JavaScript; service không validate, cột tên không
-<code>unique</code>. Tên/địa chỉ không tham gia phép tính nào nên rủi ro là hiển thị, không làm sai số liệu.
-Nếu làm tiếp em sẽ thêm kiểm tra rỗng và trùng tên (không phân biệt hoa thường) ở service.</p>
+Trùng tên thì có, từ 2026-12-26 (lỗi #52): service từ chối khi tạo, hoặc khi đổi sang tên của bến khác, không phân
+biệt hoa thường và khoảng trắng thừa. Em so bằng Java chứ không bằng SQL, vì DB coi &quot;Đà Lạt&quot; và &quot;Da Lat&quot; là một. Còn
+ô để trống thì chỉ có <code>required</code> ở form; nếu làm tiếp em sẽ kiểm cả ở service.</p>
 <p><strong>8. (Hạn chế) Một tuyến đi qua cùng một bến hai lần được không?</strong>
 Không, vì khoá chính của <code>route_stations</code> là <code>(route_id, station_id)</code>. Tuyến vòng A→B→A không biểu
 diễn được; spec đã ghi đây là giới hạn (<code>current_functional_spec.md:55</code>). Muốn hỗ trợ phải đổi khoá
@@ -1216,7 +1214,7 @@ phá hoại trên bản sao DB.</p>
 <h3 id="10-3-diem-phai-noi-that">10.3. Điểm phải nói thật</h3>
 <ul>
 <li><strong>Không có đăng nhập / phân quyền, CSRF tắt</strong> (roadmap §4): ai vào được URL là sửa/xóa bến được.</li>
-<li><strong>Không có kiểm tra dữ liệu ở server</strong> cho bến; không chống trùng tên.</li>
+<li><strong>Server chưa kiểm ô để trống</strong> cho bến; trùng tên thì service chặn (lỗi #52), DB không có <code>unique</code>.</li>
 <li><strong>Query tìm bến theo tên cho khách đặt vé chưa ai dùng</strong> — Customer Portal (Phase 9) chưa làm;
 comment trong code nói về tính năng chưa tồn tại.</li>
 <li><strong>Đổi tên bến làm đổi nhãn của cả chuyến lịch sử.</strong></li>
@@ -1294,7 +1292,7 @@ bến không đổi, và người dùng thấy <strong>&quot;Thêm mới bến x
 cũ và chép đúng hai field.</li>
 <li>Hai luật xóa: <strong>không xóa bến đang thuộc lộ trình</strong> — guard đọc collection LAZY <code>routeStations</code>
 trong transaction, và đứng chắn trước <code>cascade = ALL</code> — và <strong>không xóa bến nhà</strong> của xe, tài xế (lỗi #39).</li>
-<li>Đây là màn có <strong>lớp chặn thật mỏng nhất</strong>: không validate tên/địa chỉ, không chống trùng tên.</li>
+<li>Đây là màn có <strong>lớp chặn thật mỏng nhất</strong>: chỉ chặn trùng tên (lỗi #52), chưa kiểm tên, địa chỉ để trống.</li>
 <li>Bến chỉ xuất hiện <strong>một lần</strong> mỗi tuyến vì khoá kép <code>(routeId, stationId)</code> — chuẩn bị sẵn câu trả
 lời về giới hạn này và về tuyến vòng.</li>
 </ol>

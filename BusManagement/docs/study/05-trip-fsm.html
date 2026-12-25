@@ -458,6 +458,8 @@ phải đúng&quot;) được giữ <strong>bên ngoài</strong> FSM: chuyến <
 chuyến chưa kết thúc không đặt được <code>REPAIRING</code> (lỗi #15). Mặt thứ ba nằm <strong>trong</strong> <code>updateTripStatus</code>
 (lỗi #29, sửa 2026-12-18): xe chưa về từ chuyến trước thì chưa xuất phát chuyến sau, và &quot;Hoàn thành&quot;
 chỉ trả xe về <code>READY</code> khi xe không còn chuyến <code>DEPARTED</code> nào khác (§9.3 mục 0).</li>
+<li><strong>Không bấm trước giờ</strong> (lỗi #51, 2026-12-26): Xuất phát từ 30 phút trước giờ đi, Hoàn thành từ 30 phút trước giờ đến
+dự kiến. Luật nằm ở <code>domain/TripTimingRule</code>, được hỏi trong <code>updateTripStatus()</code>.</li>
 </ol>
 <hr>
 <h2 id="3-trace-chi-tiet-cac-luong-chinh">§3. Trace chi tiết các luồng chính</h2>
@@ -777,10 +779,10 @@ public void updateTripStatus(Long tripId, TripStatus newStatus) {
         return;                                          //    (lỗi #6 — KHÔNG được bỏ)
     }
     // (lược: chặn Hủy chuyến đã có vé — ĐV-3, Phase 9)
-    if (newStatus == TripStatus.DEPARTED &amp;&amp; trip.getBus() != null) {   // 2b. lỗi #29: xe chưa về từ chuyến trước
-        String refusal = departRefusalReason(tripId, trip.getBus().getId(), trip.getDepartureTime());
-        if (refusal != null) throw new IllegalStateException(refusal);
-    }
+    // 2b. lỗi #51: chưa tới 30 phút trước giờ đi / giờ đến; lỗi #29: xe chưa về từ chuyến trước (viết gọn)
+    String refusal = newStatus == TripStatus.DEPARTED ? departRefusalReason(tripId, busId, trip.getDepartureTime(), now)
+            : newStatus == TripStatus.COMPLETED ? TripTimingRule.completeRefusal(trip, now) : null;
+    if (refusal != null) throw new IllegalStateException(refusal);
 
     if (newStatus == TripStatus.ACTIVE) {                // 3. đổi trạng thái
         changeStatusToActive(trip);                      //    vào ACTIVE: kèm đóng dấu saleOpenedAt
@@ -1199,9 +1201,9 @@ nhánh <code>ACTIVE</code> ⇒ <code>true</code> → <strong>lỗi #29:</strong>
 <code>DEPARTED</code> khác khởi hành trước hoặc cùng giờ ⇒ <code>IllegalStateException</code> <em>&quot;Xe … vẫn đang chạy chuyến #… (xuất phát
 …): hãy Hoàn thành chuyến đó trước rồi mới cho xe chạy chuyến này.&quot;</em> → <code>setStatus(DEPARTED)</code> →
 <code>bus.setStatus(TRAVELING)</code> + <code>busRepository.save</code> → commit → <code>redirect:/admin/dispatch</code>. Bảng điều hành hỏi trước
-cùng luật cho cả trang (<code>departRefusalReasons</code>, một truy vấn) và thay nút bằng nhãn &quot;Xe chưa về&quot;. <strong>Không có điều
-kiện thời gian</strong>: nút Xuất phát hiện cả ở nhóm &quot;Sắp khởi hành&quot; (chuyến chưa tới giờ), và FSM không so
-<code>departureTime</code> với giờ hiện tại <span class="tag tag-code">CODE</span>.</li>
+cùng luật cho cả trang (<code>departRefusalReasons</code>, một truy vấn) và thay nút bằng nhãn &quot;Xe chưa về&quot;. <strong>Từ lỗi #51
+(2026-12-26) có điều kiện thời gian:</strong> chưa tới 30 phút trước giờ đi thì bị từ chối (<code>domain/TripTimingRule</code>), và bảng
+ghi &quot;Xuất phát từ 05:30 26/12&quot; thay cho nút.</li>
 <li><strong>Hủy trên Bảng điều hành</strong> — <code>[dispatch-board.html:89-97 / :216-224, confirm(&#39;Hủy chuyến này?&#39;)]</code> →
 như Luồng B từ bước 9. Chỉ hiện ở hai nhóm <code>ACTIVE</code>; nhóm &quot;Đang trên đường&quot; không có nút Hủy.</li>
 <li><strong>Từ chối chuyến đề xuất</strong> — <code>[pending-trips.html:144-147 / approve-form.html:199-204, :336-337]</code> →
@@ -1298,10 +1300,10 @@ odometer cho chuyến <code>COMPLETED</code> nó tạo ra, <strong>đúng như F
 <td>Bị chặn — để FSM không xoá âm thầm dấu sửa chữa</td>
 </tr>
 <tr>
-<td>Xuất phát đúng giờ</td>
-<td><strong>Không có</strong></td>
-<td><strong>Không có</strong></td>
-<td>Xuất phát được một chuyến của tuần sau</td>
+<td>Xuất phát, Hoàn thành không sớm hơn 30 phút so với giờ đi, giờ đến dự kiến (lỗi #51, 2026-12-26)</td>
+<td>Bảng điều hành ghi &quot;Xuất phát từ …&quot; / &quot;Hoàn thành từ …&quot; thay cho nút; form Sửa không mời &quot;Đã khởi hành&quot; và nêu lý do</td>
+<td><code>TripTimingRule</code>, hỏi trong <code>updateTripStatus()</code></td>
+<td><code>IllegalStateException</code> <em>&quot;Chưa tới giờ: …&quot;</em>; không đổi gì. Trước bản sửa: xuất phát được một chuyến của tuần sau</td>
 </tr>
 <tr>
 <td>Xe chưa về từ chuyến trước thì chưa xuất phát chuyến sau (lỗi #29, ruling V3)</td>
@@ -1684,9 +1686,10 @@ chối khi chuyến đang chạy khởi hành <strong>trước hoặc cùng gi�
 khi đóng, khung vướng thì bỏ qua cả khung và báo trên trang Đề xuất. Bài học: luật đúng cho người bấm tay chưa chắc
 đúng cho một tiến trình <strong>ghi lại quá khứ</strong> — phải thử với mọi người gọi, không chỉ màn hình đang sửa. Chi tiết và
 bảng so V1/V2/V3: <code>current_bugs_found.md</code> mục #29 và &quot;Ruling mới cho #29&quot;.</li>
-<li><strong>FSM không có điều kiện thời gian.</strong> Xuất phát được một chuyến của tuần sau, hoàn thành ngay sau
-khi xuất phát; <code>Trip</code> không có giờ đến thực tế (roadmap §9, #18). Sổ lỗi ghi một mục &quot;cần ruling&quot;
-gần với điều này (2026-09-24): tạo / duyệt chuyến có giờ khởi hành <strong>trong quá khứ</strong> vẫn được — không
+<li><strong>Điều kiện thời gian mới có từ lỗi #51 (2026-12-26).</strong> Trước đó xuất phát được một chuyến của tuần sau, hoàn thành
+ngay sau khi xuất phát. Nay Xuất phát mở 30 phút trước giờ đi, Hoàn thành mở 30 phút trước giờ đến dự kiến; job đêm
+truyền <strong>giờ của lần chạy</strong> vào cùng luật nên không bị vướng. <code>Trip</code> vẫn không có giờ đi, giờ đến thực tế (roadmap
+§9, #18). Một mục khác gần với điều này (sổ lỗi, 2026-09-24): tạo / duyệt chuyến có giờ khởi hành <strong>trong quá khứ</strong> vẫn được — không
 lối nào kiểm <code>departureTime &gt; now</code>. <strong>Ruling 2026-12-18:</strong> chặn ở lối <strong>Tạo</strong> (<code>createTripFromForm</code>, làm cùng
 lỗi #28); form Sửa và lối Duyệt không chặn. Đây là luật của lối tạo, không phải của FSM.</li>
 <li><strong>Chuyến thủ công sinh ra ở <code>ACTIVE</code>, bỏ qua <code>PENDING_APPROVAL</code>.</strong> <code>project_report.md</code> Warn #2 vẫn
@@ -1880,8 +1883,7 @@ Không đổi được: chuyến <code>DEPARTED</code> không sửa được tr�
 nằm ở FSM: nó không nhớ đã đánh <code>TRAVELING</code> cho xe nào, lúc hoàn thành nó đọc lại <code>trip.getBus()</code>. Nếu
 cho đổi, xe cũ kẹt <code>TRAVELING</code> mãi (lỗi #14). Em giữ bất biến này bằng cách khoá chuyến, không sửa FSM.</p>
 <p><strong>10. (Hạn chế) FSM còn thiếu gì?</strong>
-Không có điều kiện thời gian (xuất phát được chuyến của tuần sau); chưa chặn một xe xuất phát chuyến thứ
-hai khi chuyến trước còn chạy (lỗi #29, đã ghi, chờ ruling); không có bước <code>DEPARTED → CANCELLED</code>
+Không ghi giờ đi, giờ đến thực tế — chỉ chặn bấm sớm hơn 30 phút (lỗi #51); không có bước <code>DEPARTED → CANCELLED</code>
 nên không ghi được &quot;xe hỏng giữa đường&quot;; hủy chuyến không hoàn vé (không có module vé); chuyến tạo tay
 bỏ qua bước duyệt (Warn #2 còn mở). Đó là các giới hạn đã biết và ghi trong tài liệu.</p>
 <p><strong>11. (Thế nào) Vì sao trạng thái chuyến và xe không bao giờ lệch nhau giữa chừng?</strong>
@@ -1971,7 +1973,8 @@ bỏ qua phần xe. Sổ lỗi #10 chỉ ra đây là lý do một chuyến &quo
 nhánh <code>ACTIVE</code> ⇒ <code>true</code> → khác trạng thái ⇒ <code>setStatus(DEPARTED)</code> → nạp LAZY <code>bus</code> #4, đặt
 <code>TRAVELING</code>, <code>busRepository.save</code> → <code>tripRepository.save</code> → commit: <code>UPDATE trips SET status = &#39;DEPARTED&#39;</code>, <code>UPDATE buses SET status = &#39;TRAVELING&#39;</code> → flash &quot;Đã cập nhật chuyến #11 sang trạng thái
 DEPARTED.&quot; → <code>redirect:/admin/dispatch</code> → chuyến #11 giờ ở nhóm &quot;Đang trên đường&quot; với nút Hoàn
-thành. <strong>Không</strong> có gì chặn việc xuất phát sớm 30 giờ — FSM không xét thời gian.</li>
+thành. Bấm sớm 30 giờ thì bị từ chối: luật giờ (lỗi #51) chỉ mở nút từ 30 phút trước giờ đi; trên bảng,
+chuyến đó ghi &quot;Xuất phát từ …&quot; thay cho nút.</li>
 <li><em>Tự chế <code>ACTIVE</code>:</em> <code>DC.changeStatus()</code> dừng ngay ở <code>:115</code> — <code>BOARD_ACTIONS</code> không chứa <code>ACTIVE</code> ⇒
 flash &quot;Bảng điều hành không hỗ trợ chuyển chuyến #11 sang trạng thái ACTIVE…&quot; → redirect. <strong>Không
 gọi service, không mở transaction.</strong> (Với chuyến <code>ACTIVE</code>, kể cả có lọt vào FSM thì <code>ACTIVE → ACTIVE</code>

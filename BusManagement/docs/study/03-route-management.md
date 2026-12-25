@@ -575,7 +575,7 @@ endpoint của bảng §2.2.
 | "Sửa" chỉ sửa đúng tuyến trên URL | — | `updateRoute(id, …)` lấy id từ URL | `id` gửi kèm bị bỏ qua |
 | Đổi km khi có chuyến `DEPARTED` | — | **Cố ý không chặn** — chỉ cảnh báo (`:124-133`) | Lưu được, kèm flash `warning` |
 | Giới hạn trên cho km / phút | **Không có** `max` | **Không có** | Nhập 4500 phút được (tuyến id 9 trên DB thật là 4500′ — `current_bugs_found.md`, mục #12) |
-| Không trùng tuyến (cùng lộ trình) | **Không có** | **Không có** | Tạo được hai tuyến giống hệt nhau |
+| Không trùng tuyến (lỗi #52, 2026-12-26) | **Không có** | `RouteService.refuseStopsOfAnotherRoute()`: cùng các bến, cùng thứ tự | Bị chặn, câu báo nêu tuyến đang có. Chiều ngược, hay cùng hai đầu nhưng khác bến giữa, là tuyến khác nên được phép |
 
 Tuyến có lớp chặn thật **dày hơn** bến xe (Bài 02 §6.1): bốn luật số và cấu trúc đều có ở cả hai
 lớp. Javadoc `BusService.java:205` gọi `RouteService.validateRoute()` là **tiền lệ** mà các
@@ -876,7 +876,7 @@ loại — bán quá số ghế — do luật #22 chặn. Chủ dự án chốt 
 
 **11. (Hạn chế) Màn này còn thiếu gì?**
 Trung thực: lỗi khi lưu làm mất dữ liệu đã gõ; không có nút đổi chỗ điểm dừng; không giới hạn trên cho
-thời lượng, mà thời lượng quyết định số tài xế; không chống trùng tuyến; chưa có test tự động cho
+thời lượng, mà thời lượng quyết định số tài xế; chưa có test tự động cho
 guard xoá và bốn luật validate (đã kiểm bằng chạy app thật lúc giao Phase 1).
 
 ### 10.3. Điểm phải nói thật

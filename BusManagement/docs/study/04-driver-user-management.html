@@ -1236,10 +1236,10 @@ model.addAttribute("roles", roles);   // còn ROLE_ADMIN, ROLE_USER</code></pre>
 <td>DB lưu đúng như gõ (<code>b2-123</code>), màn hình vẫn hiện <code>B2-123</code></td>
 </tr>
 <tr>
-<td>Số bằng duy nhất</td>
+<td>Số bằng duy nhất (lỗi #52, 2026-12-26)</td>
 <td><strong>Không có</strong></td>
-<td><strong>Không có</strong></td>
-<td>Hai tài xế cùng số bằng</td>
+<td><code>DriverService.refuseLicenceOfAnotherDriver()</code>, gọi ở tạo và sửa; so cả với tài xế đã khoá; bỏ qua hoa thường. DB không có <code>unique</code></td>
+<td>Bị chặn, câu báo nêu tên người đang giữ số đó. Người đang trùng sẵn vẫn sửa được các ô khác</td>
 </tr>
 <tr>
 <td>Hai cột ẩn <code>totalDrivingHours24h</code>, <code>monthlyRestDays</code> không sửa qua UI</td>

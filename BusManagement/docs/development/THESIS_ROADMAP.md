@@ -2527,11 +2527,23 @@ The project is evolving from a simple Bus Management System into a **thesis-leve
 - **Committed on the owner's instruction** (*"Nếu A2, A3 đã test đạt toàn bộ thì commit riêng A2, A3 … CHƯA push"*); the owner's own hand test is still to come.
 - **Next:** B1–B4.
 
+### 2026-12-26 (night) — B1–B4 of the pre-report audit (defects #51–#54) — REAL DB UNTOUCHED, COMMITTED `efc8367`, `d9a0cca`, `a020c8f` (docs in the commit that follows), NOT PUSHED
+- **B1 (#51).** The FSM looked at states only: a trip of next week could be marked departed and completed a second later, with the full distance credited. One rule (`domain/TripTimingRule`): depart from 30 minutes before departure, complete from 30 minutes before the expected arrival, enforced in `updateTripStatus()`. The dispatch board shows when a button opens, and the edit form leaves "Đã khởi hành" out and says why. The nightly job passes its own clock.
+- **B2 (#52).** Licence plates, station names, licence numbers and routes are refused when another record already holds them, on create and when that value changes. Records that already share a value stay editable. No database constraint and no data change, by the owner's order. The real DB holds eight pairs of duplicate licence numbers and no other duplicates.
+- **B3 (#53).** The bus list had two maintenance levels, the Dashboard three; both now ask `Bus.needsMaintenance()` and `Bus.isNearMaintenance(0)`.
+- **B4 (#54).** "Tỉ lệ xe đang vận hành" counted the `TRAVELING` flag at page load (1 / 26); it is now "Tỉ lệ xe có chuyến hôm nay" (12 / 26 = 46.2% on 2026-12-26, equal to a separate SQL query).
+- **Three test fixtures were adapted, no rule was loosened:** transition tests now use a trip leaving in 20 minutes instead of one hour, the 25-pair policy table uses a past trip, and the holiday-flow test creates the reverse route instead of an identical one.
+- **Checked:** full suite **529 run, 0 failures, 0 errors, 1 skipped**; 25 deliberate breaks each turn a test red; every rule driven on a clone (board, edit form, crafted POSTs, "Chạy ngay", all create and edit forms); demo steps 1–5 walked again; 0 ERROR lines; real DB checksums identical.
+- **Next:** A4 (test data clean-up, SQL waits for the owner), then A5 (documents).
+
 ---
 
 ## 9. Developer Notes
 
 *(Implementation decisions that are not obvious from the code — prevents future sessions from re-litigating the same discussions.)*
+
+- **Why the 30-minute rule takes the caller's clock (2026-12-26, defect #51):** the nightly job decides which trips have arrived with the clock of its own run, and tests and the night rehearsal shift that clock. If the FSM asked `LocalDateTime.now()` instead, a rehearsed night would refuse trips the job had just judged to be over, and one refusal rolls the whole closing step back (the lesson of #29). Screens keep the machine's clock.
+- **Why duplicates are compared in Java and not by a query (2026-12-26, defect #52):** the schema's collation `utf8mb4_0900_ai_ci` ignores accents, so SQL would call "Bến xe Đà Lạt" and "Bến xe Da Lat" the same station. The lists are short (tens of rows). A `UNIQUE` column was ruled out by the owner: the real DB still holds duplicate licence numbers, and `ddl-auto=update` would fail to add it.
 
 - **Why `TripService` logs through `@Slf4j` while `DataInitializer`/`HistoricalDataBackfill` keep `System.out` (2026-08-13, defect #4):** before this change the project had **no logger anywhere** — 24 `System.out` calls across 3 files. That is not a defended architectural choice; there is no note anywhere justifying it. But it does mean "just lower the level" was impossible: `System.out` **has** no level, so no fix that kept it could deliver what #4 asked for. The line was drawn at the class, not the project: `TripService` hosts a `@Scheduled` job whose diagnostics must be suppressible, so all **12** of its calls moved together (4 `debug` / 6 `info` / 2 `warn`) — converting only the 4 noisy ones would have left one class writing to two channels with no rule saying which. The two `config` classes stayed on `System.out` deliberately: they are one-shot, profile-gated seed scripts whose entire output is a progress report to a human watching a terminal, which is what `System.out` is for, and converting them is unrelated scope. **If a future phase adds a logger elsewhere, follow the same test** — does this class have output that someone needs to turn off? — rather than converting the remaining `System.out` for tidiness. Note also that the message text was kept byte-identical (`String.format(...)` passed as an argument wherever the original used `%.1f`/`%.0f`), so the console mojibake on Windows is unchanged and is **not** attributable to this change.
 

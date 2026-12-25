@@ -327,6 +327,41 @@
 - **Đã chạy:** 2026-12-23 trên bản sao DB thật
 - **Tự động hoá:** `BusServiceTest.create_rejectsMissingBusType`, `…update_rejectsMissingBusType_andKeepsTheOldOne`
 
+### TC_BUS_017 — Không cho hai xe cùng biển số; bản ghi trùng sẵn vẫn sửa được (lỗi #52)
+
+- **Mã TC:** TC_BUS_017
+- **Tên Kịch Bản:** Error + Edge — áp cho biển số xe, tên bến, số bằng lái, lộ trình tuyến
+- **Các bước thực hiện (trên bản sao DB):**
+  1. Tạo xe với biển số của xe #5, gõ chữ thường và thừa khoảng trắng
+  2. Sửa xe #6: đổi biển số sang biển của xe #5; rồi giữ nguyên biển số và đổi hãng xe
+  3. Tạo bến "bến xe  đà lạt"; rồi tạo bến "Bến xe Da Lat" (không dấu)
+  4. Sửa một tài xế đang trùng số bằng với người khác: chỉ đổi số năm kinh nghiệm; rồi đổi số bằng sang số của người thứ ba
+  5. Tạo tuyến Miền Đông → Đà Lạt; rồi tạo tuyến cùng hai đầu nhưng qua một bến giữa
+- **Kết quả mong đợi:**
+  - Bước 1, bước 2 lần đầu, bước 3 lần đầu, bước 4 lần sau, bước 5 lần đầu: bị từ chối, câu báo nêu ai đang giữ giá trị đó, không ghi gì
+  - Các lần còn lại lưu được: ô bị trùng không đổi thì không hỏi; dấu tiếng Việt có nghĩa; khác bến giữa là tuyến khác
+- **Đã chạy:** 2026-12-26 trên bản sao DB thật
+- **Tự động hoá:** `DuplicateRefusalTest` (9 test)
+
+### TC_BUS_018 — Màn Quản lý xe và Dashboard cùng một tình trạng bảo trì, và tỉ lệ xe có chuyến hôm nay (lỗi #53, #54)
+
+- **Mã TC:** TC_BUS_018
+- **Các bước thực hiện:**
+  1. Mở `/admin/buses`, tìm xe đã chạy trên 90% ngưỡng (ví dụ 4.995 / 5.000 km) và xe đã vượt ngưỡng (6.000 / 5.000 km)
+  2. Mở `/admin/analytics`, xem thẻ "Cảnh báo bảo trì" và tab Đội xe
+- **Kết quả mong đợi:**
+  - Xe thứ nhất "Sắp đến hạn", xe thứ hai "Quá hạn" ở **cả hai** màn; số xe từng loại bằng nhau
+  - "Tỉ lệ xe có chuyến hôm nay" = số xe có chuyến hôm nay, không tính chuyến đã hủy, mỗi xe một lần / tổng số xe; hai con số ghi ngay bên cạnh
+- **Câu SQL đối chiếu:**
+  ```sql
+  SELECT COUNT(DISTINCT t.bus_id) AS xe_co_chuyen, (SELECT COUNT(*) FROM buses) AS tong_xe
+  FROM trips t
+  WHERE t.is_deleted = 0 AND t.status <> 'CANCELLED' AND t.departure_time < CURDATE() + INTERVAL 1 DAY
+    AND (t.departure_time >= CURDATE() OR t.arrival_time_expected > CURDATE());
+  ```
+- **Đã chạy:** 2026-12-26 trên bản sao DB thật: 1 quá hạn, 1 sắp đến hạn ở cả hai màn; 12 / 26 xe = 46,2%, khớp SQL
+- **Tự động hoá:** `FleetStatusScreensTest` (2 test)
+
 ---
 
 <a name="module-2"></a>
@@ -1001,6 +1036,31 @@
   (chuyến sau và chuyến cùng giờ), `…afterTheEarlierTripIsCompleted_theLaterTripDeparts` (đối trọng),
   `…recordingAnEarlierTrip_whileALaterOneIsOnTheRoad_keepsTheBusTravelling` (bước 5),
   `…departRefusalReasons_marksOnlyTripsWhoseBusIsStillOnAnEarlierTrip` (dữ liệu cho nhãn)
+
+---
+
+### TC_FSM_023b — Xuất phát, Hoàn thành không sớm hơn 30 phút (lỗi #51)
+
+- **Mã TC:** TC_FSM_023b
+- **Tên Kịch Bản:** Error + không-mời + job đêm
+- **Điều kiện tiên quyết:** Chạy trên **bản sao**; một chuyến `ACTIVE` còn vài giờ nữa mới đi, một chuyến còn dưới 30 phút
+- **Các bước thực hiện:**
+  1. Mở Bảng điều hành, xem dòng của hai chuyến
+  2. POST tay `/admin/dispatch/status` với `newStatus=DEPARTED` cho chuyến thứ nhất
+  3. Mở form Sửa của chuyến thứ nhất; POST tay form đó với `status=DEPARTED` và một giá vé khác
+  4. Xuất phát chuyến thứ hai; xem lại dòng của nó; POST tay `newStatus=COMPLETED` ngay
+  5. Khi còn dưới 30 phút nữa là tới giờ đến dự kiến, bấm Hoàn thành
+  6. Bấm "Chạy ngay" ở khung Job đêm
+- **Kết quả mong đợi:**
+  - Bước 1: chuyến thứ nhất ghi "Xuất phát từ HH:mm dd/MM" (giờ đi trừ 30 phút), không có nút; chuyến thứ hai có nút Xuất phát
+  - Bước 2: *"Không thể đổi trạng thái: Chưa tới giờ: …"*, chuyến vẫn `ACTIVE`, xe vẫn `READY`
+  - Bước 3: ô trạng thái không có "Đã khởi hành", có câu nêu lý do; POST bị từ chối, giá vé **không** đổi
+  - Bước 4: dòng ghi "Hoàn thành từ …"; POST bị từ chối, xe vẫn `TRAVELING`, odometer không đổi
+  - Bước 5: chuyến `COMPLETED`, xe `READY`, odometer cộng đúng km của tuyến
+  - Bước 6: mọi chuyến đã tới nơi được đóng như trước
+- **Đã chạy:** 2026-12-26 trên bản sao DB thật (#51951, #51952, #51957, #51939)
+- **Tự động hoá:** `TripTimingRuleTest`, `TripTimingScreensTest`, `TripServiceStatusTransitionTest`,
+  `SimulatedOperationsTest.theNightlyClosing_isNotHeldBackByTheTimingRule_becauseItUsesItsOwnClock`
 
 ---
 
@@ -3958,6 +4018,9 @@ bảng trên, không thì không lượt nào bị xoá; lượt đã `CANCELLED
 > lịch sử** (GĐ2–GĐ3) — `HistorySimulationTest`, `HistoricalDataBackfillPlanTest`,
 > `HistoricalDataBackfillGenerateTest`; **cửa sổ ngày của danh sách chuyến** (GĐ2) có cả TC_TRIP_043
 > lẫn `TripServiceTripListTest`.
+
+> **Bổ sung 2026-12-26 (lỗi #51–#54):** `TC_BUS_017`, `TC_BUS_018`, `TC_FSM_023b`. Bảng thống kê phía trên vẫn
+> **cố ý chưa cộng thêm**, cùng lý do ghi ở dưới.
 
 > **Bổ sung 2026-12-25 (LD-13, LD-14):** `TC_TRIP_062`, `TC_TRIP_063`, `TC_WI_008`. Bảng thống kê phía trên vẫn
 > **cố ý chưa cộng thêm**, cùng lý do ghi ở dưới.
