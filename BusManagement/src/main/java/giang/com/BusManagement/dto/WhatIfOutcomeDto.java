@@ -30,6 +30,12 @@ public class WhatIfOutcomeDto {
     private double driverThroughputPerDay;
     /** min(busThroughput, driverThroughput) — số chuyến/ngày đội xe kham được. */
     private double servablePerDay;
+    /** Trung bình mỗi ngày, số chuyến đã có trong lịch (LD-14); không đổi theo cần gạt. */
+    private double scheduledPerDay;
+    /** Trung bình mỗi ngày, năng lực còn lại cho chuyến thêm sau lịch đã có; tính theo TỪNG ngày rồi mới lấy trung bình. */
+    private double sparePerDay;
+    /** Có ngày mà năng lực không đủ cho cả lịch đã có. */
+    private boolean scheduleShort;
     /** Bên bó nhỏ hơn khi thiếu năng lực — "mua xe hay tuyển tài xế". */
     private WhatIfBottleneck bottleneck;
 
@@ -43,7 +49,7 @@ public class WhatIfOutcomeDto {
     private int extraTripsNeeded;
     /**
      * Số chuyến thêm phủ được, cộng dồn THEO TỪNG NGÀY:
-     * {@code floor(Σ_ngày min(số chuyến thêm cần trong ngày, servablePerDay))}.
+     * {@code floor(Σ_ngày min(số chuyến thêm cần trong ngày, năng lực còn lại của ngày đó))}.
      *
      * Cố ý KHÔNG phải {@code min(extraTripsNeeded, servablePerDay × số ngày)} — công
      * thức gộp đó cho năng lực nhàn rỗi của ngày vắng "cho vay" sang ngày cao điểm, và

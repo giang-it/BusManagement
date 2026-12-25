@@ -38,8 +38,8 @@
                 <strong>không chạy lại Recommendation Engine</strong> và không kiểm tra các ràng buộc phân công cụ
                 thể như trùng lịch, loại xe, bằng lái hay tình trạng bảo trì. Khả năng triển khai thực tế phải được
                 xác nhận tại màn <a th:href="@{/admin/analytics/recommendation}">Đề Xuất Tăng Cường</a>.
-                Chỉ số <em>servable</em> là <strong>tổng năng lực</strong> đội xe, <strong>chưa trừ</strong> phần
-                công suất đã dùng cho lịch chạy thường xuyên — nên là ước lượng lạc quan.
+                Các chuyến đã có trong lịch được <strong>trừ trước</strong>, chuyến thêm chỉ dùng phần năng lực còn
+                lại. Đây vẫn là ước lượng lạc quan: xe có thể đang ở bến khác hoặc bận đúng giờ đó.
             </div>
         </div>
 
@@ -208,6 +208,21 @@
                                         th:text="${#numbers.formatDecimal(view.scenarioOutcome.servablePerDay, 1, 1)}">0</td>
                                 </tr>
                                 <tr>
+                                    <td>Đã dùng cho lịch hiện có (chuyến/ngày, trung bình)</td>
+                                    <td class="text-end"
+                                        th:text="${#numbers.formatDecimal(view.baseline.scheduledPerDay, 1, 1)}">0</td>
+                                    <td class="text-end fw-semibold"
+                                        th:text="${#numbers.formatDecimal(view.scenarioOutcome.scheduledPerDay, 1, 1)}">0</td>
+                                </tr>
+                                <tr class="table-light">
+                                    <td>Còn lại cho chuyến thêm (chuyến/ngày, trung bình)</td>
+                                    <td class="text-end fw-semibold" th:each="outcome : ${ {view.baseline, view.scenarioOutcome} }">
+                                        <span th:if="${outcome.scheduleShort}" class="badge bg-danger me-1">Không đủ cho cả
+                                            lịch hiện có</span>
+                                        <span th:text="${#numbers.formatDecimal(outcome.sparePerDay, 1, 1)}">0</span>
+                                    </td>
+                                </tr>
+                                <tr>
                                     <td>Khung dự báo đông (cả chân trời)</td>
                                     <td class="text-end" th:text="${view.baseline.hotSlots}">0</td>
                                     <td class="text-end fw-semibold" th:text="${view.scenarioOutcome.hotSlots}">0</td>
@@ -313,6 +328,9 @@
                         <li>Cửa sổ vận hành và thời lượng chuyến TB lấy từ chính các tuyến trong dự báo.</li>
                         <li>Buffer chuẩn bị tái dùng hằng số <code>BUS_PREP_BUFFER_HOURS</code> của hệ thống.</li>
                         <li>Trần theo tài xế = số tài xế × 8h ÷ thời lượng chuyến TB.</li>
+                        <li><strong>Trừ lịch hiện có trước</strong>: năng lực cho chuyến thêm của một ngày = phục vụ được
+                            − số chuyến đã có trong lịch ngày đó (thường lệ, tăng cường, chờ duyệt). Khung chưa xếp chuyến
+                            nào tính là một chuyến.</li>
                         <li><strong>Nhu cầu tính bằng số khách</strong>: hệ số nhu cầu nhân thẳng vào số khách dự báo
                             (không kẹp ở 100%); mỗi khung cần (số chuyến cần − số chuyến đã có trong khung) chuyến
                             thêm, theo đúng quy tắc 90% xe chuẩn của màn Dự báo. Khung chưa có chuyến nào thì coi như
@@ -332,7 +350,7 @@
                             của nó chạy hai lượt (lượt đi kèm không được trừ vào năng lực; xe nằm chờ ở bến xa của vòng
                             giữ xe cũng không).</li>
                         <li><strong>Độ phủ đối chiếu theo TỪNG NGÀY</strong>, không gộp cả chân trời: mỗi ngày chỉ
-                            phủ được tối đa <em>năng lực một ngày</em>, phần nhàn rỗi của ngày vắng
+                            phủ được tối đa <em>năng lực còn lại của ngày đó</em>, phần nhàn rỗi của ngày vắng
                             <strong>không</strong> chuyển sang ngày cao điểm được — một xe rảnh hôm thứ Ba không chạy
                             hộ chuyến thứ Bảy. Điều này quan trọng vì nhu cầu dự báo dồn về cuối tuần và dịp lễ.</li>
                         <li>Sức chứa TB đội xe (quy Δxe ra ghế):

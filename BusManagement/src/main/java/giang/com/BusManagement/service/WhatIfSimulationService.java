@@ -34,6 +34,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
 
 /**
@@ -88,13 +89,21 @@ import java.util.stream.Collectors;
  *       nhất, chuyến thêm tới bến nhà thì "đưa xe tới trước" bằng khung muộn nhất còn kịp.</li>
  * </ul>
  * Màn Đề xuất chọn xe thật nên có thể đi khác kế hoạch (xe rảnh đang ở bến xa, tài xế chưa kịp nghỉ);
- * ở đây là mô hình đếm nên chỉ có kế hoạch. NĂNG LỰC không đổi (W1): mỗi chuyến thêm vẫn tính một lượt
- * xe trong độ phủ, dù vòng của nó chạy hai lượt — ghi ở phần giới hạn của màn.
+ * ở đây là mô hình đếm nên chỉ có kế hoạch. W1: mỗi chuyến thêm vẫn tính một lượt xe trong độ phủ, dù
+ * vòng của nó chạy hai lượt — ghi ở phần giới hạn của màn.
+ *
+ * ====================================================================
+ * CHUYẾN THÊM CHỈ DÙNG PHẦN NĂNG LỰC CÒN LẠI (LD-14, lỗi #50)
+ * ====================================================================
+ * servablePerDay là năng lực của CẢ đội xe trong một ngày. Các chuyến đã có trong lịch ngày đó dùng trước, chuyến
+ * thêm chỉ được phần còn lại: max(0, servablePerDay − số chuyến đã có). Khung dự báo chưa có chuyến nào (lịch chưa
+ * xếp tới) tính là một chuyến — cùng quy ước với phép đếm chuyến thêm ở trên. Trước đó màn so chuyến thêm với cả
+ * năng lực: bớt 20 xe, còn 4, vẫn báo phủ 160/160, dù 4 xe đó chạy 13 chuyến/ngày còn lịch cần 18 đến 31.
  *
  * ====================================================================
  * NĂNG LỰC ĐỐI CHIẾU THEO NGÀY, KHÔNG GỘP CẢ CHÂN TRỜI
  * ====================================================================
- * Độ phủ = Σ theo từng ngày của min(số chuyến thêm cần trong ngày đó, servablePerDay),
+ * Độ phủ = Σ theo từng ngày của min(số chuyến thêm cần trong ngày đó, năng lực còn lại của ngày đó),
  * rồi mới làm tròn xuống MỘT LẦN. Đây là ràng buộc đúng đắn, không phải chi tiết
  * cài đặt: công thức gộp min(cần, servablePerDay × số ngày) cho năng lực
  * nhàn rỗi của ngày vắng "cho vay" sang ngày cao điểm — mà một chiếc xe rảnh
@@ -224,14 +233,14 @@ public class WhatIfSimulationService {
 
         // Cặp tuyến, bến nhà, chuyến đã có theo khung và nhu cầu theo khung (CT7): cùng nguồn và cùng
         // khoảng thời gian màn Đề xuất đọc, để hai màn đếm cùng số chuyến thêm và cùng tiền.
+        List<Object[]> scheduledTrips = tripRepository.findSlotSeatsBetween(RecommendationService.SLOT_STATUSES,
+                LocalDate.now().atStartOfDay(), forecast.getForecastFrom()
+                        .plusDays(forecast.getHorizonDays() + 1L + LoopEconomics.COMPANION_SEARCH_DAYS).atStartOfDay());
         Pairing pairing = new Pairing(reverseRoutes(routes),
                 buses.stream().map(Bus::getHomeStation).filter(Objects::nonNull).map(Station::getId)
                         .collect(Collectors.toSet()),
-                LoopEconomics.slotTrips(tripRepository.findSlotSeatsBetween(RecommendationService.SLOT_STATUSES,
-                        LocalDate.now().atStartOfDay(), forecast.getForecastFrom()
-                                .plusDays(forecast.getHorizonDays() + 1L + LoopEconomics.COMPANION_SEARCH_DAYS)
-                                .atStartOfDay())),
-                LoopEconomics.demandBySlot(forecast));
+                LoopEconomics.slotTrips(scheduledTrips), LoopEconomics.demandBySlot(forecast));
+        Map<LocalDate, Integer> scheduledByDay = scheduledByDay(forecast, scheduledTrips, pairing.tripsBySlot());
 
         Derivation der = deriveThroughput(forecast, routesById);
         view.setOperatingWindowHours(der.operatingWindowHours());
@@ -241,7 +250,7 @@ public class WhatIfSimulationService {
         view.setAvgFleetCapacity(avgFleetCapacity);
 
         // --- Cột HIỆN TRẠNG: nguồn lực thật, nhu cầu 100%, chi phí mặc định ---
-        view.setBaseline(computeOutcome(forecast, routesById, prices, pairing, der,
+        view.setBaseline(computeOutcome(forecast, routesById, prices, pairing, scheduledByDay, der,
                 readyBuses, activeDrivers, baselineSeats,
                 100, costDefaults.getFuelCostPerKm(), costDefaults.getDriverWagePerHour(), costDefaults));
 
@@ -255,7 +264,7 @@ public class WhatIfSimulationService {
         BigDecimal wageRate = lever.getDriverWagePerHour() != null
                 ? lever.getDriverWagePerHour() : costDefaults.getDriverWagePerHour();
 
-        view.setScenarioOutcome(computeOutcome(forecast, routesById, prices, pairing, der,
+        view.setScenarioOutcome(computeOutcome(forecast, routesById, prices, pairing, scheduledByDay, der,
                 scenarioBuses, scenarioDrivers, scenarioSeats,
                 lever.getDemandFactorPercent(), fuelRate, wageRate, costDefaults));
 
@@ -267,9 +276,9 @@ public class WhatIfSimulationService {
     // =========================================================================
 
     private WhatIfOutcomeDto computeOutcome(DemandForecastViewDto forecast, Map<Long, Route> routesById,
-            Map<Long, Map<Integer, BigDecimal>> prices, Pairing pairing, Derivation der,
-            int buses, int drivers, long totalSeats,
-            int demandFactorPercent, BigDecimal fuelRate, BigDecimal wageRate, CostParameters waiting) {
+            Map<Long, Map<Integer, BigDecimal>> prices, Pairing pairing, Map<LocalDate, Integer> scheduledByDay,
+            Derivation der, int buses, int drivers, long totalSeats, int demandFactorPercent,
+            BigDecimal fuelRate, BigDecimal wageRate, CostParameters waiting) {
 
         double factor = demandFactorPercent / 100.0;
         // Độ phân tán nhu cầu của lần khớp — cùng con số màn Đề xuất dùng để tính khách tràn.
@@ -286,6 +295,9 @@ public class WhatIfSimulationService {
                 ? drivers * MAX_DAILY_DRIVING_HOURS / der.avgTripDurationHours()
                 : 0.0;
         double servablePerDay = Math.min(busThroughput, driverThroughput);
+        // Chuyến thêm chỉ được phần còn lại sau lịch đã có của chính ngày đó (LD-14).
+        ToDoubleFunction<LocalDate> spareOn = day -> Math.max(0.0, servablePerDay - scheduledByDay.getOrDefault(day, 0));
+        boolean scheduleShort = scheduledByDay.values().stream().anyMatch(scheduled -> scheduled > servablePerDay);
 
         // Nhu cầu: nhân hệ số vào số khách rồi hỏi dự báo khung cần mấy chuyến, trừ các chuyến khung đã
         // có (CT7, cách 2a) — mỗi chuyến thêm còn thiếu một phần tử, kèm tiền CẢ VÒNG của nó (G6-5, W1).
@@ -349,10 +361,10 @@ public class WhatIfSimulationService {
         }
         int needed = extras.size();
 
-        int coverable = coverableSlots(extras.stream().map(ExtraTrip::date).toList(), servablePerDay);
+        int coverable = coverableSlots(extras.stream().map(ExtraTrip::date).toList(), spareOn);
         int gap = needed - coverable;
         Double coveragePct = needed > 0 ? (100.0 * coverable / needed) : null;
-        WhatIfBottleneck bottleneck = bottleneckOf(busThroughput, driverThroughput, gap);
+        WhatIfBottleneck bottleneck = bottleneckOf(busThroughput, driverThroughput, gap > 0 || scheduleShort);
 
         // Tài chính của kế hoạch PHỦ ĐƯỢC = đúng tập chuyến thêm sẽ chạy. Tập này cũng
         // phải chọn theo ngày, nếu không con số tiền sẽ nói về một kế hoạch khác với
@@ -363,7 +375,7 @@ public class WhatIfSimulationService {
         boolean anyRevenue = false;
         int profitableTrips = 0;
         BigDecimal profitableProfit = BigDecimal.ZERO;
-        for (ExtraTrip trip : selectCoveredTrips(extras, servablePerDay, coverable)) {
+        for (ExtraTrip trip : selectCoveredTrips(extras, spareOn, coverable)) {
             if (trip.cost() != null) {
                 cost = cost.add(trip.cost());
                 anyCost = true;
@@ -385,7 +397,9 @@ public class WhatIfSimulationService {
 
         return new WhatIfOutcomeDto(
                 buses, drivers, totalSeats,
-                busThroughput, driverThroughput, servablePerDay, bottleneck,
+                busThroughput, driverThroughput, servablePerDay,
+                scheduledByDay.values().stream().mapToInt(Integer::intValue).average().orElse(0.0),
+                scheduledByDay.keySet().stream().mapToDouble(spareOn).average().orElse(0.0), scheduleShort, bottleneck,
                 hotSlots, needed, coverable, gap, coveragePct,
                 estimatedCost, estimatedRevenue, estimatedProfit,
                 profitableTrips, profitableTrips > 0 ? profitableProfit : null);
@@ -393,14 +407,14 @@ public class WhatIfSimulationService {
 
     /**
      * Số chuyến thêm phủ được: cộng dồn THEO TỪNG NGÀY của
-     * {@code min(số chuyến thêm cần trong ngày đó, servablePerDay)}, rồi làm tròn
+     * {@code min(số chuyến thêm cần trong ngày đó, spareOn(ngày đó))}, rồi làm tròn
      * xuống MỘT LẦN ở cuối. Mỗi phần tử của danh sách là một chuyến thêm (từ GĐ6; trước
      * đó là một khung) — khung cần 3 chuyến góp 2 phần tử cùng ngày. Tên hàm giữ nguyên
      * từ Phase 8.
      *
      * Năng lực nhàn rỗi của ngày vắng KHÔNG được cho vay sang ngày cao điểm — một
      * chiếc xe rảnh hôm thứ Ba không chạy hộ được chuyến của thứ Bảy. Làm tròn một
-     * lần ở cuối (chứ không từng ngày) vì {@code servablePerDay} là tỉ lệ thực của
+     * lần ở cuối (chứ không từng ngày) vì năng lực một ngày là tỉ lệ thực của
      * mô hình cycle-time: 7,5 chuyến/ngày nghĩa là "có ngày 7, có ngày 8". Xem khối
      * "NĂNG LỰC ĐỐI CHIẾU THEO NGÀY" ở javadoc của lớp.
      *
@@ -408,12 +422,14 @@ public class WhatIfSimulationService {
      * cùng lý do {@code TripService.isBusBusy}/{@code getDrivingHoursForDate} là
      * package-private. Nhận danh sách NGÀY (không phải ExtraTrip) để hàm thuần và
      * không phụ thuộc kiểu nội bộ.
+     *
+     * @param spareOn năng lực còn lại của một ngày, sau các chuyến đã có trong lịch ngày đó (LD-14)
      */
-    static int coverableSlots(List<LocalDate> extraTripDates, double servablePerDay) {
+    static int coverableSlots(List<LocalDate> extraTripDates, ToDoubleFunction<LocalDate> spareOn) {
         double exact = extraTripDates.stream()
                 .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()))
-                .values().stream()
-                .mapToDouble(neededThatDay -> Math.min(neededThatDay.doubleValue(), servablePerDay))
+                .entrySet().stream()
+                .mapToDouble(day -> Math.min(day.getValue().doubleValue(), spareOn.applyAsDouble(day.getKey())))
                 .sum();
         return (int) Math.floor(exact);
     }
@@ -423,28 +439,48 @@ public class WhatIfSimulationService {
      *
      * Trong mỗi ngày lấy các chuyến có lãi kỳ vọng cao nhất của chính ngày đó trước —
      * cùng thứ tự màn Đề Xuất dùng để giữ xe (GĐ6). Trần mỗi ngày làm tròn LÊN vì
-     * {@code servablePerDay} là tỉ lệ thực và {@code coverable} đã làm tròn xuống một
+     * năng lực một ngày là tỉ lệ thực và {@code coverable} đã làm tròn xuống một
      * lần cho cả chân trời; tổng vẫn bị chặn cứng bởi {@code coverable}, nên không ngày
-     * nào và cả kế hoạch đều không thể vượt năng lực đã tính. Ngày được duyệt theo thứ tự
+     * nào và cả kế hoạch đều không thể vượt năng lực đã tính. Ngày mà lịch đã có dùng hết
+     * năng lực thì bỏ qua, các ngày sau vẫn được xét. Ngày được duyệt theo thứ tự
      * thời gian ({@link TreeMap}) để kết quả tiền luôn tái lập được.
      */
-    private List<ExtraTrip> selectCoveredTrips(List<ExtraTrip> extras, double servablePerDay, int coverable) {
-        int dayCap = (int) Math.ceil(servablePerDay);
+    private List<ExtraTrip> selectCoveredTrips(List<ExtraTrip> extras, ToDoubleFunction<LocalDate> spareOn,
+            int coverable) {
         Map<LocalDate, List<ExtraTrip>> byDate = new TreeMap<>(
                 extras.stream().collect(Collectors.groupingBy(ExtraTrip::date)));
 
         List<ExtraTrip> covered = new ArrayList<>();
-        for (List<ExtraTrip> tripsOfDay : byDate.values()) {
-            int budget = Math.min(dayCap, coverable - covered.size());
-            if (budget <= 0) {
-                break;
-            }
-            tripsOfDay.stream()
+        for (Map.Entry<LocalDate, List<ExtraTrip>> day : byDate.entrySet()) {
+            int budget = Math.min((int) Math.ceil(spareOn.applyAsDouble(day.getKey())), coverable - covered.size());
+            day.getValue().stream()
                     .sorted(Comparator.comparing(ExtraTrip::rankProfit, Comparator.nullsLast(Comparator.reverseOrder())))
                     .limit(budget)
                     .forEach(covered::add);
         }
         return covered;
+    }
+
+    /**
+     * Số chuyến đã có trong lịch mỗi ngày của kế hoạch (LD-14): mọi chuyến chưa hủy khởi hành ngày đó, cộng mỗi khung dự
+     * báo chưa có chuyến nào tính là một — cùng quy ước với {@link LoopEconomics#inSlot}, nơi chuyến thêm được đếm.
+     */
+    private static Map<LocalDate, Integer> scheduledByDay(DemandForecastViewDto forecast, List<Object[]> scheduledTrips,
+            Map<String, LoopEconomics.SlotTrips> tripsBySlot) {
+        Map<LocalDate, Integer> result = new TreeMap<>();
+        for (ForecastSeriesDto series : forecast.getSeries()) {
+            for (ForecastPointDto point : series.getPoints()) {
+                boolean empty = !tripsBySlot.containsKey(
+                        LoopEconomics.slotKey(series.getRouteId(), point.getDate(), series.getDepartureHour()));
+                result.merge(point.getDate(), empty ? 1 : 0, Integer::sum);
+            }
+        }
+        for (Object[] trip : scheduledTrips) {
+            if (trip[1] != null) {
+                result.computeIfPresent(((LocalDateTime) trip[1]).toLocalDate(), (day, count) -> count + 1);
+            }
+        }
+        return result;
     }
 
     // =========================================================================
@@ -478,8 +514,8 @@ public class WhatIfSimulationService {
         return new Derivation(operatingWindowHours, avgTripDurationHours, tripsPerBusPerDay);
     }
 
-    private WhatIfBottleneck bottleneckOf(double busThroughput, double driverThroughput, int gap) {
-        if (gap <= 0) {
+    private WhatIfBottleneck bottleneckOf(double busThroughput, double driverThroughput, boolean isShort) {
+        if (!isShort) {
             return WhatIfBottleneck.NONE;
         }
         if (Math.abs(busThroughput - driverThroughput) < 1e-9) {

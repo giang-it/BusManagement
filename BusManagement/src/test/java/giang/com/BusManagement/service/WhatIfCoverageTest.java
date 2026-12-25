@@ -71,6 +71,11 @@ class WhatIfCoverageTest {
         return (int) Math.min(hotDates.size(), Math.floor(servablePerDay * HORIZON_DAYS));
     }
 
+    /** Mọi ngày cùng một năng lực còn lại — các con số đo trước khi có lịch thường lệ (trước LD-14). */
+    private static int covered(List<LocalDate> dates, double sparePerDay) {
+        return WhatIfSimulationService.coverableSlots(dates, day -> sparePerDay);
+    }
+
     // =========================================================================
     // Hiện trạng: nhu cầu DỒN CỤC — đây là nơi lỗi #7 sống
     // =========================================================================
@@ -78,8 +83,7 @@ class WhatIfCoverageTest {
     /** Đủ năng lực thật thì vẫn phải phủ 100% — bản sửa không được bi quan hoá. */
     @Test
     void baselineFleet_coversEverything() {
-        assertEquals(17, WhatIfSimulationService.coverableSlots(
-                baselineHotDates(), 13 * PER_BUS_PER_DAY));
+        assertEquals(17, covered(baselineHotDates(), 13 * PER_BUS_PER_DAY));
     }
 
     /**
@@ -88,20 +92,17 @@ class WhatIfCoverageTest {
      */
     @Test
     void oneDriver_cannotCoverTheWeekendPeak() {
-        assertEquals(10, WhatIfSimulationService.coverableSlots(
-                baselineHotDates(), driverThroughput(1)));
+        assertEquals(10, covered(baselineHotDates(), driverThroughput(1)));
     }
 
     @Test
     void twoDrivers_stillShortOnThePeakDays() {
-        assertEquals(15, WhatIfSimulationService.coverableSlots(
-                baselineHotDates(), driverThroughput(2)));
+        assertEquals(15, covered(baselineHotDates(), driverThroughput(2)));
     }
 
     @Test
     void oneBus_cannotCoverTheWeekendPeak() {
-        assertEquals(12, WhatIfSimulationService.coverableSlots(
-                baselineHotDates(), 1 * PER_BUS_PER_DAY));
+        assertEquals(12, covered(baselineHotDates(), 1 * PER_BUS_PER_DAY));
     }
 
     /**
@@ -111,7 +112,7 @@ class WhatIfCoverageTest {
     @Test
     void twoBuses_areAlreadyEnough_bothFormulasAgree() {
         double spd = 2 * PER_BUS_PER_DAY;
-        assertEquals(17, WhatIfSimulationService.coverableSlots(baselineHotDates(), spd));
+        assertEquals(17, covered(baselineHotDates(), spd));
         assertEquals(17, pooledFormula(baselineHotDates(), spd));
     }
 
@@ -127,10 +128,10 @@ class WhatIfCoverageTest {
 
         assertEquals(17, pooledFormula(baselineHotDates(), spd),
                 "công thức gộp cũ báo phủ trọn 17 khung");
-        assertEquals(10, WhatIfSimulationService.coverableSlots(baselineHotDates(), spd),
+        assertEquals(10, covered(baselineHotDates(), spd),
                 "tính theo ngày chỉ phủ được 10 khung");
         assertNotEquals(pooledFormula(baselineHotDates(), spd),
-                WhatIfSimulationService.coverableSlots(baselineHotDates(), spd));
+                covered(baselineHotDates(), spd));
     }
 
     // =========================================================================
@@ -145,7 +146,7 @@ class WhatIfCoverageTest {
     @Test
     void uniformDemand_twoBuses_matchesTheFigureRecordedInTheRoadmap() {
         double spd = 2 * PER_BUS_PER_DAY;
-        assertEquals(52, WhatIfSimulationService.coverableSlots(uniformHotDates(), spd));
+        assertEquals(52, covered(uniformHotDates(), spd));
         assertEquals(52, pooledFormula(uniformHotDates(), spd));
     }
 
@@ -155,7 +156,7 @@ class WhatIfCoverageTest {
     @Test
     void uniformDemand_fourDrivers_matchesTheFigureRecordedInTheRoadmap() {
         double spd = driverThroughput(4);
-        assertEquals(74, WhatIfSimulationService.coverableSlots(uniformHotDates(), spd));
+        assertEquals(74, covered(uniformHotDates(), spd));
         assertEquals(74, pooledFormula(uniformHotDates(), spd));
     }
 
@@ -166,8 +167,8 @@ class WhatIfCoverageTest {
      */
     @Test
     void fractionalCapacityIsFlooredOnceAtTheEnd_notPerDay() {
-        assertEquals(52, WhatIfSimulationService.coverableSlots(uniformHotDates(), 7.5));
-        assertNotEquals(49, WhatIfSimulationService.coverableSlots(uniformHotDates(), 7.5));
+        assertEquals(52, covered(uniformHotDates(), 7.5));
+        assertNotEquals(49, covered(uniformHotDates(), 7.5));
     }
 
     // =========================================================================
@@ -176,11 +177,22 @@ class WhatIfCoverageTest {
 
     @Test
     void noHotSlots_coversNothing() {
-        assertEquals(0, WhatIfSimulationService.coverableSlots(List.of(), 48.75));
+        assertEquals(0, covered(List.of(), 48.75));
     }
 
     @Test
     void noCapacity_coversNothing() {
-        assertEquals(0, WhatIfSimulationService.coverableSlots(baselineHotDates(), 0.0));
+        assertEquals(0, covered(baselineHotDates(), 0.0));
+    }
+
+    // =========================================================================
+    // LD-14: mỗi ngày một năng lực còn lại
+    // =========================================================================
+
+    /** Ngày đầu lịch đã dùng hết xe, ngày sau còn 4: mỗi ngày cần 6 chuyến thêm thì chỉ phủ được 4, không phải 8. */
+    @Test
+    void aDayWithNoSpareCapacity_coversNothing_andLendsNothing() {
+        List<LocalDate> twoDays = hotDates(6, 6);
+        assertEquals(4, WhatIfSimulationService.coverableSlots(twoDays, day -> day.equals(DAY_1) ? 0.0 : 4.0));
     }
 }
