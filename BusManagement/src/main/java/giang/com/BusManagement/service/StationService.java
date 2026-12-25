@@ -40,6 +40,7 @@ public class StationService {
                     "createStation() chỉ dùng để tạo bến xe mới (id phải trống). Bến #" + station.getId()
                             + " đã tồn tại — muốn sửa thì dùng chức năng Sửa bến xe.");
         }
+        refuseNameOfAnotherStation(station.getStationName(), null);
         stationRepository.save(station);
     }
 
@@ -52,6 +53,7 @@ public class StationService {
     public void updateStation(Long id, Station form) {
         Station existing = stationRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy bến xe với ID: " + id));
+        refuseNameOfAnotherStation(form.getStationName(), existing.getStationName());
         existing.setStationName(form.getStationName());
         existing.setAddress(form.getAddress());
         stationRepository.save(existing);
@@ -109,5 +111,13 @@ public class StationService {
     /** Tối đa năm tên; còn nữa thì thêm "…". */
     private static String firstFew(List<String> names) {
         return names.size() <= 5 ? String.join(", ", names) : String.join(", ", names.subList(0, 5)) + ", …";
+    }
+
+    /** Lỗi #52: tên bến không trùng bến khác, khi tạo mới hay khi đổi tên ({@code current} = tên đang lưu). */
+    private void refuseNameOfAnotherStation(String name, String current) {
+        SameText.holderOf(name, current, stationRepository.findAll(), Station::getStationName).ifPresent(other -> {
+            throw new IllegalArgumentException("Tên bến '" + other.getStationName() + "' đã có ở bến #" + other.getId()
+                    + ". Hãy dùng bến đó, hoặc đặt tên khác!");
+        });
     }
 }

@@ -74,6 +74,7 @@ public class DriverService {
         normalizeUser(user);
         adminService.requireUsernameAvailable(user.getUsername(), null);
         requireHomeStation(driver); // trước mọi lần ghi: thiếu bến nhà thì không tạo cả tài khoản
+        refuseLicenceOfAnotherDriver(driver.getLicenseNumber(), null);
 
         user.setRole(Role.ROLE_DRIVER);
         user.setStatus(Boolean.TRUE);
@@ -98,6 +99,7 @@ public class DriverService {
 
         normalizeUser(formUser);
         adminService.requireUsernameAvailable(formUser.getUsername(), userId);
+        refuseLicenceOfAnotherDriver(formDriver.getLicenseNumber(), existing.getLicenseNumber());
 
         // RÀNG BUỘC: Không cho khóa tài xế đang còn chuyến dở dang.
         // Cùng nguyên tắc với BusService.updateBus() — chặn chuyển xe sang REPAIRING
@@ -193,5 +195,17 @@ public class DriverService {
                     "Phải chọn bến nhà cho tài xế — nơi tài xế đứng khi chưa chạy chuyến nào!");
         }
         return driver.getHomeStation();
+    }
+
+    /**
+     * Lỗi #52: số bằng lái không trùng tài xế khác (kể cả người đã khoá — bằng vẫn là của họ), khi tạo mới hay khi đổi số
+     * bằng ({@code current} = số đang lưu).
+     */
+    private void refuseLicenceOfAnotherDriver(String licence, String current) {
+        SameText.holderOf(licence, current, driverRepository.findAllWithUser(), Driver::getLicenseNumber)
+                .ifPresent(other -> {
+                    throw new IllegalArgumentException("Số bằng lái '" + other.getLicenseNumber() + "' đã là của "
+                            + other.getUser().getFullName() + " (#" + other.getUserId() + "). Hãy kiểm tra lại số bằng!");
+                });
     }
 }

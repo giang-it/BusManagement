@@ -84,6 +84,7 @@ public class BusService {
         }
         bus.clearPlannedMaintenance(); // CT7d, LD-5: chỉ Lịch thường lệ đặt các ngày này; POST tự chế không đặt được
         validate(bus);
+        refusePlateOfAnotherBus(bus.getLicensePlate(), null);
         busRepository.save(bus);
     }
 
@@ -117,6 +118,7 @@ public class BusService {
     public void updateBus(Long id, Bus form) {
         Bus existing = busRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy xe với ID: " + id));
+        refusePlateOfAnotherBus(form.getLicensePlate(), existing.getLicensePlate());
 
         // RÀNG BUỘC 1A: Không cho chuyển xe sang REPAIRING khi xe còn chuyến CHƯA
         // KẾT THÚC — tức ĐÚNG PHẦN BÙ của tập trạng thái cuối trong FSM (xem
@@ -329,5 +331,13 @@ public class BusService {
         if (bus.getBusType() == null || bus.getBusType().getId() == null) {
             throw new IllegalArgumentException("Phải chọn loại xe — số chỗ của xe được tính theo loại!");
         }
+    }
+
+    /** Lỗi #52: biển số không trùng xe khác, khi tạo mới hay khi đổi biển số ({@code current} = biển số đang lưu). */
+    private void refusePlateOfAnotherBus(String plate, String current) {
+        SameText.holderOf(plate, current, busRepository.findAll(), Bus::getLicensePlate).ifPresent(other -> {
+            throw new IllegalArgumentException("Biển số '" + other.getLicensePlate() + "' đã là của xe #" + other.getId()
+                    + ". Hãy kiểm tra lại biển số!");
+        });
     }
 }

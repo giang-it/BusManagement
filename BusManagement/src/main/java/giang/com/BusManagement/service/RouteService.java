@@ -76,6 +76,7 @@ public class RouteService {
                             + " đã tồn tại — muốn sửa thì dùng chức năng Sửa tuyến.");
         }
         validateRoute(route, stationIds);
+        refuseStopsOfAnotherRoute(stationIds);
 
         // routeStations của object gửi từ form luôn rỗng; lộ trình được dựng tường
         // minh bên dưới thay vì dựa vào cascade.
@@ -120,6 +121,9 @@ public class RouteService {
 
         validateRoute(form, stationIds);
         boolean stopsChanged = stopsChanged(id, stationIds); // lỗi #43: ném nếu lộ trình đổi mà đã bị khoá
+        if (stopsChanged) {
+            refuseStopsOfAnotherRoute(stationIds);
+        }
 
         // Đọc TRƯỚC khi chép field: cần số km cũ để biết quãng đường có thật sự đổi.
         String warning = null;
@@ -282,5 +286,24 @@ public class RouteService {
             throw new IllegalArgumentException(lock);
         }
         return true;
+    }
+
+    /**
+     * Lỗi #52: hai tuyến không được cùng lộ trình — cùng các bến, đúng thứ tự. Gọi khi tạo mới và khi lộ trình đổi. Hai
+     * đường khác nhau giữa cùng hai bến đầu cuối (khác bến giữa) vẫn được, và tuyến ngược chiều là tuyến khác. Trùng thì
+     * {@link #reverseRoutesOf} thấy hai tuyến ngược giống hệt nhau và app thôi ghép cặp lượt đi với lượt về.
+     */
+    private void refuseStopsOfAnotherRoute(List<Long> stationIds) {
+        java.util.Map<Long, List<Long>> stopsByRoute = routeStationRepository.findAll().stream()
+                .sorted(java.util.Comparator.comparing(RouteStation::getStopOrder))
+                .collect(java.util.stream.Collectors.groupingBy(stop -> stop.getId().getRouteId(),
+                        java.util.stream.Collectors.mapping(stop -> stop.getId().getStationId(),
+                                java.util.stream.Collectors.toList())));
+        stopsByRoute.forEach((routeId, stops) -> {
+            if (stops.equals(stationIds)) {
+                throw new IllegalArgumentException("Lộ trình này đã có ở tuyến #" + routeId
+                        + ". Hãy dùng tuyến đó, hoặc chọn lộ trình khác!");
+            }
+        });
     }
 }

@@ -66,7 +66,7 @@ class RouteServiceHolidayFlowTest {
     void createRoute_savesTheChosenHolidayFlow() {
         Route posted = form(HolidayFlow.TOWARD_HUB);
 
-        routeService.createRoute(posted, stops);
+        routeService.createRoute(posted, List.of(stops.get(1), stops.get(0))); // chiều ngược: lộ trình không được trùng (#52)
 
         assertNotNull(posted.getId());
         flushAndClear();
