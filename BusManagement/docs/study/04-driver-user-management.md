@@ -579,7 +579,7 @@ validity now evaluated on the departure date").
 | Guard khoá dùng đúng tập "bận" của `TripService` | Hai định nghĩa "bận" lệch nhau | Định nghĩa mới thì phải giữ đồng bộ bằng tay | roadmap §9:1231; `TripService.java:792-793` |
 | Guard xoá theo "từng có chuyến", không lọc trạng thái | Mất lịch sử vận hành | Cùng nguyên tắc `BusService.deleteBus()` | javadoc `DriverService.java:133-138` |
 | Guard sự cố không lọc trạng thái sự cố | Bản ghi sự cố mồ côi (`foreign_key_checks=0`) | Sự cố `RESOLVED` vẫn là dữ liệu | roadmap §9:1200 (owner duyệt) |
-| Ẩn `monthlyRestDays`, `totalDrivingHours24h` khỏi form | Ô nhập "có vẻ có tác dụng" | `monthlyRestDays` không ai đọc; `totalDrivingHours24h` là giờ nền mock, đúng ra do thiết bị GPS nạp | roadmap §9:1232 (owner duyệt); comment `TripService.java:906-914` |
+| Ẩn `monthlyRestDays`, `totalDrivingHours24h` khỏi form | Ô nhập "có vẻ có tác dụng" | `monthlyRestDays` không ai đọc (ngày nghỉ đếm từ lịch, LD-13); `totalDrivingHours24h` là giờ nền mock, đúng ra do thiết bị GPS nạp | roadmap §9:1232 (owner duyệt); comment `TripService.java:906-914` |
 | Ô `rawPassword` riêng khi sửa | Để trống mật khẩu là xoá mật khẩu | — | comment `driver-form.html:45-48` |
 | Luật username ở **một** chỗ | Tạo user và tạo tài xế xử lý trùng khác nhau | — | lỗi #25; javadoc `AdminService.java:55-64` |
 | Màn tài khoản không mời `ROLE_DRIVER` + service từ chối | User tài xế mồ côi | Bỏ hẳn màn là lựa chọn khác; chủ dự án chọn giữ | lỗi #25 |
@@ -759,8 +759,9 @@ và service chỉ đổi khi chuỗi không trống (`DriverService.java:118-120
   `ROLE_ADMIN`/`ROLE_USER` hiện chỉ là dữ liệu.
 - **`totalDrivingHours24h` là giờ nền mock**, chỉ cộng khi xét ngày hôm nay, không sửa được qua UI; comment
   trong code nói về "IoT/GPS" là hướng tương lai, **hệ thống không có GPS** (`TripService.java:906-914`).
-- **`monthlyRestDays` có trong DB nhưng không ai đọc** — luật "nghỉ 2 ngày/tháng" của đề xuất ban đầu
-  chưa làm (roadmap §9:1232).
+- **`monthlyRestDays` có trong DB nhưng không ai đọc.** Luật "nghỉ 2 ngày/tháng" của đề xuất ban đầu
+  có từ 2026-12-25 (LD-13), nhưng số ngày nghỉ **đếm thẳng từ lịch chuyến** (`RestDayRule`), không lưu
+  vào cột này: lưu thì phải sửa lại mỗi lần một chuyến bị sửa, hủy hay xóa.
 - **Không có cổng tài xế**: tài xế không tự đăng nhập xem lịch; mọi thứ do Admin nhập
   (`current_functional_spec.md:16`).
 - **Lịch sử chuyến là mô phỏng**, và chính nó làm gần hết tài xế không xoá được (Hidden Cost #8).

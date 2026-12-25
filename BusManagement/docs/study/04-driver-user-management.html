@@ -1477,7 +1477,7 @@ validity now evaluated on the departure date&quot;).</p>
 <tr>
 <td>Ẩn <code>monthlyRestDays</code>, <code>totalDrivingHours24h</code> khỏi form</td>
 <td>Ô nhập &quot;có vẻ có tác dụng&quot;</td>
-<td><code>monthlyRestDays</code> không ai đọc; <code>totalDrivingHours24h</code> là giờ nền mock, đúng ra do thiết bị GPS nạp</td>
+<td><code>monthlyRestDays</code> không ai đọc (ngày nghỉ đếm từ lịch, LD-13); <code>totalDrivingHours24h</code> là giờ nền mock, đúng ra do thiết bị GPS nạp</td>
 <td>roadmap §9:1232 (owner duyệt); comment <code>TripService.java:906-914</code></td>
 </tr>
 <tr>
@@ -1692,8 +1692,9 @@ và service chỉ đổi khi chuỗi không trống (<code>DriverService.java:11
 <code>ROLE_ADMIN</code>/<code>ROLE_USER</code> hiện chỉ là dữ liệu.</li>
 <li><strong><code>totalDrivingHours24h</code> là giờ nền mock</strong>, chỉ cộng khi xét ngày hôm nay, không sửa được qua UI; comment
 trong code nói về &quot;IoT/GPS&quot; là hướng tương lai, <strong>hệ thống không có GPS</strong> (<code>TripService.java:906-914</code>).</li>
-<li><strong><code>monthlyRestDays</code> có trong DB nhưng không ai đọc</strong> — luật &quot;nghỉ 2 ngày/tháng&quot; của đề xuất ban đầu
-chưa làm (roadmap §9:1232).</li>
+<li><strong><code>monthlyRestDays</code> có trong DB nhưng không ai đọc.</strong> Luật &quot;nghỉ 2 ngày/tháng&quot; của đề xuất ban đầu
+có từ 2026-12-25 (LD-13), nhưng số ngày nghỉ <strong>đếm thẳng từ lịch chuyến</strong> (<code>RestDayRule</code>), không lưu
+vào cột này: lưu thì phải sửa lại mỗi lần một chuyến bị sửa, hủy hay xóa.</li>
 <li><strong>Không có cổng tài xế</strong>: tài xế không tự đăng nhập xem lịch; mọi thứ do Admin nhập
 (<code>current_functional_spec.md:16</code>).</li>
 <li><strong>Lịch sử chuyến là mô phỏng</strong>, và chính nó làm gần hết tài xế không xoá được (Hidden Cost #8).</li>

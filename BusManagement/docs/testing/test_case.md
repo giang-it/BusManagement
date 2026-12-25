@@ -1413,6 +1413,34 @@
 
 ---
 
+### TC_TRIP_062 — Luật 2 ngày nghỉ mỗi tháng: ô chọn không mời, bấm lưu bị từ chối (LD-13, lỗi #49)
+
+- **Mã TC:** TC_TRIP_062
+- **Điều kiện tiên quyết:** Một người đã có việc mọi ngày của một tháng sắp tới trừ đúng 2 ngày (bảng "Ngày nghỉ" ở `/admin/analytics`, tab Tài xế, ghi 2 ngày cho tháng đó)
+- **Các bước và kết quả mong đợi:**
+  1. Form Tạo hoặc Sửa một chuyến vào **ngày nghỉ** của người đó → ô chọn tài xế và phụ xe không có tên họ
+  2. Gửi thẳng yêu cầu lưu với id của họ → "Lỗi: …không còn đủ 2 ngày nghỉ trong tháng…", không chuyến nào được lưu; vai phụ xe cũng vậy
+  3. Chuyến thứ hai vào **ngày họ đã có việc**, không trùng giờ, chưa quá 8 giờ lái → lưu được
+  4. Sửa giá một chuyến của người đang **thiếu** ngày nghỉ, giữ người và ngày → lưu được; dời chuyến đó sang ngày khác → bị từ chối
+  5. `/admin/analytics/driver-recommendation?date=<ngày nghỉ của họ>` → không có tên họ; ô "Cần giữ ngày nghỉ" đếm thêm một
+- **Tự động hoá:** `RestDayRuleTest`, `TripServiceRestDayTest`
+
+---
+
+### TC_TRIP_063 — Nút "Chia lại ngày nghỉ" (LD-13)
+
+- **Mã TC:** TC_TRIP_063
+- **Điều kiện tiên quyết:** `/admin/timetable`, thẻ "Ngày nghỉ của kíp" báo có người thiếu ngày nghỉ trong một tháng của lịch
+- **Các bước và kết quả mong đợi:**
+  1. Bấm "Chia lại ngày nghỉ" → câu báo nêu bao nhiêu người thiếu, bao nhiêu chuyến đổi người; ai không giúp được thì được nêu tên
+  2. So trước và sau: xe, giờ, giá, số vé, trạng thái không đổi; chuyến trong 72 giờ tới, chuyến tăng cường và chuyến chờ duyệt giữ nguyên người
+  3. Người nhận việc cũng còn đủ 2 ngày nghỉ
+  4. Bấm lần nữa → "Mọi người đã đủ ngày nghỉ, không cần đổi ai."
+  5. Bấm trong lúc đang xếp lịch → bị từ chối, không đổi gì
+- **Tự động hoá:** `RestDayServiceTest`, `RegularTimetableServiceTest.aWholeMonthIsStaffed_andTheRestDaysRotate`
+
+---
+
 ### TC_TRIP_056 — Form Sửa: đổi xe thì số ghế theo xe mới (lỗi #47)
 
 - **Mã TC:** TC_TRIP_056
@@ -3506,7 +3534,7 @@ Toàn bộ module chỉ đọc. Trang là `GET /admin/analytics/recommendation`.
 <a name="module-11"></a>
 ## MODULE 11 — MÔ PHỎNG KỊCH BẢN / WHAT-IF (Phase 8; chuyển sang đơn vị nhu cầu ở GĐ6, 2026-10-23, QĐ-17)
 
-Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô phỏng. Trang là `GET /admin/analytics/what-if`, nhận `deltaBuses`, `deltaDrivers`, `demandFactorPercent`, `fuelCostPerKm`, `driverWagePerHour`. Các luật còn được khoá bằng `WhatIfSimulationServiceTest` (3, đi qua DB test) và `WhatIfCoverageTest` (11, JUnit thuần).
+Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô phỏng. Trang là `GET /admin/analytics/what-if`, nhận `deltaBuses`, `deltaDrivers`, `demandFactorPercent`, `fuelCostPerKm`, `driverWagePerHour`. Các luật còn được khoá bằng `WhatIfSimulationServiceTest` (5, đi qua DB test) và `WhatIfCoverageTest` (12, JUnit thuần).
 
 ### TC_WI_001 — Ở 100% nhu cầu, What-if khớp màn Đề xuất
 
@@ -3536,8 +3564,8 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
 - **Tên Kịch Bản:** Regression — năng lực ngày vắng không "cho vay" sang ngày cao điểm
 - **Các bước thực hiện:** Giảm mạnh tài xế hoặc xe (ví dụ `deltaDrivers=-32`)
 - **Kết quả mong đợi:**
-  - Độ phủ < 100% và nút thắt đúng bên bị giảm; số "phủ được" = ⌊Σ theo ngày của min(chuyến thêm cần trong ngày, năng lực một ngày)⌋
-  - Tự động: `WhatIfCoverageTest` (11 test)
+  - Độ phủ < 100% và nút thắt đúng bên bị giảm; số "phủ được" = ⌊Σ theo ngày của min(chuyến thêm cần trong ngày, năng lực còn lại của ngày đó)⌋ (từ LD-14 đã trừ lịch — TC_WI_008)
+  - Tự động: `WhatIfCoverageTest` (12 test)
 
 ### TC_WI_004 — Thiếu năng lực: kế hoạch phủ được lấy chuyến có lãi trước
 
@@ -3590,6 +3618,20 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
   - Doanh thu, chi phí của What-if = tổng của các thẻ, kể cả tiền chờ của vòng giữ
   - "Nếu chỉ chạy chuyến có lãi" đếm theo chuyến thêm: một vòng giữ có lãi góp hai chuyến
 - **Tự động hoá:** `RecommendationHoldTest.whatIf_pairsTheSameHolds_andCountsTheSameMoney_asTheCards`
+
+---
+
+### TC_WI_008 — Năng lực cho chuyến thêm đã trừ lịch của từng ngày (LD-14, lỗi #50)
+
+- **Mã TC:** TC_WI_008
+- **Tên Kịch Bản:** Regression — lỗi cũ "bớt 20 xe vẫn Đủ năng lực"
+- **Điều kiện tiên quyết:** Lịch thường lệ 45 ngày đã có
+- **Các bước thực hiện:** Mở `/admin/analytics/what-if`, rồi `?deltaBuses=-14`, rồi `?deltaBuses=-20`
+- **Kết quả mong đợi:**
+  - Dòng "đã có trong lịch" bằng số chuyến chưa hủy mỗi ngày, trung bình cả 45 ngày, và **giống nhau** ở hai cột
+  - Bản sao DB thật ngày 25/12 (24 xe `READY`): hiện trạng phủ 160/160; bớt 14 xe phủ 145; bớt 20 xe phủ 0, nút thắt là xe
+  - Khi có ngày đội xe không chạy nổi lịch đã có, trang báo thẳng, kể cả khi không cần chuyến thêm nào
+- **Tự động hoá:** `WhatIfSimulationServiceTest`, `WhatIfCoverageTest.aDayWithNoSpareCapacity_coversNothing_andLendsNothing`
 
 ## MODULE 12 — ĐẶT VÉ: BÁN VÉ TẠI QUẦY VÀ KHÁCH ẢO (Phase 9 P9-1…P9-6, 2026-12-02/03)
 
@@ -3916,6 +3958,9 @@ bảng trên, không thì không lượt nào bị xoá; lượt đã `CANCELLED
 > lịch sử** (GĐ2–GĐ3) — `HistorySimulationTest`, `HistoricalDataBackfillPlanTest`,
 > `HistoricalDataBackfillGenerateTest`; **cửa sổ ngày của danh sách chuyến** (GĐ2) có cả TC_TRIP_043
 > lẫn `TripServiceTripListTest`.
+
+> **Bổ sung 2026-12-25 (LD-13, LD-14):** `TC_TRIP_062`, `TC_TRIP_063`, `TC_WI_008`. Bảng thống kê phía trên vẫn
+> **cố ý chưa cộng thêm**, cùng lý do ghi ở dưới.
 
 > **Bổ sung 2026-12-02/03 (Phase 9 P9-1…P9-6):** thêm Module 12 — Đặt vé: bán vé tại quầy và khách ảo, 14 case
 > `TC_BK_001`–`TC_BK_014` (7 happy path, 7 error/edge/concurrency/regression; TC_BK_010–011 của P9-4 vừa là happy path

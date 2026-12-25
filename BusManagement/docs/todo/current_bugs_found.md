@@ -4182,6 +4182,33 @@ JavaScript. DB thật: `CHECKSUM TABLE` 8 bảng giống hệt trước và sau.
   khung được thêm ghế; xác nhận, từ chối, hủy, xóa, sửa, đổi xe đều theo cả vòng; job đêm không rút vòng này; tổng duyệt 6
   đêm 0 vi phạm. Chín trang so giữa mã cũ và mã mới: giống hệt.
 
+## Lỗi #49, #50 ghi ngày 2026-12-25 — ĐÃ SỬA (commit `50a712e`, `d7bad76`, 2026-12-26, chưa push)
+
+### #49 — Luật "nghỉ ít nhất 2 ngày một tháng" của đề cương chưa từng được cài; lịch tháng 1/2027 có 24 người làm không nghỉ ngày nào
+- **Thấy khi rà soát trước báo cáo:** đề cương gốc I.2.b (không gán người chưa nghỉ đủ 2 ngày/tháng) và I.3.b (Dashboard hiện ai đủ,
+  ai chưa đủ). Cột `drivers.monthly_rest_days` có sẵn nhưng không ai đọc, và rỗng ở mọi dòng.
+- **Vì sao trước đây không lộ:** lịch sử 2023–2026 không tháng nào có người dưới 2 ngày. Tới LD-1 (lịch 45 ngày) mới có trọn một tháng
+  được xếp trước: tháng 1/2027 có 24 / 33 người 0 ngày nghỉ, trong khi 9 người kia nghỉ 17–31 ngày.
+- **Gốc:** ngoài việc thiếu luật, bộ chọn lấy người ít giờ lái nhất **trong ngày**; mọi người đều 0 giờ thì người đứng đầu danh sách
+  luôn được chọn, nên cùng một nhóm làm mọi ngày.
+- **Ruling (chủ dự án, 2026-12-25):** *"commit đi, sau đó thực hiện A2 và A3"*.
+- **✅ Bản sửa (LD-13):** một luật (`RestDayRule`) cho máy, ô chọn, cổng lưu, Dashboard; xoay vòng khi bằng giờ lái; nút "Chia lại ngày
+  nghỉ" cho lịch đã xếp. Bản sao DB thật: 24 → 0 người thiếu, đổi người ở 62 / 918 chuyến, không chuyến nào đổi xe, giờ hay vé.
+  Cái giá khi xếp mới từ đầu: ít hơn khoảng 10 vòng tăng cường theo dự báo (54–56 thay vì 65–66), vì ít người rảnh liền 30 giờ hơn.
+- **Tự bắt được khi thử:** bản nháp đầu của nút xếp lại kíp cho **mọi** chuyến theo thứ tự giờ, và kẹt ngay ở 29/12: ai có vòng tăng
+  cường cuối tháng đều bị luật vị trí loại. Bản cuối chỉ nhường những lượt đi–về trọn vẹn.
+- **Kiểm chứng:** `RestDayRuleTest`, `TripServiceRestDayTest`, `RestDayServiceTest`, một ca xếp lịch trọn 45 ngày; số đo ở mục 5.7 của
+  `long_schedule_decisions.md`.
+
+### #50 — What-if báo "Đủ năng lực" khi đội xe chỉ còn 4 xe
+- **Thấy khi rà soát trước báo cáo:** màn so số chuyến thêm với **cả** năng lực đội xe, không trừ các chuyến thường lệ đã xếp. Trên
+  bản sao DB thật, bớt 20 / 24 xe vẫn phủ 160 / 160 chuyến thêm, trong khi 4 xe chạy được 13 chuyến một ngày mà lịch đã có 18–31.
+- **Vì sao trước đây chấp nhận được:** chủ dự án duyệt cách đơn giản này ngày 2026-07-25 (Phase 8), khi DB chưa có lịch thường lệ nào
+  và màn ghi rõ giới hạn. Từ CT6 lịch đã nằm trong DB, và từ CT7 màn này vốn đã đọc nó để đếm chuyến thêm.
+- **✅ Bản sửa (LD-14):** trừ lịch của **từng ngày** trước khi tính độ phủ; hiện thêm hai dòng "đã dùng" và "còn lại"; có ngày không
+  chạy nổi lịch đã có thì báo thẳng. Cùng kịch bản đó nay phủ 0 / 160 và nêu "Thiếu xe".
+- **Kiểm chứng:** `WhatIfCoverageTest`, `WhatIfSimulationServiceTest` (hai ca mới); số chuyến mỗi ngày khớp SQL riêng (18–31, trung bình 20,4).
+
 ## Ruling mới cho #29 (2026-12-18, tối): V3 thay cho luật cũ
 
 Chủ dự án hỏi #29 có thật không và luật đã chốt sáng 18/12 có giải quyết được không. Thử ba tình huống trên bản sao DB

@@ -59,7 +59,7 @@ Stores driver-specific profile data. Shares its primary key with `users` (shared
 | `license_number`          | `String`        | nullable            |                                             |
 | `experience_years`        | `Integer`       | nullable            |                                             |
 | `total_driving_hours24h`  | `Double`        | nullable            | Seeded baseline value, not real-time synced |
-| `monthly_rest_days`       | `Integer`       | nullable            |                                             |
+| `monthly_rest_days`       | `Integer`       | nullable            | Unused (all `NULL`): rest days are counted from the trips (LD-13) |
 | `is_active`               | `Boolean`       | nullable, default `true` |                                        |
 | `license_expiry_date`     | `LocalDate`     | nullable            |                                             |
 | `home_station_id`         | `Station`       | FK → `stations.id`, nullable in DB | Home station (QĐ-23, CT5a, added 2026-11-17): where the driver stands before any trip. Required by the form **and** by `DriverService` (create and update); nullable only because `ddl-auto=update` added it to a populated table. All 36 real drivers set to Miền Đông (id 3) |

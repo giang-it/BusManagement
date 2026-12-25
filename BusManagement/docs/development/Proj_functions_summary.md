@@ -190,6 +190,18 @@ Không có chức năng sửa/xóa/list user nào khác trong code.
 7. Với driver chính và mỗi coDriver: tính `effectiveHours = min(durationHours / assignedDriversCount, 8.0)`, cộng với giờ đã lái trong ngày (`getDrivingHoursForDate`) — nếu tổng > 8.0 → throw.
    - **Lưu ý nghiệp vụ đã biết:** assistant (phụ xe) **không** bị áp ràng buộc giờ lái 8h/ngày trong `validateStaffForTrip` (đúng vì phụ xe không trực tiếp lái) nhưng **không nhất quán** với `findBestAvailableDriver()` (AI auto-assign) — hàm AI áp dụng cùng filter giờ-lái cho cả vai trò driver và assistant, có thể loại nhầm một tài xế đủ điều kiện làm phụ xe.
 
+### 6.8. Ngày nghỉ trong tháng — LD-13 (2026-12-25, lỗi #49)
+
+Đề cương I.2.b: không gán người *"chưa nghỉ đủ 2 ngày/tháng"*; I.3.b: Dashboard hiện ai đủ, ai chưa đủ.
+
+- **`domain/RestDayRule`** — nơi duy nhất biết cách đếm, hàm thuần. Ngày nghỉ = ngày dương lịch không có chuyến nào chạm vào, ở mọi vai (lái chính, lái phụ, phụ xe). Tới nơi đúng 00:00 thì hôm sau vẫn trọn ngày nghỉ. Các ngày chờ ở bến xa giữa hai lượt của một vòng là ngày làm. Ngày chưa xếp lịch là ngày nghỉ.
+- **Luật cứng, như trần 8 giờ/ngày:** máy không chọn (`findBestAvailableDriver`, `personForBlock`), bốn ô chọn không mời (`RestLedger`), cổng `validateStaffForTrip` từ chối (`requireRestDays`, mọi vai).
+- **Chỉ hỏi khi chuyến lấy đi một ngày nghỉ.** Chuyến thứ hai trong ngày đã có việc thì được. Sửa giá một chuyến mà giữ người và giữ ngày thì được, kể cả khi tháng đó đã thiếu từ trước khi có luật (`EditBaseline.peopleKeepingTheirDays`).
+- **Xoay vòng:** bằng giờ lái trong ngày thì người đã làm ít ngày hơn trong tháng được chọn. Chỉ chặn mà không xoay vòng thì nhóm đứng đầu danh sách làm liền 29 ngày rồi nghỉ cùng lúc, mấy ngày cuối tháng không còn ai. Vai phụ xe thì ưu tiên người hôm đó đã có việc, để không lấy mất ngày nghỉ của người khác.
+- **Dữ liệu:** context và ô chọn nạp ca làm cả đội một lần (`findCrewShifts`, `findCoDriverShifts`); cổng chỉ hỏi người trên chuyến.
+- **`RestDayService`:** `overview` (bảng ở Dashboard và màn Lịch thường lệ) và `shareRestDays` (nút "Chia lại ngày nghỉ", mục 20.4c).
+- **Test:** `RestDayRuleTest` (6), `TripServiceRestDayTest` (9), `RestDayServiceTest` (8), `RegularTimetableServiceTest.aWholeMonthIsStaffed_andTheRestDaysRotate`.
+
 ---
 
 ## 7. Module: Chuyến tăng cường tự động (Extra Trip Recommendation System) — trong `TripService`
@@ -244,8 +256,8 @@ Không có chức năng sửa/xóa/list user nào khác trong code.
 ### 7.7. `findBestAvailableDriver(departure, arrival, tripDurationHours, totalDriversCount, excludeDrivers)`
 - Cửa sổ bận: `±MIN_REST_BETWEEN_TRIPS_MINUTES (30 phút)`.
 - `effectiveHours = min(tripDurationHours / totalDriversCount, 8.0)`.
-- Filter: `isActive = true`, không thuộc `excludeDrivers`, `isLicenseValid(departure.toLocalDate())`, `getDrivingHoursForDate(d, departure) + effectiveHours <= 8.0`, không bận trong cửa sổ (cả vai trò driver chính và assistant ở chuyến khác), và **vừa chuỗi vị trí** (CT5b, `personFits`, `TripService.java:499`) — cùng luật hai phía như xe ở §7.6. Vị trí của một người tính theo chuyến muộn nhất ở **mọi vai** trên xe. DB được hỏi riêng từng vai (tài xế, phụ xe, tài xế phụ) rồi lấy chuyến muộn nhất, vì một câu `OR` gộp ba vai quét cả bảng `trips` (0,46 s một lần trên DB thật).
-- Ưu tiên 1: bằng lái còn hạn > 7 ngày tính từ ngày khởi hành, chọn người có giờ lái trong ngày thấp nhất (load balancing).
+- Filter: `isActive = true`, không thuộc `excludeDrivers`, `isLicenseValid(departure.toLocalDate())`, `getDrivingHoursForDate(d, departure) + effectiveHours <= 8.0`, không bận trong cửa sổ (cả vai trò driver chính và assistant ở chuyến khác), còn đủ ngày nghỉ trong tháng (LD-13, mục 6.8), và **vừa chuỗi vị trí** (CT5b, `personFits`, `TripService.java:499`) — cùng luật hai phía như xe ở §7.6. Vị trí của một người tính theo chuyến muộn nhất ở **mọi vai** trên xe. DB được hỏi riêng từng vai (tài xế, phụ xe, tài xế phụ) rồi lấy chuyến muộn nhất, vì một câu `OR` gộp ba vai quét cả bảng `trips` (0,46 s một lần trên DB thật).
+- Ưu tiên 1: bằng lái còn hạn > 7 ngày tính từ ngày khởi hành, chọn người có giờ lái trong ngày thấp nhất, bằng nhau thì người đã làm ít ngày hơn trong tháng (LD-13).
 - Fallback: nếu không ai thỏa "còn hạn >7 ngày", chọn người giờ lái thấp nhất trong số còn lại (bằng lái sắp hết hạn nhưng vẫn hợp lệ), kèm log cảnh báo.
 - **Áp dụng chung cho cả vai trò driver chính, coDriver, và assistant** — đây là nguồn của vấn đề "phụ xe bị áp sai ràng buộc giờ lái" đã ghi nhận ở mục 6.7.
 
@@ -395,7 +407,7 @@ Hai hàm `...Assistants...` áp **ba** điều kiện đầu trừ trần 8h —
 - Soft-delete Trip với rule theo từng status.
 - REST API hỗ trợ form tạo trip lọc tài nguyên rảnh theo thời gian thực.
 - Dashboard & Analytics (đọc-only, xem mục 14): Operational KPIs (Pending Approvals, Upcoming Trips, Active Trips, Maintenance Alerts, AI Suggestions, Available Resources) + Strategic Analytics theo 6 tab (Fleet/Trips/Routes/Drivers/Demand/AI — tab Demand trước 2026-12-25 là Occupancy, LD-8), biểu đồ Chart.js. Không thêm entity/cột DB nào; không đổi business rule nào ngoài 1 method public wrapper tái sử dụng `TripService.getDrivingHoursForDate()`.
-- **CRUD Tài xế** (Phase 1) — `DriverService`/`AdminDriverController`. Một form gộp tạo **cả `User` lẫn `Driver`** (role ép `ROLE_DRIVER`), vì `Driver` dùng `@MapsId` nên không thể tồn tại thiếu `User`. Guard: không cho vô hiệu hóa hoặc xóa tài xế đang còn chuyến chưa kết thúc. Hai trường `monthlyRestDays` và `totalDrivingHours24h` cố ý **không** đưa lên form: `monthlyRestDays` không được đọc ở bất kỳ đâu trong code (quy tắc "nghỉ đủ 2 ngày/tháng" của spec gốc chưa từng được cài), nên một ô nhập được sẽ ngụ ý một tác dụng không tồn tại; còn `totalDrivingHours24h` thì **có** tác dụng thật (`getDrivingHoursForDate()` cộng nó vào tổng giờ trong ngày) nhưng được ghi rõ trong `TripService` là dữ liệu mock seed, sau này sẽ do IoT/GPS bơm vào — nên cũng không phải trường cho Admin sửa.
+- **CRUD Tài xế** (Phase 1) — `DriverService`/`AdminDriverController`. Một form gộp tạo **cả `User` lẫn `Driver`** (role ép `ROLE_DRIVER`), vì `Driver` dùng `@MapsId` nên không thể tồn tại thiếu `User`. Guard: không cho vô hiệu hóa hoặc xóa tài xế đang còn chuyến chưa kết thúc. Hai trường `monthlyRestDays` và `totalDrivingHours24h` cố ý **không** đưa lên form: `monthlyRestDays` không được đọc ở bất kỳ đâu trong code (quy tắc "nghỉ đủ 2 ngày/tháng" của spec gốc cài ngày 2026-12-25, LD-13, đếm thẳng từ lịch chuyến — mục 6.8 — chứ không lưu), nên một ô nhập được sẽ ngụ ý một tác dụng không tồn tại; còn `totalDrivingHours24h` thì **có** tác dụng thật (`getDrivingHoursForDate()` cộng nó vào tổng giờ trong ngày) nhưng được ghi rõ trong `TripService` là dữ liệu mock seed, sau này sẽ do IoT/GPS bơm vào — nên cũng không phải trường cho Admin sửa.
 - **CRUD Tuyến đường** (Phase 1) — `RouteService`/`AdminRouteController`, có trình sửa nhiều điểm dừng động; `stopOrder` được đánh lại 1..n theo thứ tự gửi lên. Sửa điểm dừng là **xóa rồi dựng lại** chứ không update, vì PK của `RouteStation` là cặp `(routeId, stationId)` — đổi trạm nghĩa là đổi khóa chính. Chặn xóa tuyến đang có chuyến; chặn một tuyến đi qua cùng một trạm hai lần (giới hạn mô hình, không phải lựa chọn nghiệp vụ).
  *(2026-09-19, lỗi #21: `saveRoute()` — một upsert chọn nhánh theo `route.getId()` — được tách thành `createRoute(route, stationIds)` (từ chối entity đã có id, tripwire khuôn `saveBus()`) và `updateRoute(id, form, stationIds)` (nạp bản ghi theo id từ URL, chép `distanceKm`/`estimatedDuration`/`suitableBusType`, rồi xoá-dựng-lại lộ trình như trước). Merge nguyên object form không còn — nên cột form không gửi cũng không còn bị ghi đè thành NULL.)*
  *(2026-09-23, Group C(c): `updateRoute()` nay trả về một câu **cảnh báo** — không chặn — khi `distanceKm` đổi trong lúc tuyến còn chuyến `DEPARTED`, vì FSM đọc km của tuyến lúc `COMPLETED` nên km mới sẽ vào odometer của các chuyến đó; controller đưa câu này ra flash `warning` trên danh sách tuyến. Đếm bằng `TripRepository.countByRouteIdAndStatus`.)*
@@ -449,6 +461,8 @@ Fleet, Trips, Routes, Drivers, Occupancy, AI Recommendation — mỗi tab có ca
 - "Hot trip" = `occupancyRate > 0.90`, đúng ngưỡng `Trip.needsReinforcement()`.
 - "Bằng lái sắp hết hạn" = trong vòng 7 ngày, đúng ngưỡng `findBestAvailableDriver()` đang dùng.
 
+Tab Drivers có thêm bảng ngày nghỉ tháng này và tháng sau của từng người, "Đủ" / "Chưa đủ" (LD-13, `RestDayService.overview`).
+
 Bootstrap tabs dùng `data-bs-toggle="tab"` thuần client-side (không gọi lại server) — toàn bộ dữ liệu 6 tab được nạp 1 lần trong cùng response HTML. Có xử lý riêng: canvas Chart.js nằm trong tab đang ẩn (`display:none`) bị đo kích thước 0x0 lúc khởi tạo, nên có listener `shown.bs.tab` gọi `chart.resize()` mỗi khi chuyển tab.
 
 ### 14.4. Thay đổi kỹ thuật nhỏ để hỗ trợ Dashboard
@@ -476,18 +490,19 @@ Toàn bộ module **chỉ đọc**: không tạo chuyến, không gán ai vào �
 - **Template:** `admin/driver-recommendation.html`.
 
 ### 15.2. Bộ lọc — soi gương đúng những gì `validateStaffForTrip()` sẽ áp
-Danh sách không bao giờ đề xuất một người mà hệ thống sẽ từ chối ngay sau đó, vì dùng đúng ba ràng buộc của validator:
+Danh sách không bao giờ đề xuất một người mà hệ thống sẽ từ chối ngay sau đó, vì dùng đúng bốn ràng buộc của validator:
 - `isActive` — validator chặn tài xế đã bị khóa;
 - `isLicenseValid(date)` — bằng lái còn hiệu lực **vào ngày được chọn**, đúng hàm và đúng ngữ nghĩa ngày mà validator dùng với ngày khởi hành;
-- còn hạn mức giờ trong ngày — validator chặn "vượt 8h/ngày".
+- còn hạn mức giờ trong ngày — validator chặn "vượt 8h/ngày";
+- ngày đó đã có việc, hoặc nhận thêm ngày đó vẫn đủ 2 ngày nghỉ trong tháng (LD-13).
 
 Sắp xếp **tăng dần** theo số giờ đã phân công (rảnh nhất lên đầu), tie-break theo tên.
 
 ### 15.3. Giờ lái lấy từ đâu
 100% từ `TripService.getDrivingHoursForDate(driver, date.atStartOfDay())`. Service này **tuyệt đối không tự cộng giờ**: quy tắc chia giờ cho tài xế phụ, quy ước phụ xe tính 0 giờ, và phần giờ nền mock `totalDrivingHours24h` đều nằm trong method đó — chỉ được phép tồn tại một cách tính duy nhất trong hệ thống.
 
-### 15.4. Ba con số giải thích vì sao danh sách ngắn
-`activeDriversConsidered`, `noCapacityCount` (hết hạn mức giờ), `licenseBlockedCount` (bằng hết hạn). Không có chúng, Admin nhìn 27 dòng trên 36 tài xế sẽ tưởng hệ thống lỗi.
+### 15.4. Bốn con số giải thích vì sao danh sách ngắn
+`activeDriversConsidered`, `noCapacityCount` (hết hạn mức giờ), `licenseBlockedCount` (bằng hết hạn), `restBlockedCount` (cần giữ ngày nghỉ, LD-13). Không có chúng, Admin nhìn 27 dòng trên 36 tài xế sẽ tưởng hệ thống lỗi.
 
 ### 15.5. Quyết định thiết kế đáng ghi
 - **Hằng số 8.0 khai báo lại tại chỗ** (`MAX_DAILY_DRIVING_HOURS`) thay vì rút ra hằng số dùng chung từ `TripService`. Lý do: trong `TripService` số 8.0 xuất hiện 14 lần với **ba ý nghĩa nghiệp vụ khác nhau** (hạn mức giờ/ngày; trần quy đổi giờ cho một chuyến khi chia cho tài xế phụ; ngưỡng "chuyến dài" bắt buộc thêm người). Gom thành một hằng số sẽ **sai về nghiệp vụ** dù giá trị giống nhau, và khiến sửa một quy tắc vô tình đổi cả ba.
@@ -713,6 +728,7 @@ Phase 8; chuyển sang đơn vị nhu cầu ở GĐ6 của đợt thiết kế l
 ### 19.3. Năng lực: mô hình đếm, không phải phân công
 - Số chuyến một xe chạy được mỗi ngày = cửa sổ vận hành ÷ (thời lượng chuyến trung bình + 1 giờ chuẩn bị xe). Cửa sổ và thời lượng lấy từ chính các tuyến trong dự báo; 1 giờ chuẩn bị là `BUS_PREP_BUFFER_HOURS` của `TripService`, khai báo lại kèm chú thích trỏ nguồn. Trên DB thật: 15 giờ ÷ (3 + 1) giờ = 3,75 chuyến/xe/ngày.
 - Trần theo tài xế = số tài xế × 8 giờ ÷ thời lượng chuyến trung bình. Năng lực mỗi ngày = cái nhỏ hơn trong hai trần; bên nhỏ hơn là nút thắt.
+- **Trừ lịch đã có (LD-14, 2026-12-25, lỗi #50):** năng lực cho chuyến thêm của một ngày = max(0, năng lực mỗi ngày − số chuyến đã có trong lịch ngày đó). Khung dự báo chưa có chuyến tính là một. Có ngày không chạy nổi cả lịch đã có thì màn báo thẳng và nêu nút thắt.
 - **Không** gọi `selectBestAvailableBus/Driver`, không giữ chỗ, không kiểm trùng lịch hay bảo trì từng xe — tính khả thi cụ thể chỉ được xác nhận ở màn Đề xuất (mục 18). Màn hình nói rõ điều này.
 
 ### 19.4. Nhu cầu tính bằng số khách (G6-5)
@@ -721,7 +737,7 @@ Phase 8; chuyển sang đơn vị nhu cầu ở GĐ6 của đợt thiết kế l
 - Trước GĐ6 hệ số nhân vào tỉ lệ lấp đầy **đã kẹp** ở 100%, nên một khung cần 1,5 xe thành "100% × 0,7 = 70%": ở 70% nhu cầu màn báo 0 khung đông, trong khi tính theo số khách còn 2 chuyến thêm.
 
 ### 19.5. Độ phủ đối chiếu theo từng ngày (lỗi #7)
-Số chuyến thêm phủ được = ⌊Σ theo ngày của min(số chuyến thêm cần trong ngày, năng lực một ngày)⌋. Năng lực nhàn rỗi của ngày vắng không chuyển sang ngày cao điểm được — một xe rảnh hôm thứ Ba không chạy hộ chuyến thứ Bảy. Đây là sửa chữa của lỗi #7 (`current_bugs_found.md`); công thức gộp cũ báo "đủ năng lực" cả khi đội xe chỉ còn một tài xế.
+Số chuyến thêm phủ được = ⌊Σ theo ngày của min(số chuyến thêm cần trong ngày, năng lực còn lại của ngày đó)⌋. Năng lực nhàn rỗi của ngày vắng không chuyển sang ngày cao điểm được — một xe rảnh hôm thứ Ba không chạy hộ chuyến thứ Bảy. Đây là sửa chữa của lỗi #7 (`current_bugs_found.md`); công thức gộp cũ báo "đủ năng lực" cả khi đội xe chỉ còn một tài xế.
 
 ### 19.6. Tiền của kế hoạch phủ được
 - Mỗi chuyến thêm (xe chuẩn của tuyến) chở khách tràn rơi vào ghế của nó, như mục 18.4; doanh thu và chi phí làm tròn tới đồng **từng chuyến**, cùng cách màn Đề xuất, nên ở 100% nhu cầu và khi các thẻ đều chạy xe chuẩn thì tiền của hai màn bằng nhau.
@@ -732,7 +748,7 @@ Số chuyến thêm phủ được = ⌊Σ theo ngày của min(số chuyến th
 
 ### 19.7. Giới hạn có chủ đích
 - Mô hình **tổng hợp**: không phân công, không kiểm trùng lịch, loại xe, bằng lái hay bảo trì từng xe.
-- Năng lực là **tổng năng lực** đội xe, chưa trừ lịch chạy thường lệ — ước lượng lạc quan; màn hình ghi rõ.
+- Năng lực đếm theo ngày nên vẫn lạc quan: không thấy xe đang ở bến khác hay bận đúng giờ đó; màn hình ghi rõ. *(Tới 2026-12-25 nó còn chưa trừ lịch thường lệ — LD-14.)*
 - Tiền tính với **xe chuẩn** và lượt đi kèm **theo kế hoạch**; màn Đề xuất tính với xe thật được chọn và lượt đi kèm thật, nên hai màn chỉ bằng nhau khi các thẻ đều chạy xe chuẩn và đi đúng kế hoạch (không bằng khi có xe rảnh đang ở bến xa, hay luật 8 giờ đẩy lượt về sang hôm sau).
 - Độ phủ vẫn tính mỗi chuyến thêm là **một** lượt xe, dù vòng của nó chạy hai lượt (W1 giữ nguyên năng lực); màn ghi rõ.
 - Δxe quy ra ghế bằng sức chứa trung bình đội xe; không chọn được loại xe thêm vào.
@@ -785,12 +801,19 @@ Quyết định: QĐ-20, QĐ-22, CM-4, CM-6, CM-14, CM-17…CM-22 (`route_pairs_
 - Xe đang sát / quá hạn theo km thật (xe mẫu 51B-SAT.BT, 51B-QUA.BT) không được đặt: Admin bảo trì và ghi nhận như cũ.
 - Trang: bảng "ngày bảo trì vừa xếp" (km tính cả lịch tới hôm đó) trong kết quả lần bấm; thẻ "Ngày bảo trì dự kiến" (mọi ngày đang ghi trên xe, ngày đã qua gắn nhãn); cột "🔧 bảo trì" ở bảng "Đã có lịch".
 
+### 20.4c. Nút "Chia lại ngày nghỉ" (LD-13, 2026-12-25)
+- `POST /admin/timetable/share-rest-days` → `shareRestDays()`: dưới khoá `generating`, trong một transaction, gọi `RestDayService.shareRestDays(now, lastDay)`.
+- Từng tháng, từng người còn thiếu: tìm những ngày nghỉ thêm được với ít ngày công phải nhường nhất, ưu tiên nghỉ liền, không được thì từng ngày một.
+- Nhường theo **lượt đi–về** (rời bến nhà tới lúc về lại bến nhà), nên cả hai người bắt đầu và kết thúc ở bến nhà. Đổi từng chuyến lẻ thì hỏng: ai đã có vòng tăng cường cuối tháng đều mang "chuyến kế tiếp đi từ bến nhà", và luật vị trí loại họ khỏi mọi chuyến lẻ.
+- Người thay do `TripService.standInFor` chọn: cùng luật với tài xế của cả vòng, giữ đúng vai, và chính họ cũng phải còn đủ 2 ngày nghỉ.
+- Không đụng chuyến trong 72 giờ tới, chuyến tăng cường, chuyến chờ duyệt. Cuối cùng mọi chuyến đã đổi qua lại cổng; hỏng một chuyến thì rollback hết.
+
 ### 20.5. Màn hàng chờ và màn Duyệt
 - `pending-trips.html`: chuyến không tăng cường mang nhãn "📅 Chuyến thường lệ".
 - `approve-form.html`: tiêu đề "Phê duyệt chuyến thường lệ" cho chuyến không tăng cường. Duyệt, từ chối không đổi; từ chối = `CANCELLED`, nên khung đó không bị bấm lại dựng lên.
 
 ### 20.6. Test
-- `RegularTimetableServiceTest` (9): một ngày của cặp ra vòng 2 xe, khung đầu ở bến xa chờ duyệt; bấm lại không tạo gì; chuyến tạo tay / đã hủy giữ khung, chuyến tăng cường thì không; khung không có giá; km cam kết; xe đang chạy hôm nay được xếp, cờ TRAVELING lệch thì không, màn Đề xuất vẫn chỉ xe READY; ghép cặp (không có / hai tuyến ngược / thiếu chiều); trang; đầu vào và khung đã qua giờ.
+- `RegularTimetableServiceTest` (11, thêm ca trọn 45 ngày của LD-13): một ngày của cặp ra vòng 2 xe, khung đầu ở bến xa chờ duyệt; bấm lại không tạo gì; chuyến tạo tay / đã hủy giữ khung, chuyến tăng cường thì không; khung không có giá; km cam kết; xe đang chạy hôm nay được xếp, cờ TRAVELING lệch thì không, màn Đề xuất vẫn chỉ xe READY; ghép cặp (không có / hai tuyến ngược / thiếu chiều); trang; đầu vào và khung đã qua giờ.
 - `RouteServiceReverseRouteTest` (3, JUnit thuần).
 - `TripServiceMaintenancePlanTest` (9, CT7d): lịch đặt ngày bảo trì, xe nghỉ đúng ngày đó, hôm sau chạy lại và qua cổng; xe sát hạn theo km thật không được đặt; quãng về bến nhà; màn Đề xuất cộng km đã xếp; ngày bảo trì chặn cổng và ô chọn, ghi nhận bảo trì xoá ngày; ngày đã qua hết tác dụng; xe vừa bảo trì được máy lấy trước; tạo xe không nhận ngày từ form; km qua context bằng km hỏi DB, trước và sau ngày bảo trì. Test "km cam kết" của `RegularTimetableServiceTest` viết lại theo luật quãng về (xe C 8.800 km nay được đặt ngày bảo trì thay vì đi rồi kẹt ở bến xa).
 

@@ -35,6 +35,8 @@ Lịch nghỉ Tết biết trước 1–3 tháng, và nhà xe thật mở bán v
 | LD-10 | Hai danh sách chuyến mặc định chỉ hiện những ngày gần | [CÁCH CÀI], phát sinh khi làm |
 | LD-11 | Khi thiếu lịch nhiều ngày, job đêm làm **từng ngày một**: xếp lịch ngày đó, mở vòng tăng cường của ngày đó, rồi mới sang ngày kế | [CÁCH CÀI], phát sinh khi chạy thử |
 | LD-12 | Job 10 giây tìm xe và tài xế cho **cả vòng đi và về**, cùng luật với màn Đề xuất (cũ: một lượt đi) | [CHỐT] hướng sửa; chi tiết ở mục LD-12 là [CÁCH CÀI] |
+| LD-13 | Mỗi người có **ít nhất 2 ngày nghỉ mỗi tháng**: máy, ô chọn và cổng lưu cùng giữ; kíp xoay vòng; nút "Chia lại ngày nghỉ" cho lịch đã xếp | [CHỐT] làm luật này (đề cương I.2.b, I.3.b); cách đếm và nút là [CÁCH CÀI] |
+| LD-14 | What-if **trừ các chuyến đã có trong lịch** trước khi nói đội xe còn chở thêm được bao nhiêu (thay cách tính ngày 2026-07-25) | [CHỐT] hướng sửa; chi tiết là [CÁCH CÀI] |
 
 ---
 
@@ -153,6 +155,49 @@ Phần kỹ thuật đi kèm, để máy không chậm:
 
 - Code: `LoopChooser` (luật chọn vòng, tách từ `RecommendationService` để dùng chung), `TripService.assignExtra`, `saveExtra`, `cancelExpiredPending`.
 
+### LD-13. Ít nhất 2 ngày nghỉ mỗi tháng
+
+- **Vấn đề (lỗi #49):** đề cương I.2.b ghi *"không cho phép gán tài xế nếu… chưa nghỉ đủ 2 ngày/tháng"*, I.3.b ghi Dashboard hiện ai đủ, ai chưa đủ. Cả hai chưa từng được làm. Trước đây không lộ vì lịch chỉ có 7 ngày; từ LD-1 thì tháng 1/2027 có **24 / 33 người không nghỉ ngày nào**.
+- **Vì sao dồn vào 24 người:** máy chọn người ít giờ lái nhất trong ngày. Sáng ra ai cũng 0 giờ, nên người đứng đầu danh sách luôn được chọn.
+
+**Luật:**
+
+1. Tính theo **tháng dương lịch**. Ngày nghỉ là ngày không có chuyến nào chạm vào, dù đi với vai gì (lái chính, lái phụ, phụ xe).
+   Ví dụ: chuyến 18:00 ngày 4 tới nơi 00:00 ngày 5 thì ngày 5 vẫn là ngày nghỉ; tới 00:30 thì không.
+2. Ngày chờ ở bến xa giữa hai lượt của một vòng là **ngày làm**. Ngày chưa xếp lịch là ngày nghỉ.
+3. **Cứng như trần 8 giờ một ngày**, cho mọi vai: máy không chọn, ô chọn không mời, bấm lưu thì bị từ chối.
+4. Chỉ hỏi khi chuyến **lấy đi một ngày nghỉ**. Người đã có chuyến sáng ngày 10 thì nhận thêm chuyến chiều ngày 10 được. Sửa giá một chuyến mà không đổi người, không đổi ngày thì được, kể cả khi tháng đó đã thiếu từ trước.
+5. **Xoay vòng:** bằng giờ lái trong ngày thì chọn người đã làm ít ngày hơn trong tháng.
+6. **Phụ xe:** máy chọn người **hôm đó đã có việc** trước. Chuyến từ 8 giờ trở xuống không bắt buộc có phụ xe, nên không nên lấy ngày nghỉ của ai chỉ để đi phụ. Ví dụ: chuyến 18:00 cần phụ xe, An đã lái chuyến sáng, Bình đang nghỉ thì chọn An.
+
+**Nút "Chia lại ngày nghỉ"** (màn Lịch thường lệ) dành cho lịch đã xếp trước khi có luật:
+
+- Người thiếu ngày nghỉ **nhường nguyên một lượt đi–về** cho người khác, cùng vai. Ví dụ: chuyến 06:00 đi Vũng Tàu và chuyến 12:00 về nhường cùng lúc, nên cả hai người đều bắt đầu và kết thúc ở bến nhà.
+- Không đổi xe, giờ, giá, vé. Không đụng chuyến trong 72 giờ tới, chuyến tăng cường, chuyến chờ duyệt.
+- Ai không tìm được người thay thì trang nêu tên, và lịch của người đó giữ nguyên.
+- **Bản nháp đã bỏ:** xếp lại kíp cho mọi chuyến theo thứ tự giờ. Nó kẹt ngay ở 29/12: ai có vòng tăng cường cuối tháng đều bị luật vị trí (QĐ-23) loại khỏi chuyến lẻ, như chuyện từng gặp ở CM-24.
+
+**Hiển thị:** bảng "Ngày nghỉ" ở tab Tài xế của Analytics (tháng này, tháng sau); số người đủ / thiếu từng tháng ở màn Lịch thường lệ; màn Đề xuất tài xế không mời người cần giữ ngày nghỉ.
+
+- `Driver.monthlyRestDays` vẫn **không dùng**: số ngày nghỉ đếm thẳng từ lịch, nên không thể lệch khi chuyến bị sửa, hủy hay xóa.
+- Code: `domain/RestDayRule`, `RestDayService`, `TripService` (`requireRestDays`, `RestLedger`, `personForBlock`, `standInFor`). Kết quả đo: mục 5.7.
+
+### LD-14. What-if trừ lịch đã có
+
+- **Vấn đề (lỗi #50):** What-if so số chuyến thêm với **cả** năng lực đội xe, như thể xe chưa có việc gì. Bớt 20 xe, còn 4 xe, màn vẫn báo "Đủ năng lực".
+- **Thay quyết định 2026-07-25** (roadmap §9: không trừ, chỉ ghi rõ trên màn). Lúc đó DB chưa có lịch thường lệ, và lý do là tránh đọc lịch từng khung. Từ CT7 màn này đã đọc lịch để đếm chuyến thêm, nên lý do đó không còn. Nó **vẫn không** chọn xe hay chọn người.
+
+**Cách tính:** năng lực còn lại của **từng ngày** = năng lực một ngày − số chuyến đã có trong lịch ngày đó, không nhỏ hơn 0.
+Ví dụ: đội xe chạy được 68 chuyến một ngày, ngày đó lịch có 20 chuyến thì còn 48 cho chuyến thêm. Đội xe chỉ chạy được 13 thì còn 0.
+
+1. "Đã có trong lịch" gồm chuyến thường lệ, chuyến tăng cường và chuyến chờ duyệt, trừ chuyến đã hủy. Khung dự báo chưa có chuyến tính là một.
+2. Hai cột (hiện trạng, kịch bản) dùng cùng một lịch: thêm bớt xe không làm lịch thay đổi.
+3. Có ngày đội xe không chạy nổi cả lịch đã có thì màn báo thẳng và nêu nút thắt, kể cả khi không cần chuyến thêm nào.
+4. Mỗi chuyến thêm vẫn tính là một lượt xe (W1, không đổi).
+5. **Vẫn lạc quan:** phép đếm theo ngày không thấy xe đang ở bến khác, hay bận đúng giờ đó. Xếp được thật hay không thì xem màn Đề xuất.
+
+- Code: `WhatIfSimulationService` (`scheduledByDay`, `spareOn`, `coverableSlots`, `selectCoveredTrips`). Kết quả đo: mục 5.8.
+
 ---
 
 ## 4. Kế hoạch
@@ -238,7 +283,7 @@ Các trang khác vẫn dùng được trong lúc job chạy. Riêng nút "Chạy
 
 ### 5.5. Test tự động
 
-Toàn bộ: **465 ca, 0 lỗi, 1 bỏ qua** (ca tổng duyệt nhiều đêm, chỉ chạy khi yêu cầu). Sau LD-12: **480 ca, 0 lỗi, 1 bỏ qua**.
+Toàn bộ: **465 ca, 0 lỗi, 1 bỏ qua** (ca tổng duyệt nhiều đêm, chỉ chạy khi yêu cầu). Sau LD-12: **480 ca, 0 lỗi, 1 bỏ qua**. Sau LD-13, LD-14: **507 ca, 0 lỗi, 1 bỏ qua**; 30 chỗ cố ý làm sai trong mã đều làm ít nhất một ca đỏ.
 
 ### 5.6. Job 10 giây trước và sau LD-12
 
@@ -258,9 +303,55 @@ Bản sao DB thật ngày 25/12/2026, job đêm tắt. Bán vé quầy tới 95%
 - **Đúng luật:** phép kiểm SQL riêng trên bản sao, 0 vi phạm ở mọi vòng mới: trùng xe, trùng người, sai bến, ngày bảo trì, quá 8 giờ lái, ghế khác sức chứa.
 - **Màn khác không đổi:** chín trang (Đề xuất, What-if, Kế hoạch cặp tuyến, Dự báo, Bảng điều khiển…) giống hệt từng chữ giữa mã cũ và mã mới trên cùng dữ liệu.
 
+### 5.7. Ngày nghỉ trước và sau LD-13
+
+**(a) Lịch đã xếp sẵn: bấm "Chia lại ngày nghỉ"** (bản sao DB thật ngày 25/12/2026)
+
+| Tháng 1/2027 | Trước | Sau |
+|---|---|---|
+| Người dưới 2 ngày nghỉ | 24 / 33 (đều 0 ngày) | **0** |
+| Chuyến đổi người | | 62 / 918 |
+| Chuyến đổi xe, giờ, giá, vé, trạng thái | | 0 |
+
+Chạy khoảng 16–22 giây. Bấm lần nữa thì không đổi gì.
+
+**(b) Xếp mới từ đầu:** xóa lịch từ 29/12 trên bản sao, để job đêm xếp lại 45 ngày bằng mã cũ và mã mới.
+
+| | Mã cũ | Mã mới |
+|---|---|---|
+| Chuyến thường lệ đủ xe, đủ người | 774 / 774 | 774 / 774 |
+| Ngày nghỉ tháng 1/2027 | 24 người 0 ngày, 9 người 18–31 ngày | mỗi người **7–10 ngày** (hai người hết hạn bằng không chạy) |
+| Vòng tăng cường theo dự báo | 65–66 | **54–56** |
+| Thời gian lấp cả 45 ngày | khoảng 9 phút | khoảng 11 phút |
+
+- **Cái giá: ít hơn khoảng 10 vòng tăng cường.** Trước đây 9 người gần như không có việc, nên lúc nào cũng có người dự bị. Một vòng Đà Lạt cần tài xế rảnh liền khoảng 30 giờ (chiều hôm trước lên, tối hôm sau về). Khi việc được chia đều, ngày nghỉ nằm rải rác: số người rảnh liền như vậy ở bến nhà giảm từ 4,7 xuống 1,5 người mỗi ngày trong tháng 1. Muốn có lại các vòng đó thì cần thêm tài xế, không phải bắt người khác làm cả tháng.
+- **Lịch đã xếp sẵn không mất vòng nào:** nút ở (a) không đụng chuyến tăng cường.
+- **Mỗi đêm bình thường** chỉ xếp thêm một ngày, nên chậm thêm vài giây (cổng lưu hỏi thêm ca làm trong tháng của từng người).
+- **Đúng luật:** phép kiểm SQL riêng ở mọi lần xếp, 0 vi phạm (trùng giờ, sai bến, quá 8 giờ lái, ngày bảo trì).
+- **Chưa đo lại:** mô phỏng tới Tết ở mục 5.2 chạy trước LD-12 và LD-13.
+
+### 5.8. What-if trước và sau LD-14
+
+Bản sao DB thật ngày 25/12/2026: 24 xe `READY`, 33 tài xế, năng lực 68,9 chuyến một ngày. Lịch đã có trung bình 20,4 chuyến một ngày, ít nhất 18, nhiều nhất 31 (khớp với câu SQL viết riêng). Cần 160 chuyến thêm.
+
+| Kịch bản | Trước: phủ được | Sau: phủ được |
+|---|---|---|
+| Hiện trạng | 160 / 160 | 160 / 160 |
+| Bớt 12 xe | 160 | 160 |
+| Bớt 14 xe | 160 | 145 |
+| Bớt 16 xe | 160 | 119 |
+| Bớt 18 xe | 160 | 29 |
+| Bớt 20 xe (còn 4 xe, 13,1 chuyến một ngày) | **160, "Đủ năng lực"** | **0, thiếu xe** |
+| Bớt 20 tài xế | 160 | 123 |
+| Bớt 25 tài xế | 160 | 0 |
+
+- **Hiện trạng không đổi** vì đội xe thật còn dư nhiều tính theo ngày: 68,9 − 20,4 = 48,5 chuyến.
+- **160 / 160 không có nghĩa là xếp được cả 160.** Cùng lúc đó màn Đề xuất chỉ tìm được xe và tài xế thật cho 38 chuyến. What-if đếm theo ngày nên không thấy xe đang ở bến khác hay bận đúng giờ đó, và mỗi chuyến thêm chỉ tính một lượt. Dùng What-if để so các phương án thêm bớt xe, dùng màn Đề xuất để biết xếp được hay không.
+
 ---
 
 ## 6. Lịch sử
 
 - **2026-12-25:** mở sổ, ghi LD-1…LD-9. Làm code, phát sinh LD-10 và LD-11, chạy thử tới Tết, thêm 5 xe. Chủ dự án test trên DB thật, rồi commit và push. Sửa lại lý do 911 khách bị từ chối (mục 5.2.1) và thời gian đêm đầu (mục 5.4).
 - **2026-12-25 (tối):** rà soát trước báo cáo; chủ dự án duyệt thứ tự sửa. Làm **LD-12** (lỗi #48), đo lại ở mục 5.6. Commit `79f44fe`.
+- **2026-12-26 (đêm):** làm **LD-13** (lỗi #49) và **LD-14** (lỗi #50), đo ở mục 5.7 và 5.8. Commit `50a712e`, `d7bad76`.

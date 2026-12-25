@@ -142,6 +142,10 @@ sau** (`TS:1018-1019`, `:1096-1097`, `:1140-1141`, `:1165-1166`).
 4. **Luật 8 giờ tính theo phần chia**: chuyến dài chia đều cho số người lái, mỗi phần tối đa 8h;
    cộng với giờ của các chuyến **khởi hành cùng ngày lịch**; phụ xe tính 0h. Giờ nền mock
    `totalDrivingHours24h` chỉ cộng khi ngày đó là **hôm nay**.
+   Từ 2026-12-25 (LD-13) còn một luật nữa cho **mọi vai**, kể cả phụ xe: nhận chuyến xong vẫn phải còn
+   **2 ngày nghỉ trong tháng** (`requireRestDays()`, cách đếm ở `RestDayRule`). Chỉ hỏi khi chuyến lấy
+   đi một ngày nghỉ. Ví dụ: tháng 1 có 31 ngày, đã làm 29 ngày thì nhận thêm chuyến vào một trong 29
+   ngày đó được, vào ngày thứ 30 thì không.
 5. **Hai lớp bảo vệ.** Dropdown, API form Tạo và AI lọc trước (lớp không-mời) — nguyên tắc "một
    chiều": lớp mời **không được rộng hơn** validator. Validator là lớp chặn thật duy nhất.
 
@@ -762,7 +766,7 @@ hai luật bảo dưỡng qua validator (grep không thấy "SẮP/QUÁ" hay "QU
 > một giờ, chưa quá hạn và không chạm 90% ngưỡng bảo dưỡng sau chuyến, và số ghế không vượt sức chứa.
 > `validateStaffForTrip` kiểm đủ số tài xế theo thời lượng chia tám, phụ xe cho chuyến trên tám giờ,
 > không ai giữ hai vai, rồi từng người phải đang hoạt động, còn bằng lái vào ngày khởi hành, không trùng
-> lịch với đệm ba mươi phút, và tài xế không vượt tám giờ lái mỗi ngày. Cả bốn lối lưu chuyến đều gọi
+> lịch với đệm ba mươi phút, còn đủ hai ngày nghỉ trong tháng, và tài xế không vượt tám giờ lái mỗi ngày. Cả bốn lối lưu chuyến đều gọi
 > chúng. Ở Phase 3 em thêm hai bản dry-run chỉ bọc validator lại để trả kết quả thay vì ném lỗi, dùng làm
 > cổng xác nhận cuối cho màn gợi ý tăng cường.
 

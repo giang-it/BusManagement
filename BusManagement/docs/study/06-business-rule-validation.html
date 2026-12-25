@@ -364,7 +364,11 @@ kể cả bản dry-run (chủ dự án duyệt, roadmap §9).</li>
 bận khi giao <code>[khởi hành − 30&#39;, đến + 30&#39;]</code>. &quot;Giao&quot; là <strong>giao thật</strong> — chạm đúng mép không tính.</li>
 <li><strong>Luật 8 giờ tính theo phần chia</strong>: chuyến dài chia đều cho số người lái, mỗi phần tối đa 8h;
 cộng với giờ của các chuyến <strong>khởi hành cùng ngày lịch</strong>; phụ xe tính 0h. Giờ nền mock
-<code>totalDrivingHours24h</code> chỉ cộng khi ngày đó là <strong>hôm nay</strong>.</li>
+<code>totalDrivingHours24h</code> chỉ cộng khi ngày đó là <strong>hôm nay</strong>.
+Từ 2026-12-25 (LD-13) còn một luật nữa cho <strong>mọi vai</strong>, kể cả phụ xe: nhận chuyến xong vẫn phải còn
+<strong>2 ngày nghỉ trong tháng</strong> (<code>requireRestDays()</code>, cách đếm ở <code>RestDayRule</code>). Chỉ hỏi khi chuyến lấy
+đi một ngày nghỉ. Ví dụ: tháng 1 có 31 ngày, đã làm 29 ngày thì nhận thêm chuyến vào một trong 29
+ngày đó được, vào ngày thứ 30 thì không.</li>
 <li><strong>Hai lớp bảo vệ.</strong> Dropdown, API form Tạo và AI lọc trước (lớp không-mời) — nguyên tắc &quot;một
 chiều&quot;: lớp mời <strong>không được rộng hơn</strong> validator. Validator là lớp chặn thật duy nhất.</li>
 </ol>
@@ -1808,7 +1812,7 @@ sáu luật của xe — không đang sửa, cờ đang chạy phải có chuy�
 một giờ, chưa quá hạn và không chạm 90% ngưỡng bảo dưỡng sau chuyến, và số ghế không vượt sức chứa.
 <code>validateStaffForTrip</code> kiểm đủ số tài xế theo thời lượng chia tám, phụ xe cho chuyến trên tám giờ,
 không ai giữ hai vai, rồi từng người phải đang hoạt động, còn bằng lái vào ngày khởi hành, không trùng
-lịch với đệm ba mươi phút, và tài xế không vượt tám giờ lái mỗi ngày. Cả bốn lối lưu chuyến đều gọi
+lịch với đệm ba mươi phút, còn đủ hai ngày nghỉ trong tháng, và tài xế không vượt tám giờ lái mỗi ngày. Cả bốn lối lưu chuyến đều gọi
 chúng. Ở Phase 3 em thêm hai bản dry-run chỉ bọc validator lại để trả kết quả thay vì ném lỗi, dùng làm
 cổng xác nhận cuối cho màn gợi ý tăng cường.</p>
 </aside>
