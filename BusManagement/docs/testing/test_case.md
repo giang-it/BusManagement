@@ -1818,6 +1818,37 @@
 //////////////////////////////////////
 ### NHÓM 4.3: THUẬT TOÁN TỰ ĐỘNG PHÂN CÔNG TÀI NGUYÊN (autoAssignResources)
 
+### TC_AI_023 — Job 10 giây chọn xe cho cả vòng đi và về (LD-12, lỗi #48)
+
+- **Mã TC:** TC_AI_023
+- **Tên Kịch Bản:** Xe ở bến nhà, chuyến kế tiếp cũng đi từ bến nhà: vẫn chạy thêm được vì có lượt về
+- **Điều kiện tiên quyết:** Cặp tuyến 2 giờ mỗi lượt. Khung 06:00 của chiều đi (còn 5 ngày) bán 40/40. Xe và tài xế đã có chuyến 18:00 cùng ngày đi từ bến nhà
+- **Các bước thực hiện:**
+  1. Chờ job 10 giây (hoặc gọi `scanAndSuggestExtraTrips()`), mở Chuyến chờ phê duyệt
+  2. Chờ thêm 10 giây
+- **Kết quả mong đợi:**
+  - Hai lượt "Vòng theo vé bán #id": 06:30 đi, 12:00 về, cùng xe, cùng tài xế, số ghế theo xe
+  - Lượt về có gốc và giá của chuyến chính khung 12:00; `forecast_loop_id` của cả hai = id chuyến thêm, `loop_by_scan = 1`
+  - Bước 2: không tạo thêm
+- **Biến thể:** khung đầy đi từ bến xa → xe được đưa tới trước bằng khung 12:00; xe đang đứng sẵn ở bến xa → chỉ một lượt; chuyến kế tiếp của xe đi lúc 12:00 (không kịp về) → đề xuất không có xe; cả vòng vượt mốc 90% km bảo trì → không chọn xe đó; tuyến trên 8 giờ → một lượt, hai tài xế, như trước; nhiều khung đầy cùng lúc → không trùng xe
+- **Tự động hoá:** `TripServiceScanLoopTest`
+
+---
+
+### TC_AI_024 — Vòng của job 10 giây: duyệt, từ chối, quá hạn đều theo cả vòng (LD-12)
+
+- **Mã TC:** TC_AI_024
+- **Điều kiện tiên quyết:** Một vòng "theo vé bán" đang chờ duyệt (TC_AI_023)
+- **Các bước và kết quả mong đợi:**
+  1. Xác nhận một lượt → cả hai lượt `ACTIVE`; khung hết "nóng" nên job không đề xuất nữa
+  2. Hoặc từ chối một lượt → cả hai `CANCELLED`; khung vẫn đầy nên job đề xuất vòng mới (như TC_AI_009)
+  3. Hoặc mở form Sửa một lượt → tuyến, giờ, xe, kíp, trạng thái bị khoá; câu nhắc bảo xác nhận trước rồi đổi
+  4. Hoặc để tới khi lượt đầu qua giờ → job đêm hủy **cả hai** lượt
+  5. Chạy job đêm khi vòng còn chờ → vòng không bị rút; bị từ chối thì khung **không** bị khoá với dự báo
+- **Tự động hoá:** `TripServiceScanLoopTest`, `SimulatedOperationsTest.anExpiredScanLoop_isCancelledWhole_whileAForecastLoopKeepsItsFutureLeg`, `ForecastLoopServiceTest.aScanLoop_isNotManagedByTheForecast_andItsRejectionDoesNotLockTheSlot`
+
+---
+
 ### TC_AI_010 — autoAssignResources: Gán xe tốt nhất (ít km nhất, đúng loại, không bận)
 
 - **Mã TC:** TC_AI_010

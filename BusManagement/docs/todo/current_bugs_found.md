@@ -4162,6 +4162,26 @@ JavaScript. DB thật: `CHECKSUM TABLE` 8 bảng giống hệt trước và sau.
   sang xe 50 chỗ, gõ lại 22 → lưu kèm *"Xe … có 50 chỗ nhưng chuyến chỉ mở bán 22 ghế…"*, lưu lần nữa thì không nhắc; #51909
   (34 vé) không còn được mời xe 22 chỗ.
 
+## Lỗi #48 ghi ngày 2026-12-25 — ĐÃ SỬA cùng ngày (commit `79f44fe`)
+
+### #48 — Job 10 giây đề xuất chuyến tăng cường mà không gán được xe nào
+- **Thấy khi rà soát trước báo cáo:** bản sao DB thật, bán 95% ghế cho 53 khung của 29–31/12. Job tạo 53 chuyến chờ duyệt,
+  **không chuyến nào có xe**. Mô phỏng tới Tết cũng vậy: thấy khung đầy 39 lần, gán được 0 lần.
+- **Gốc:** `createExtraTrip()` gọi `autoAssignResources()` cho **một lượt đi**. Từ LD-1 (lịch 45 ngày), xe nào ở bến nhà cũng
+  có chuyến kế tiếp đi từ bến nhà, nên luật vị trí hai phía (QĐ-23) loại hết. Màn Đề xuất gặp đúng chuyện này ở CM-24 và đã
+  chọn cả vòng từ CT7c; job 10 giây thì chưa. Với lịch 7 ngày, lỗi bị che vì nhiều xe chưa có chuyến kế tiếp.
+- **Ruling (chủ dự án, 2026-12-25):** *"tôi đồng ý thứ tự của bạn. bạn hãy thực hiện A1 trước tiên"*.
+- **✅ Bản sửa (LD-12 trong `long_schedule_decisions.md`):** job chọn một xe và một tài xế cho cả vòng, bằng đúng luật của màn
+  Đề xuất (`LoopChooser`, tách ra dùng chung), và đề xuất cả hai lượt. Không xếp được cả vòng thì vẫn đề xuất, không có xe.
+- **Tự bắt được khi thử:** bản nháp đầu nạp lại lịch của cả đội cho từng khung, nên quét 53 khung mất 200 giây và Admin không
+  thấy gì tới khi quét xong. Nay nạp một lần cho cả lượt quét: dưới 20 giây.
+- **Sửa kèm:** màn Duyệt ghi *"Tất cả phụ xe đều bận hoặc đã đủ 8h"* cho mọi vòng, dù máy không hề tìm phụ xe cho vòng. Nay ghi
+  đúng: vòng chưa có phụ xe, chuyến từ 8 giờ trở xuống không bắt buộc.
+- **Kiểm chứng:** `TripServiceScanLoopTest` (13), thêm một ca ở `ForecastLoopServiceTest` và một ở `SimulatedOperationsTest`. Phá
+  chín điểm của bản sửa trên một bản chép: điểm nào cũng có test đỏ. App thật trên bản sao DB: 11 vòng đủ xe và tài xế, 19/53
+  khung được thêm ghế; xác nhận, từ chối, hủy, xóa, sửa, đổi xe đều theo cả vòng; job đêm không rút vòng này; tổng duyệt 6
+  đêm 0 vi phạm. Chín trang so giữa mã cũ và mã mới: giống hệt.
+
 ## Ruling mới cho #29 (2026-12-18, tối): V3 thay cho luật cũ
 
 Chủ dự án hỏi #29 có thật không và luật đã chốt sáng 18/12 có giải quyết được không. Thử ba tình huống trên bản sao DB

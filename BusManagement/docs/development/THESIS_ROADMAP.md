@@ -2503,9 +2503,19 @@ The project is evolving from a simple Bus Management System into a **thesis-leve
 - **Owner's test, real DB, 2026-12-25:** 45 days × 18 regular trips to 08/02, none without a bus; one counter ticket sold for 02/02 18:00; one forecast loop approved. Then: *"trước tiên commit và push đi"*. Backup taken before the first start: `busmanagement_truoc-bat-lich-45.sql`.
 - **Checked before pushing:** full suite 465 run, 0 failures, 0 errors, 1 skipped; each earlier code commit compiles and passes its own tests; 21 pages and the new list filters driven on a clone of the tested DB, 0 `ERROR` lines, real DB checksums identical.
 - **Why 911 passengers are still refused near Tết (22 buses), corrected in `long_schedule_decisions.md` §5.2.1:** 438 of them on 04/02, where the forecast expected about 150 passengers against 771 simulated and no extra trip was added: the model counts days to mùng 1, not the holiday period.
-- **Open — the 10-second job:** on the 45-day schedule it found a full slot 39 times in the 22-bus run and could assign a bus 0 times. Step 2 of `booking_demo_script.md` expects a proposal that already has a bus; it was rehearsed on the 7-day schedule and must be rehearsed again.
+- **Open — the 10-second job:** on the 45-day schedule it found a full slot 39 times in the 22-bus run and could assign a bus 0 times. Step 2 of `booking_demo_script.md` expects a proposal that already has a bus; it was rehearsed on the 7-day schedule and must be rehearsed again. *(Fixed the same evening — see the next entry.)*
 - **Left out of the commits:** the owner's untracked notes (`*.txt`, `2026-12-18-fix`) and `docs/study/00-toan-canh-luong-van-hanh.*`.
 - **Next:** rehearse the demo on a clone; then CT10 (documents, lessons, defence).
+
+### 2026-12-25 (evening) — Pre-report audit, then defect #48 fixed: the 10-second job staffs the whole round trip (LD-12) — REAL DB UNTOUCHED, COMMITTED `79f44fe` (docs in the commit that follows), NOT PUSHED
+- **Audit** of the whole project before the report. The owner accepted the proposed order: *"tôi đồng ý thứ tự của bạn. bạn hãy thực hiện A1 trước tiên"*. A1 is this entry; the later items (rest days per month, What-if's count of regular trips, smaller texts, test data, documents) are not started.
+- **A1 = defect #48.** On the 45-day schedule the 10-second job never found a bus: it looked for a one-way trip, while every bus at home already has a next trip leaving home. The job now chooses one bus and one driver for the round trip and proposes both legs. The rule is the one the Recommendation page has used since CT7c, moved unchanged into `LoopChooser`. Decisions and details: LD-12 in `long_schedule_decisions.md`.
+- **New nullable column** `trips.loop_by_scan`, so that the nightly job neither withdraws nor counts these loops and a rejection does not lock the slot for the forecast. A loop nobody approves is cancelled whole once its first leg has departed.
+- **Measured on a clone, 53 slots of 29–31/12 sold to 95 %:** proposals with a bus 0 → 11 round trips; full slots that gain seats 0 → 19. Đà Lạt gets none: 6 h each way pushes the return to the next day.
+- **Caught while driving it:** the first draft reloaded the whole fleet's schedule for every slot, 200 s for one scan. It is now loaded once per scan, under 20 s.
+- **Checked:** full suite **480 run, 0 failures, 0 errors, 1 skipped**; nine deliberate breaks each turn a test red; confirm, reject, cancel, delete, edit and bus change driven on the clone; six-night rehearsal 0 violations; nine pages identical between old and new code on the same data; demo steps 1–5 rehearsed; real DB checksums identical.
+- **Not re-measured:** the simulation to Tết (`long_schedule_decisions.md` §5.2) predates this fix.
+- **Next:** A2 and A3 (*"commit đi, sau đó thực hiện A2 và A3"*).
 
 ---
 

@@ -34,6 +34,7 @@ Lịch nghỉ Tết biết trước 1–3 tháng, và nhà xe thật mở bán v
 | LD-9 | **Không** tăng giá vé Tết, **không** thêm tài xế | [CHỐT] bỏ giá Tết |
 | LD-10 | Hai danh sách chuyến mặc định chỉ hiện những ngày gần | [CÁCH CÀI], phát sinh khi làm |
 | LD-11 | Khi thiếu lịch nhiều ngày, job đêm làm **từng ngày một**: xếp lịch ngày đó, mở vòng tăng cường của ngày đó, rồi mới sang ngày kế | [CÁCH CÀI], phát sinh khi chạy thử |
+| LD-12 | Job 10 giây tìm xe và tài xế cho **cả vòng đi và về**, cùng luật với màn Đề xuất (cũ: một lượt đi) | [CHỐT] hướng sửa; chi tiết ở mục LD-12 là [CÁCH CÀI] |
 
 ---
 
@@ -128,6 +129,30 @@ Phần kỹ thuật đi kèm, để máy không chậm:
 - Nút "Tạo lịch" **không** có phần này: nó chỉ tạo chuyến thường lệ. Lần đầu nên để job đêm hoặc nút "Chạy ngay" làm, đừng bấm "Tạo lịch" 46 ngày trước.
 - Code: `NightlyDispatchService.fillDayByDay`, `RegularTimetableService.unplannedDays`, `ForecastLoopService.addLoops`.
 
+### LD-12. Job 10 giây tìm xe cho cả vòng
+
+- **Vấn đề (lỗi #48), thấy khi rà soát trước báo cáo:** trên lịch 45 ngày, job 10 giây đề xuất chuyến mà không gán được xe nào. Thử trên bản sao DB thật ngày 25/12: bán 95% ghế cho 53 khung của 29–31/12, job đề xuất 53 chuyến, **0 chuyến có xe**.
+- **Lý do:** job tìm xe cho **một lượt đi**. Xe đang đứng ở Miền Đông nào cũng có chuyến kế tiếp đi từ Miền Đông. Nếu xe chạy lượt đi rồi nằm lại Vũng Tàu thì nó lỡ chuyến kế tiếp, nên luật vị trí (QĐ-23) loại hết. Màn Đề xuất từng gặp đúng chuyện này và đã sửa ở CT7c (CM-24).
+- **Cách sửa:** chọn **cả vòng một lần**, một xe và một tài xế. Ví dụ khung Miền Đông → Vũng Tàu 06:00 ngày 30/12 đầy vé: xe chạy thêm lúc 06:30, về bằng khung 12:00 của Vũng Tàu, tới Miền Đông 14:00, kịp chuyến 18:00 đã xếp sẵn.
+- Khung đầy đi từ **bến xa** thì ngược lại: xe chạy từ bến nhà tới trước bằng khung muộn nhất còn kịp, rồi chạy chuyến thêm. Xe đang đứng sẵn ở bến xa thì chỉ cần một lượt, như trước.
+
+**Giữ nguyên:** khi nào đề xuất (đầy trên 90% ghế, còn ít nhất 72 giờ, mở bán đủ 48 giờ hoặc đầy từ 95%), chuyến thêm chạy sau giờ khung 30 phút, và Admin luôn là người duyệt.
+
+**Chi tiết chọn khi làm [CÁCH CÀI]:**
+
+1. Lượt đi kèm là một chuyến tăng cường thật của khung chiều ngược: chạy đúng giờ khung, bán đúng giá của khung đó, số ghế theo xe.
+2. Hai lượt nối với nhau như vòng dự báo, nên mọi luật "cả vòng" có sẵn áp dụng luôn: xác nhận, từ chối, hủy, xóa đều theo cả vòng; đổi xe một lượt thì được nhắc đổi lượt kia.
+3. Không xếp được cả vòng thì đề xuất chuyến **không có xe** để Admin phân công tay. Không chạy một chiều rồi để xe nằm lại bến xa.
+4. Vòng này sinh ra từ vé bán thật, nên **không xét lãi** và job đêm **không giữ, không rút** nó theo dự báo. Cột `trips.loop_by_scan` để phân biệt.
+5. Không ai duyệt tới lúc lượt đầu khởi hành thì job đêm hủy **cả vòng**.
+6. Admin từ chối mà khung vẫn đầy thì job đề xuất lại (luật cũ, TC_AI_009). Muốn người khác lái thì xác nhận trước, rồi đổi ở form Sửa.
+7. Vòng không có phụ xe, như vòng dự báo: tuyến từ 8 giờ trở xuống không bắt buộc.
+8. Tuyến không có chiều ngược, hoặc dài trên 8 giờ (cần hai tài xế), vẫn tìm xe cho một lượt như trước.
+
+**Kết quả đo:** mục 5.6.
+
+- Code: `LoopChooser` (luật chọn vòng, tách từ `RecommendationService` để dùng chung), `TripService.assignExtra`, `saveExtra`, `cancelExpiredPending`.
+
 ---
 
 ## 4. Kế hoạch
@@ -187,7 +212,7 @@ Tỉ lệ của 28/01–05/02 tính trên 6.307 khách; hai cột sau tính trê
 | 05/02 | 171 | 0 | 0 |
 
 1. **Dự báo đoán sai ngày 04/02.** Mô hình chỉ biết "còn mấy ngày tới mùng 1", không biết lịch nghỉ từng năm (hướng phát triển đã ghi ở `forecast_decisions.md`). Các năm trước, 2 ngày trước mùng 1 đã vắng; năm 2027 đó lại là ngày nghỉ đầu tiên. Dự báo cho khoảng 150 khách (xem ngày 14/01, ở một lần chạy thử trước đó), bộ mô phỏng cho 771, nên không có lượt tăng cường nào.
-2. **Job 10 giây thấy khung đầy nhưng không gán được xe:** 39 lần thấy, 0 lần gán được (17 xe: 60 lần, 0 lần). Nó tìm xe cho **một lượt đi**, mà xe đang đứng ở Miền Đông nào cũng có chuyến kế tiếp đi từ Miền Đông, nên luật vị trí loại hết. Lần chạy thử không phân công tay các chuyến đó; ngoài đời Admin phân công tay được, vì với người thì luật vị trí chỉ nhắc, không chặn.
+2. **Job 10 giây thấy khung đầy nhưng không gán được xe:** 39 lần thấy, 0 lần gán được (17 xe: 60 lần, 0 lần). Nó tìm xe cho **một lượt đi**, mà xe đang đứng ở Miền Đông nào cũng có chuyến kế tiếp đi từ Miền Đông, nên luật vị trí loại hết. Lần chạy thử không phân công tay các chuyến đó; ngoài đời Admin phân công tay được, vì với người thì luật vị trí chỉ nhắc, không chặn. *(Đã sửa bằng LD-12, cùng ngày; các số ở mục 5.2 đo **trước** bản sửa này.)*
 3. **Thiếu xe đúng chỗ, đúng giờ.** Tính nhanh cho sáu khung 03–04/02, xe đứng ở Miền Đông: tuyến Đà Lạt không có xe 40 chỗ nào đi–về kịp chuyến kế; tuyến Cần Thơ có xe kịp giờ nhưng đều chạm mốc km bảo trì.
 
 Khách mô phỏng bị từ chối thì bỏ đi, không đổi sang giờ hay ngày khác, nên con số này nghiêng về phía xấu.
@@ -213,10 +238,29 @@ Các trang khác vẫn dùng được trong lúc job chạy. Riêng nút "Chạy
 
 ### 5.5. Test tự động
 
-Toàn bộ: **465 ca, 0 lỗi, 1 bỏ qua** (ca tổng duyệt nhiều đêm, chỉ chạy khi yêu cầu).
+Toàn bộ: **465 ca, 0 lỗi, 1 bỏ qua** (ca tổng duyệt nhiều đêm, chỉ chạy khi yêu cầu). Sau LD-12: **480 ca, 0 lỗi, 1 bỏ qua**.
+
+### 5.6. Job 10 giây trước và sau LD-12
+
+Bản sao DB thật ngày 25/12/2026, job đêm tắt. Bán vé quầy tới 95% ghế cho 53 khung của 29–31/12 (mọi khung chưa có chuyến tăng cường), rồi chờ job.
+
+| | Trước | Sau |
+|---|---|---|
+| Vòng có đủ xe và tài xế | 0 | **11** |
+| Khung đầy được thêm ghế | 0 / 53 | **19 / 53** (11 khung có chuyến thêm, 8 khung chiều ngược được lượt đi kèm phục vụ) |
+| Chuyến chờ Admin phân công tay | 53 | 34 |
+
+- **Vì sao chưa phải 53/53:** 53 khung cùng đầy trong ba ngày là tình huống nặng nhất, và mỗi vòng giữ một xe. 10 vòng là Miền Đông – Vũng Tàu (mỗi lượt 2 giờ), 1 vòng là Miền Đông – Cần Thơ.
+- **Đà Lạt không có vòng nào:** mỗi lượt 6 giờ, tài xế lái tối đa 8 giờ một ngày, nên lượt về phải sang hôm sau. Không xe nào trống lâu như vậy.
+- **Bán đầy từng khung một** (như lúc demo), 6 khung trên ba cặp tuyến: 5 khung có xe, sau 9–13 giây; khung không có xe là Đà Lạt.
+- **Sát Tết thì giúp ít**, vì xe đã kín lịch. Mô phỏng tới Tết (mục 5.2) chưa chạy lại với LD-12.
+- **Thời gian:** cả lượt quét 53 khung dưới 20 giây. Không có khung nào mới thì job không nạp lịch, nên không chậm thêm.
+- **Đúng luật:** phép kiểm SQL riêng trên bản sao, 0 vi phạm ở mọi vòng mới: trùng xe, trùng người, sai bến, ngày bảo trì, quá 8 giờ lái, ghế khác sức chứa.
+- **Màn khác không đổi:** chín trang (Đề xuất, What-if, Kế hoạch cặp tuyến, Dự báo, Bảng điều khiển…) giống hệt từng chữ giữa mã cũ và mã mới trên cùng dữ liệu.
 
 ---
 
 ## 6. Lịch sử
 
 - **2026-12-25:** mở sổ, ghi LD-1…LD-9. Làm code, phát sinh LD-10 và LD-11, chạy thử tới Tết, thêm 5 xe. Chủ dự án test trên DB thật, rồi commit và push. Sửa lại lý do 911 khách bị từ chối (mục 5.2.1) và thời gian đêm đầu (mục 5.4).
+- **2026-12-25 (tối):** rà soát trước báo cáo; chủ dự án duyệt thứ tự sửa. Làm **LD-12** (lỗi #48), đo lại ở mục 5.6. Commit `79f44fe`.

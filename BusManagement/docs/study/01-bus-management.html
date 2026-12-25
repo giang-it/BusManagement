@@ -398,7 +398,7 @@ tắt kiểm tra khóa ngoại, service là lớp chặn duy nhất.</li>
 <li><strong>Bến nhà là bắt buộc</strong> (QĐ-23, CM-12; thêm ở CT5a ngày 2026-11-17):<ul>
 <li>Form có ô &quot;Bến Nhà&quot; (<code>required</code>). <code>validate()</code> cũng từ chối khi trống, cả lúc tạo lẫn lúc sửa.</li>
 <li>Vị trí của xe = bến cuối của chuyến gần nhất; chưa chạy chuyến nào thì là bến nhà (<code>LocationRule</code>).</li>
-<li>Từ CT5b (2026-11-17) vị trí được <strong>dùng</strong>. Máy (job 10 giây, màn Đề xuất) chỉ chọn xe đang đứng ở bến xuất phát và có chuyến kế tiếp đi từ bến tới (<code>TripService.java:327</code>). Ô chọn tay (Duyệt, Sửa, Tạo) vẫn mời mọi xe hợp lệ, xe đúng bến lên đầu, xe khác ghi &quot;⚠ đang ở …&quot;. Validator không chặn theo vị trí.</li>
+<li>Từ CT5b (2026-11-17) vị trí được <strong>dùng</strong>. Máy (job 10 giây, màn Đề xuất) chỉ chọn xe đang đứng ở bến xuất phát và có chuyến kế tiếp đi từ bến tới — với vòng đi và về thì &quot;bến tới&quot; là bến cuối của cả vòng (<code>TripService.java:327</code>). Ô chọn tay (Duyệt, Sửa, Tạo) vẫn mời mọi xe hợp lệ, xe đúng bến lên đầu, xe khác ghi &quot;⚠ đang ở …&quot;. Validator không chặn theo vị trí.</li>
 <li>Trên DB thật, cả 20 xe có bến nhà Miền Đông.</li>
 </ul>
 </li>

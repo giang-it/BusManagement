@@ -128,8 +128,8 @@ for Phase 9 P9-4 (2026-12-02): without refusal rows the four forecast-driven pag
 it, `./mvnw -o test -Dtest=NightRehearsalTest -Drehearsal=true` shifts the clock — four nights from tomorrow, three
 nights off, a catch-up, one more night — calling the nightly job's customer, closing and timetable steps, and checks
 every slot after each night (prints `REHEARSAL` lines; 0 violations expected). It writes to the clone, so re-clone
-before each run. The 10-second job still runs on the real clock meanwhile and may add a few crew-less pending extras:
-an artefact of the shifted clock. The forecast loops are not part of it.
+before each run. The 10-second job still runs on the real clock meanwhile and may add a few pending extras
+(since LD-12, 2026-12-25, also whole round trips with a bus): an artefact of the shifted clock. The forecast loops are not part of it.
 
 **Reading `docs/development/route_pairs_research/ct3_check_new_history.sql` on live data:** it was written for the
 generated history. Since the regular timetable (CT6) a driver also rides as assistant or co-driver, so its

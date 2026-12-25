@@ -236,7 +236,8 @@
 6. **Job 10 giây chỉ lo phần bất ngờ:**
    - chỉ thêm chuyến khi vé thật > 90% **tổng ghế của mọi chuyến trong khung**;
    - không lấy chuyến tăng cường làm chuyến gốc, để hết chuyện nối chuỗi +30 phút;
-   - giữ nguyên các điều kiện 72 giờ, 48 giờ, 95%.
+   - giữ nguyên các điều kiện 72 giờ, 48 giờ, 95%;
+   - *(thêm 2026-12-25)* tìm xe và tài xế cho **cả vòng đi và về**, không phải một lượt đi — LD-12 trong `long_schedule_decisions.md`.
 7. **Thay hai quyết định cũ:**
    - "màn Đề xuất chỉ đọc, không tạo chuyến" (`RecommendationService.java:84`, Phase 7, QĐ-17);
    - Non-Goal §4 "No daily cron job" (`THESIS_ROADMAP.md:53`). Dòng đó tự ghi rằng thêm bộ hẹn giờ là quyết định riêng của chủ dự án. Sửa câu chữ §4 khi làm CT8, có chủ dự án duyệt.
@@ -524,7 +525,7 @@
   - **Mở và đóng ngay:** CM-29 (G1), CM-30 (W-b), CM-31 (7 ngày), CM-32 (ghép đôi tăng lãi nhiều nhất trước).
   - **Sửa QĐ-25 cho 3 cặp ngắn:** nhìn trước 7 ngày thay vì 35 (CM-31); bỏ luật "gọi xe về khi bến nhà thiếu xe cho chuyến thường lệ" và "xe tới trước về trước" — với G1 job đêm làm lịch thường lệ trước, vòng giữ chỉ dùng xe còn rảnh, và mỗi xe giữ đã biết lượt về của nó. Giữ: "chỉ thiếu xe cho chuyến tăng cường thì bỏ chuyến đó", "tính theo số ghế thật".
   - **QĐ-26, P6 (kíp lái ở lại cùng xe):** không thêm luật khoá. Luật vị trí hai phía (CT5b) đã không cho máy chèn chuyến nào vào khoảng chờ; người chọn tay vẫn được (CM-5 cách B). Khoá bằng test.
-  - **Để ngoài CT9:** chuyến của job 10 giây (không có lượt về) vẫn để xe ở bến xa như trước.
+  - **Để ngoài CT9:** chuyến của job 10 giây (không có lượt về) vẫn để xe ở bến xa như trước. *(Từ 2026-12-25 nó có lượt về: LD-12.)*
   - **Từ chối một vòng giữ:** cả hai khung không được đề xuất lại.
   - **Mô phỏng cho luận văn:** một script Python chỉ đọc DB, xuất bảng vào phụ lục.
   - **Chia việc:** CT9a (tiền chờ, ghép thẻ, màn Đề xuất, What-if) → CT9b (job đêm, Hàng chờ duyệt, trang Kế hoạch cặp tuyến) → CT9c (mô phỏng).

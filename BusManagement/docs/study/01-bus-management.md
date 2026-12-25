@@ -165,7 +165,7 @@ stateDiagram-v2
 6. **Bến nhà là bắt buộc** (QĐ-23, CM-12; thêm ở CT5a ngày 2026-11-17):
    - Form có ô "Bến Nhà" (`required`). `validate()` cũng từ chối khi trống, cả lúc tạo lẫn lúc sửa.
    - Vị trí của xe = bến cuối của chuyến gần nhất; chưa chạy chuyến nào thì là bến nhà (`LocationRule`).
-   - Từ CT5b (2026-11-17) vị trí được **dùng**. Máy (job 10 giây, màn Đề xuất) chỉ chọn xe đang đứng ở bến xuất phát và có chuyến kế tiếp đi từ bến tới (`TripService.java:327`). Ô chọn tay (Duyệt, Sửa, Tạo) vẫn mời mọi xe hợp lệ, xe đúng bến lên đầu, xe khác ghi "⚠ đang ở …". Validator không chặn theo vị trí.
+   - Từ CT5b (2026-11-17) vị trí được **dùng**. Máy (job 10 giây, màn Đề xuất) chỉ chọn xe đang đứng ở bến xuất phát và có chuyến kế tiếp đi từ bến tới — với vòng đi và về thì "bến tới" là bến cuối của cả vòng (`TripService.java:327`). Ô chọn tay (Duyệt, Sửa, Tạo) vẫn mời mọi xe hợp lệ, xe đúng bến lên đầu, xe khác ghi "⚠ đang ở …". Validator không chặn theo vị trí.
    - Trên DB thật, cả 20 xe có bến nhà Miền Đông.
 7. **Ngày bảo trì dự kiến** (CT7d, CM-25, 2026-11-23): cột `planned_maintenance_date`, ở cuối `Bus.java`.
    - Chỉ Lịch thường lệ đặt, khi xe sắp chạm mốc 90% theo các chuyến đã xếp; màn này chỉ hiển thị ("🔧 Bảo trì dự kiến dd/MM/yyyy" dưới cột cảnh báo, khung xanh trên form sửa).

@@ -232,8 +232,8 @@ buộc: Xe … sẽ SẮP/QUÁ ngưỡng bảo trì (5000km) sau chuyến này�
 </tr>
 <tr>
 <td>Người gọi (dry-run)</td>
-<td><code>…/service/RecommendationService.java:520-530</code> (gọi ở <code>:376</code> cho từng lượt của vòng — CT7c)</td>
-<td>Cổng xác nhận cuối của thẻ gợi ý</td>
+<td><code>…/service/LoopChooser.java</code> <code>gate()</code> (từ LD-12, 2026-12-25; gọi cho từng lượt của vòng bởi <code>RecommendationService</code> và job 10 giây <code>TripService.assignExtra</code>)</td>
+<td>Cổng xác nhận cuối của thẻ gợi ý và của vòng do job 10 giây xếp</td>
 </tr>
 <tr>
 <td>Test</td>
@@ -289,7 +289,7 @@ buộc: Xe … sẽ SẮP/QUÁ ngưỡng bảo trì (5000km) sau chuyến này�
 <td><code>/admin/analytics/recommendation</code></td>
 <td><code>RecommendationController</code> <code>:35-38</code></td>
 <td>menu Analytics (Bài 17)</td>
-<td><code>buildRecommendations()</code> → <code>buildCard()</code> → <strong>hai bản dry-run</strong> (<code>RecommendationService.java:524</code>, <code>:528</code>)</td>
+<td><code>buildRecommendations()</code> → <code>buildCard()</code> → <strong>hai bản dry-run</strong> (<code>LoopChooser.gate()</code>)</td>
 <td>thẻ <code>RECOMMENDED</code> (màn ghi &quot;Đủ điều kiện&quot;) hoặc <code>STALE</code> kèm lý do (<code>recommendation.html:218</code>, <code>:283</code>)</td>
 </tr>
 <tr>
@@ -305,7 +305,7 @@ buộc: Xe … sẽ SẮP/QUÁ ngưỡng bảo trì (5000km) sau chuyến này�
 <td>—</td>
 <td><code>TS.scanAndSuggestExtraTrips()</code> <code>:76-78</code></td>
 <td>job 10 giây (Bài 08)</td>
-<td>AI chọn bằng <code>findBestAvailableBus/Driver</code> — <strong>không</strong> gọi validator; validator chạy lại lúc Admin xác nhận</td>
+<td>Từ LD-12 (2026-12-25): chọn xe và tài xế cho <strong>cả vòng</strong> bằng <code>LoopChooser</code>, mỗi lượt qua <strong>hai bản dry-run</strong>; chuyến một lượt vẫn chọn bằng <code>findBestAvailableBus/Driver</code>, không gọi validator. Validator chạy lại lúc Admin xác nhận</td>
 <td>chuyến <code>PENDING_APPROVAL</code></td>
 </tr>
 </tbody></table></div>
@@ -1095,9 +1095,10 @@ trả JSON <code>buses</code>/<code>drivers</code>/<code>assistants</code> → J
 <li><strong>Dropdown màn Duyệt / Sửa</strong> — <code>getAvailableBusesForTrip</code>, <code>…DriversForTrip</code>, <code>…AssistantsForTrip</code>
 (<code>TS:1576-1658</code>), có <code>excludeTripId = tripId</code>. Màn Sửa <strong>cưỡng bức thêm</strong> xe đang gán vào danh sách
 dù nó không còn hợp lệ (<code>ATM:314-318</code>) — để Admin thấy mình đang dùng xe nào. Từ 🟣#3 (2026-12-18) ô người của màn Sửa cũng dùng hai danh sách này, cộng người đang giữ đúng vai đó (<code>withAssigned</code>, <code>ATM:327-331</code>); trước đó nó đổ mọi hồ sơ tài xế, kể cả người bị khoá. Từ lỗi #47 (2026-12-23) danh sách xe bỏ xe ít chỗ hơn số vé đã bán.</li>
-<li><strong>AI tự phân công</strong> — <code>@Scheduled</code> → <code>createExtraTrip()</code> → <code>autoAssignResources()</code> →
+<li><strong>AI tự phân công</strong> — từ LD-12 (2026-12-25), job 10 giây chọn cả vòng đi và về bằng <code>LoopChooser</code>, và mỗi lượt qua cổng
+dry-run. Chuyến chỉ có một lượt thì vẫn: <code>@Scheduled</code> → <code>createExtraTrip()</code> → <code>autoAssignResources()</code> →
 <code>findBestAvailableBus()</code> <code>TS:308-332</code> (xe <code>READY</code>, không bận, không chạm ngưỡng bảo dưỡng; đúng loại
-tuyến xếp trước, rồi ít km nhất) và <code>findBestAvailableDriver()</code> <code>:472-523</code> (ưu tiên bằng còn hạn<aside class="callout"><p>7 ngày, ít giờ lái nhất). AI <strong>không</strong> gọi validator; validator chạy khi Admin xác nhận (Bài 08).</p>
+tuyến xếp trước, rồi ít km nhất) và <code>findBestAvailableDriver()</code> <code>:472-523</code> (ưu tiên bằng còn hạn<aside class="callout"><p>7 ngày, ít giờ lái nhất). Nhánh một lượt này <strong>không</strong> gọi validator; validator chạy khi Admin xác nhận (Bài 08).</p>
 </aside>
 </li>
 </ul>

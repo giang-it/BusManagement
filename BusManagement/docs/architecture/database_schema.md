@@ -204,6 +204,8 @@ Core transactional entity representing a scheduled bus dispatch.
 - `ManyToOne` → `routes`, `buses`, `drivers` (main driver), `drivers` (assistant), `trips` (self-reference)
 - `ManyToMany` → `drivers` via join table `trip_co_drivers`
 
+**Round-trip columns:** `forecast_loop_id` (nullable) links the legs of one round trip: the extra trip holds its own id, the other leg holds the extra trip's id. `forecast_loop_hold` (nullable) marks a held loop (CT9). `loop_by_scan` (`Boolean`, nullable, LD-12, 2026-12-25) is `true` when the 10-second job made the loop from sold tickets; `NULL` means the nightly job made it from the forecast, or the trip is in no loop. The nightly job never keeps, withdraws or counts loops with `loop_by_scan = true`. Added by `ddl-auto=update`; no existing row changes.
+
 Index `idx_trips_forecast_loop (forecast_loop_id)` (LD-10, 2026-12-25): the trip list and the approval screens look a loop up by its id; without it the list read the whole table once per loop.
 
 **Soft Delete:**

@@ -14,7 +14,7 @@ Every `Trip` holds a `TripStatus` field that progresses through a defined set of
 
 ### `PENDING_APPROVAL`
 - **Meaning:** Created by the AI scheduler, awaiting administrator review.
-- **When entered:** `createExtraTrip()` in the scheduled job; and, since route pairs CT6 (2026-11-19), `RegularTimetableService.generate()` for a **regular** slot that no bus or crew standing at the start could be found for (CM-17) — such a trip is not an extra trip (`isExtraTrip = false`, no `originalTrip`) and carries no resources. Both are new rows, so neither is a transition.
+- **When entered:** `createExtraTrip()` in the scheduled job, which since LD-12 (2026-12-25) also creates the companion leg of the round trip; and, since route pairs CT6 (2026-11-19), `RegularTimetableService.generate()` for a **regular** slot that no bus or crew standing at the start could be found for (CM-17) — such a trip is not an extra trip (`isExtraTrip = false`, no `originalTrip`) and carries no resources. Both are new rows, so neither is a transition.
 - **Side effects on entry:** None. Resources may be unassigned if AI could not allocate them.
 
 ### `ACTIVE`
@@ -185,7 +185,9 @@ The scheduler does **not** change existing trip statuses. It creates new `Trip` 
 2. `isHotTrip(trip)` — check occupancy > 90%, departure in future, ≥72 h lead time, ≥48 h on sale (waived at ≥95%).
 3. `hasAlreadySuggested(trip)` — skip if an extra trip already exists for this `originalTrip` in a blocking status.
 4. `createExtraTrip(trip)` — build new `Trip` (status=`PENDING_APPROVAL`, `isExtraTrip=true`, departure+30 min).
-5. `autoAssignResources(extraTrip)` — try to assign bus + crew. Save regardless of success.
+5. `assignExtra(extraTrip)` — choose one bus and one driver for the whole round trip (LD-12, 2026-12-25; one-leg trips still use `autoAssignResources`). Save regardless of success; when a round trip was found, its companion leg is saved too, also `PENDING_APPROVAL`, linked by `forecast_loop_id` and marked `loop_by_scan`.
+
+The two legs share every transition out of `PENDING_APPROVAL`: confirming, rejecting or cancelling one does the same to the other. If nobody approves before the first leg departs, the nightly job cancels both (`TripService.cancelExpiredPending`).
 
 ### 6.1. Duplicate-Suggestion Prevention (`hasAlreadySuggested`)
 

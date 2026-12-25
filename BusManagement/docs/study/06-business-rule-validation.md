@@ -59,7 +59,7 @@ buộc: Xe … sẽ SẮP/QUÁ ngưỡng bảo trì (5000km) sau chuyến này�
 | Entity | `…/domain/Bus.java:42-76`; `…/domain/Driver.java:47-61` | `getKmSinceLastMaintenance()`, `needsMaintenance()`, `isNearMaintenance(km)`; `isLicenseValid(LocalDate)` |
 | Lớp "không-mời" | `TS:1576-1778` (dropdown), `:308-332` + `:472-523` (AI), `TripRestController.java:47-88` (API form Tạo) | Lọc trước những gì validator sẽ từ chối |
 | Người gọi (throw) | `TS:1018-1019`, `:1096-1097`, `:1140-1141`, `:1165-1166` | `confirmAutoAssignedTrip`, `approveTrip`, `createManualTrip`, `updateManualTrip` |
-| Người gọi (dry-run) | `…/service/RecommendationService.java:520-530` (gọi ở `:376` cho từng lượt của vòng — CT7c) | Cổng xác nhận cuối của thẻ gợi ý |
+| Người gọi (dry-run) | `…/service/LoopChooser.java` `gate()` (từ LD-12, 2026-12-25; gọi cho từng lượt của vòng bởi `RecommendationService` và job 10 giây `TripService.assignExtra`) | Cổng xác nhận cuối của thẻ gợi ý và của vòng do job 10 giây xếp |
 | Test | `test/service/TripServiceValidationDryRunTest.java` (12), `TripServiceSeatCapacityTest` (9), `TripServiceDriverShareTest` (9), `TripServiceAssistantAvailabilityTest` (4), `TripServiceAvailabilityContextTest` (4) | §9.4 |
 
 ### 2.2. Bảng endpoint — đủ mọi điểm bắt đầu
@@ -73,9 +73,9 @@ Validator không có endpoint riêng. Đây là mọi lối **dẫn tới** nó.
 | POST | `/admin/trip-management/trips/update` | `ATM.updateTrip()` `:419-556` | nút Lưu ở `trip-edit-form.html` (Bài 07) | `updateManualTrip()` → cả hai, `excludeTripId = id chuyến` (`TS:1165-1166`) | lỗi: redirect form sửa + "Lỗi: …" |
 | POST | `/admin/trips/approve` | `ATC.processManualApproval()` `:166-201` | MANUAL MODE ở `approve-form.html` (Bài 09) | `approveTrip()` → cả hai, `excludeTripId = tripId` (`TS:1096-1097`) | lỗi: `catch (IllegalArgumentException)` → "⛔ Vi phạm ràng buộc: …" → `/admin/trips/approve/{id}` |
 | POST | `/admin/trips/confirm` | `ATC.confirmAutoAssigned()` `:135-156` | nút Xác nhận AUTO MODE (Bài 09) | `confirmAutoAssignedTrip()` → cả hai (`TS:1018-1019`) | lỗi validator: `catch (Exception)` → "Lỗi xác nhận: …" → `/admin/trips/approve/{id}` |
-| GET | `/admin/analytics/recommendation` | `RecommendationController` `:35-38` | menu Analytics (Bài 17) | `buildRecommendations()` → `buildCard()` → **hai bản dry-run** (`RecommendationService.java:524`, `:528`) | thẻ `RECOMMENDED` (màn ghi "Đủ điều kiện") hoặc `STALE` kèm lý do (`recommendation.html:218`, `:283`) |
+| GET | `/admin/analytics/recommendation` | `RecommendationController` `:35-38` | menu Analytics (Bài 17) | `buildRecommendations()` → `buildCard()` → **hai bản dry-run** (`LoopChooser.gate()`) | thẻ `RECOMMENDED` (màn ghi "Đủ điều kiện") hoặc `STALE` kèm lý do (`recommendation.html:218`, `:283`) |
 | GET (`fetch`) | `/api/admin/trips/available-resources` | `TripRestController.getAvailableResources()` `:47-86` | JS form Tạo (`trip-create-form.html:482-484`) | 3 bộ lọc `…ForTimeRange` — **lớp không-mời**, không gọi validator | JSON `buses`, `drivers`, `assistants` |
-| `@Scheduled` | — | `TS.scanAndSuggestExtraTrips()` `:76-78` | job 10 giây (Bài 08) | AI chọn bằng `findBestAvailableBus/Driver` — **không** gọi validator; validator chạy lại lúc Admin xác nhận | chuyến `PENDING_APPROVAL` |
+| `@Scheduled` | — | `TS.scanAndSuggestExtraTrips()` `:76-78` | job 10 giây (Bài 08) | Từ LD-12 (2026-12-25): chọn xe và tài xế cho **cả vòng** bằng `LoopChooser`, mỗi lượt qua **hai bản dry-run**; chuyến một lượt vẫn chọn bằng `findBestAvailableBus/Driver`, không gọi validator. Validator chạy lại lúc Admin xác nhận | chuyến `PENDING_APPROVAL` |
 
 ### 2.3. Sơ đồ toàn cảnh
 
@@ -467,10 +467,11 @@ cho chuyến sau ngày bảo trì dự kiến), **không** phải đồng hồ t
 - **Dropdown màn Duyệt / Sửa** — `getAvailableBusesForTrip`, `…DriversForTrip`, `…AssistantsForTrip`
   (`TS:1576-1658`), có `excludeTripId = tripId`. Màn Sửa **cưỡng bức thêm** xe đang gán vào danh sách
   dù nó không còn hợp lệ (`ATM:314-318`) — để Admin thấy mình đang dùng xe nào. Từ 🟣#3 (2026-12-18) ô người của màn Sửa cũng dùng hai danh sách này, cộng người đang giữ đúng vai đó (`withAssigned`, `ATM:327-331`); trước đó nó đổ mọi hồ sơ tài xế, kể cả người bị khoá. Từ lỗi #47 (2026-12-23) danh sách xe bỏ xe ít chỗ hơn số vé đã bán.
-- **AI tự phân công** — `@Scheduled` → `createExtraTrip()` → `autoAssignResources()` →
+- **AI tự phân công** — từ LD-12 (2026-12-25), job 10 giây chọn cả vòng đi và về bằng `LoopChooser`, và mỗi lượt qua cổng
+  dry-run. Chuyến chỉ có một lượt thì vẫn: `@Scheduled` → `createExtraTrip()` → `autoAssignResources()` →
   `findBestAvailableBus()` `TS:308-332` (xe `READY`, không bận, không chạm ngưỡng bảo dưỡng; đúng loại
   tuyến xếp trước, rồi ít km nhất) và `findBestAvailableDriver()` `:472-523` (ưu tiên bằng còn hạn
-  > 7 ngày, ít giờ lái nhất). AI **không** gọi validator; validator chạy khi Admin xác nhận (Bài 08).
+  > 7 ngày, ít giờ lái nhất). Nhánh một lượt này **không** gọi validator; validator chạy khi Admin xác nhận (Bài 08).
 
 ---
 

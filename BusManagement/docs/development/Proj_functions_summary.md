@@ -212,10 +212,18 @@ Không có chức năng sửa/xóa/list user nào khác trong code.
 - Departure mới = departure gốc + 30 phút.
 - Arrival mới = departure mới + `route.estimatedDuration` (phút; fallback 240 phút nếu null).
 - Trip mới: copy `route`, `price` từ gốc; `status = PENDING_APPROVAL`; `isExtraTrip = true`; `originalTrip` = trip gốc. `totalSeats` chỉ **tạm** chép từ gốc.
-- Gọi `autoAssignResources(extraTrip)` (mục 7.5) — nếu thành công gán bus/driver/assistant/coDrivers vào trip mới **và đặt `totalSeats` = sức chứa của xe được gán** (`busType.capacity`; lỗi #22, 2026-09-19 — trước đây chép nguyên số ghế của chuyến gốc, vốn là số Admin gõ tay, nên đã sinh chuyến bán 40 ghế trên xe 22 chỗ); nếu fail, log lý do, giữ số ghế của gốc làm chỗ trống (`approveTrip()` đặt lại theo sức chứa xe Admin chọn — mục #26, 2026-09-24), **vẫn save trip** (ở trạng thái `PENDING_APPROVAL` không có resource — chờ Admin xử lý thủ công qua `AdminTripController`).
+- Gọi `assignExtra(extraTrip, ctx)` (mục 7.4b, LD-12; trước 2026-12-25 là `autoAssignResources(extraTrip)`) — nếu thành công gán bus/driver/assistant/coDrivers vào trip mới **và đặt `totalSeats` = sức chứa của xe được gán** (`busType.capacity`; lỗi #22, 2026-09-19 — trước đây chép nguyên số ghế của chuyến gốc, vốn là số Admin gõ tay, nên đã sinh chuyến bán 40 ghế trên xe 22 chỗ); nếu fail, log lý do, giữ số ghế của gốc làm chỗ trống (`approveTrip()` đặt lại theo sức chứa xe Admin chọn — mục #26, 2026-09-24), **vẫn save trip** (ở trạng thái `PENDING_APPROVAL` không có resource — chờ Admin xử lý thủ công qua `AdminTripController`).
+
+### 7.4b. Cả vòng đi và về — LD-12 (2026-12-25, lỗi #48), cuối lớp `TripService`
+- `buildScanContext(slots)`: nạp lịch của cả đội **một lần cho mỗi lượt quét**, chỉ khi có khung cần chuyến thêm. Chuyến vừa lưu có xe thì được giữ chỗ (`ctx.reserve`), nên khung sau không chọn trùng.
+- `assignExtra(extra, ctx)`: tuyến có đúng một tuyến chiều ngược và mỗi lượt ≤ 8 giờ → `LoopChooser.choose(...)` chọn một xe, một tài xế cho cả vòng, rồi mỗi lượt qua cổng dry-run (`LoopChooser.gate`). Không xếp được → chuyến không có xe. Vòng một lượt (xe đứng sẵn ở bến xa) và các tuyến còn lại → `autoAssignResources` (mục 7.5).
+- `saveExtra(extra, result, ctx)`: lưu chuyến thêm; có lượt đi kèm thì lưu nó (`PENDING_APPROVAL`, tăng cường, gốc và giá theo chuyến chính của khung chiều ngược), nối hai lượt bằng `forecastLoopId` = id chuyến thêm và đánh dấu `loopByScan = true`.
+- `cancelExpiredPending(tripId)`: job đêm gọi cho chuyến chờ duyệt đã qua giờ; vòng của job 10 giây thì hủy cả vòng.
+- `LoopChooser` (package-private): `choose`, `gate`, `candidate`, `homeStations` — tách nguyên từ `RecommendationService`, nay màn Đề xuất, job đêm và job 10 giây dùng chung. Không có luật riêng: xe, tài xế vẫn do `TripService.selectLoop` / `selectBestAvailable…` chọn.
+- `Trip.isScanLoop()`, `Trip.getLoopLabel()`: "vòng theo vé bán #id" hoặc "vòng dự báo #id".
 
 ### 7.5. `autoAssignResources(trip, ctx)` — Thuật toán AI trung tâm
-*(Tham số `ctx` thêm ở CT6, 2026-11-19: job 10 giây truyền `null` — mọi phép kiểm hỏi DB, y như trước; lịch thường lệ (§20) truyền context lập lịch, qua `TripService.assignRegularTrip`.)*
+*(Tham số `ctx` thêm ở CT6, 2026-11-19: `null` thì mọi phép kiểm hỏi DB; job 10 giây truyền `null` tới LD-12, từ đó truyền context của lượt quét; lịch thường lệ (§20) truyền context lập lịch, qua `TripService.assignRegularTrip`.)*
 1. Tính `tripDurationHours`.
 2. `findBestAvailableBus()` — fail nếu null.
 3. `requiredDrivers = ceil(tripDurationHours / 8.0)`, tối thiểu 1.
