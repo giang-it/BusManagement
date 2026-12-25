@@ -15,7 +15,9 @@ public class FleetStatsDto {
     private long readyCount;
     private long travelingCount;
     private long repairingCount;
-    /** travelingCount / totalBuses tại thời điểm truy vấn — chỉ số tức thời, không phải lịch sử. */
+    /** Số xe có chuyến hôm nay, không tính chuyến đã hủy (lỗi #54) — không phải số xe đang mang trạng thái TRAVELING. */
+    private long busesWithTripToday;
+    /** busesWithTripToday / totalBuses. */
     private double utilizationRate;
     /** Doughnut: phân bố theo BusStatus. */
     private ChartSeriesDto statusChart;

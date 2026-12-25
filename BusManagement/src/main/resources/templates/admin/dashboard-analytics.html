@@ -230,16 +230,19 @@
                         </div>
                     </div>
                     <div class="col-6 col-md-3">
-                        <div class="text-muted small">Tỉ lệ xe đang vận hành</div>
+                        <div class="text-muted small">Tỉ lệ xe có chuyến hôm nay</div>
                         <div class="fs-4 fw-bold"
                             th:text="${#numbers.formatPercent(overview.strategic.fleet.utilizationRate, 1, 1)}">0%
+                        </div>
+                        <div class="text-muted small"
+                            th:text="${overview.strategic.fleet.busesWithTripToday} + ' / ' + ${overview.strategic.fleet.totalBuses} + ' xe, không tính chuyến đã hủy'">
                         </div>
                     </div>
                 </div>
                 <div class="alert alert-light border d-flex justify-content-between align-items-center py-2">
                     <span class="small text-muted">
                         <i class="bi bi-lightbulb"></i>
-                        Các con số trên là <strong>tình trạng hiện tại</strong>. Cần biết xe nào đã
+                        Các con số trên là <strong>tình trạng hôm nay</strong>. Cần biết xe nào đã
                         <strong>cũ và kém tin cậy nhất</strong> để cân nhắc thay?
                     </span>
                     <a th:href="@{/admin/analytics/vehicle-replacement}" class="btn btn-sm btn-outline-dark">

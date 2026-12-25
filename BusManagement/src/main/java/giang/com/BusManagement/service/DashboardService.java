@@ -154,7 +154,12 @@ public class DashboardService {
         long travelingCount = allBuses.stream().filter(b -> b.getStatus() == BusStatus.TRAVELING).count();
         long repairingCount = allBuses.stream().filter(b -> b.getStatus() == BusStatus.REPAIRING).count();
         long totalBuses = allBuses.size();
-        double utilizationRate = totalBuses > 0 ? (double) travelingCount / totalBuses : 0.0;
+        // Lỗi #54: đếm theo chuyến của hôm nay, không theo cờ TRAVELING — cờ đó chỉ bật khi Admin bấm Xuất phát, mà job
+        // đêm đi qua DEPARTED → COMPLETED trong cùng một lần chạy, nên ban ngày nó gần như luôn là 0.
+        LocalDateTime startOfToday = LocalDateTime.now().toLocalDate().atStartOfDay();
+        long busesWithTripToday = tripRepository.countBusesWithTripBetween(startOfToday, startOfToday.plusDays(1),
+                TripStatus.CANCELLED);
+        double utilizationRate = totalBuses > 0 ? (double) busesWithTripToday / totalBuses : 0.0;
 
         ChartSeriesDto statusChart = new ChartSeriesDto(
                 List.of("Sẵn sàng", "Đang chạy", "Bảo trì"),
@@ -166,7 +171,7 @@ public class DashboardService {
                         Collectors.counting()));
         ChartSeriesDto busTypeChart = toChartSeries(busTypeCounts);
 
-        return new FleetStatsDto(totalBuses, readyCount, travelingCount, repairingCount, utilizationRate,
+        return new FleetStatsDto(totalBuses, readyCount, travelingCount, repairingCount, busesWithTripToday, utilizationRate,
                 statusChart, busTypeChart);
     }
 

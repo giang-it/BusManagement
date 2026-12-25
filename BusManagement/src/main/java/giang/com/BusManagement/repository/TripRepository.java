@@ -785,4 +785,14 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
                      "WHERE t.status IN :statuses AND t.departureTime >= :from AND t.departureTime < :to")
        List<Object[]> findCoDriverShifts(@Param("statuses") Collection<TripStatus> statuses,
                      @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+       /**
+        * Dashboard (lỗi #54): số xe khác nhau có chuyến chạm vào [from, to), không tính chuyến ở trạng thái
+        * {@code cancelled}. "Chạm" như luật ngày nghỉ (RestDayRule): chuyến đi từ hôm qua mà hôm nay còn chạy thì có
+        * tính; tới nơi đúng {@code from} thì không.
+        */
+       @Query("SELECT COUNT(DISTINCT t.bus.id) FROM Trip t WHERE t.status <> :cancelled AND t.departureTime < :to " +
+                     "AND (t.departureTime >= :from OR t.arrivalTimeExpected > :from)")
+       long countBusesWithTripBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
+                     @Param("cancelled") TripStatus cancelled);
 }

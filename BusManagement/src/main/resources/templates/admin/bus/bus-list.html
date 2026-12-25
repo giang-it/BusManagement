@@ -71,9 +71,13 @@
                                         Trì</span>
                                 </td>
                                 <td>
+                                    <!-- Lỗi #53: ba mức, cùng hai luật của Bus và cùng chữ với thẻ "Cảnh báo bảo trì" của Dashboard. -->
                                     <span th:if="${bus.needsMaintenance()}" class="badge bg-danger"><i
-                                            class="bi bi-exclamation-octagon"></i> Cần bảo trì gấp!</span>
-                                    <span th:unless="${bus.needsMaintenance()}"
+                                            class="bi bi-exclamation-octagon"></i> Quá hạn</span>
+                                    <span th:if="${!bus.needsMaintenance() and bus.isNearMaintenance(0)}"
+                                        class="badge bg-warning text-dark"><i class="bi bi-exclamation-triangle"></i> Sắp đến
+                                        hạn</span>
+                                    <span th:unless="${bus.needsMaintenance() or bus.isNearMaintenance(0)}"
                                         class="badge bg-light text-success border border-success">An Toàn</span>
                                     <div th:if="${bus.plannedMaintenanceDate != null}" class="small mt-1"
                                         th:with="active=${bus.hasPlannedMaintenance(#temporals.createToday())}"
