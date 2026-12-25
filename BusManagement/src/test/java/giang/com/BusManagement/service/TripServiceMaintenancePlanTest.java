@@ -391,6 +391,124 @@ class TripServiceMaintenancePlanTest {
                 .isValid());
     }
 
+    // =====================================================================
+    // LD-5: một xe có nhiều ngày bảo trì dự kiến (lịch 45 ngày)
+    // =====================================================================
+
+    /**
+     * Xe A nghỉ bảo trì ngày mai và 4 ngày sau đó. R1 áp cho cả hai ngày — cổng nêu đúng ngày bị chạm; R2, R3: km
+     * tính lại từ 0 sau mỗi ngày, và chỉ cộng các chuyến cùng đoạn. Đường context và đường DB phải ra cùng số.
+     */
+    @Test
+    void everyPlannedDay_blocksTheBus_andRestartsItsKm() {
+        Bus a = bus("BT-A", preferred, 8000);
+        a.addPlannedMaintenance(TOMORROW, LocalDate.now());
+        a.addPlannedMaintenance(TOMORROW.plusDays(4), LocalDate.now());
+        save(assigned(out, TOMORROW.plusDays(1).atTime(6, 0), a));
+        save(assigned(back, TOMORROW.plusDays(1).atTime(12, 0), a));
+        save(assigned(out, TOMORROW.plusDays(5).atTime(6, 0), a));
+        flushAndClear();
+        Bus bus = busRepository.findById(a.getId()).orElseThrow();
+        AvailabilityContext ctx = tripService.buildAvailabilityContext(LocalDate.now().atStartOfDay(),
+                TOMORROW.plusDays(8).atStartOfDay());
+
+        for (int day : List.of(0, 4)) {
+            Trip leg = candidate(out, TOMORROW.plusDays(day).atTime(6, 0));
+            leg.setTotalSeats(22);
+            ValidationResult refused = tripService.validateBusForTripDryRun(bus, leg, null);
+            assertFalse(refused.isValid(), "ngày bảo trì thứ " + day);
+            String named = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy").format(TOMORROW.plusDays(day));
+            assertTrue(refused.getFailureReason().contains(named), refused.getFailureReason());
+        }
+        double[] expected = { 8000, 200, 200, 200, 200, 100 }; // TOMORROW … TOMORROW + 5
+        for (int day = 0; day < expected.length; day++) {
+            LocalDateTime at = TOMORROW.plusDays(day).atStartOfDay();
+            assertEquals(expected[day], tripService.kmTowardMaintenance(bus, at, at, ctx), 1e-9, "ngày +" + day);
+            assertEquals(expected[day], tripService.kmTowardMaintenance(bus, at, at, null), 1e-9, "DB, ngày +" + day);
+        }
+        assertTrue(timetableService.overview().getMaintenance().stream()
+                .filter(m -> m.getBusId().equals(a.getId())).map(MaintenancePlanDto::getDate).toList()
+                .equals(List.of(TOMORROW, TOMORROW.plusDays(4))), "trang Lịch thường lệ hiện cả hai ngày");
+    }
+
+    /**
+     * Lịch dài: một xe đúng loại duy nhất, ngưỡng hạ xuống 1.000 km (mốc 900) nên cứ vài ngày là tới hạn. Trước LD-5
+     * xe chỉ được một ngày bảo trì, rồi bị loại khi chạm mốc lần hai. Nay lịch đặt đủ ngày; giữa hai ngày liền nhau
+     * xe không bao giờ chạm mốc, và không chuyến nào rơi vào ngày bảo trì.
+     */
+    @Test
+    void aLongTimetable_plansAsManyMaintenanceDaysAsTheBusNeeds() {
+        Bus a = bus("BT-A", preferred, 0);
+        a.setMaintenanceThreshold(1000.0);
+        busRepository.save(a);
+        people(4);
+        flushAndClear();
+
+        RegularTimetableRunDto run = timetableService.generate(TOMORROW, 30);
+        flushAndClear();
+
+        Bus after = busRepository.findById(a.getId()).orElseThrow();
+        List<LocalDate> days = List.copyOf(after.allPlannedMaintenanceDays());
+        assertTrue(days.size() >= 2, "30 ngày, mốc 900 km: hơn một ngày bảo trì, có " + days);
+        assertEquals(days, run.getMaintenancePlanned().stream().map(MaintenancePlanDto::getDate).toList());
+        List<Trip> ofA = tripRepository.findAll().stream()
+                .filter(t -> t.getBus() != null && t.getBus().getId().equals(a.getId())).toList();
+        LocalDate from = TOMORROW;
+        for (int i = 0; i <= days.size(); i++) {
+            LocalDate start = from;
+            LocalDate end = i < days.size() ? days.get(i) : TOMORROW.plusDays(30);
+            double km = ofA.stream().map(t -> t.getDepartureTime().toLocalDate())
+                    .filter(d -> !d.isBefore(start) && d.isBefore(end)).count() * 100.0;
+            assertTrue(km < 900, "đoạn " + start + " → " + end + ": " + km + " km");
+            from = end.plusDays(1);
+        }
+        assertTrue(ofA.stream().noneMatch(t -> days.contains(t.getDepartureTime().toLocalDate())));
+        assertTrue(ofA.stream().anyMatch(t -> t.getDepartureTime().toLocalDate().isAfter(days.get(1))),
+                "sau ngày bảo trì thứ hai xe vẫn chạy tiếp");
+    }
+
+    /**
+     * Ghi nhận bảo trì khi xe có hai ngày dự kiến. Ít chuyến tới ngày thứ hai: bỏ ngày gần nhất, ngày sau thành ngày
+     * gần nhất. Đã xếp nhiều chuyến (800 km trên mốc 900, cộng 200 km trước ngày đó): bỏ ngày gần nhất thì xe quá mốc,
+     * nên giữ cả hai.
+     */
+    @Test
+    void recordingAMaintenance_dropsTheNearestDayOnlyWhenTheScheduleCanDoWithoutIt() {
+        LocalDate first = TOMORROW.plusDays(3);
+        LocalDate second = TOMORROW.plusDays(9);
+        Bus light = twoPlannedDays("BT-NHE", first, second);
+        save(assigned(out, first.minusDays(1).atTime(6, 0), light));
+        save(assigned(back, first.minusDays(1).atTime(12, 0), light));
+        Bus heavy = twoPlannedDays("BT-NANG", first, second);
+        save(assigned(out, first.minusDays(1).atTime(6, 0), heavy));
+        save(assigned(back, first.minusDays(1).atTime(12, 0), heavy));
+        for (int day = 1; day <= 4; day++) {
+            save(assigned(out, first.plusDays(day).atTime(6, 0), heavy));
+            save(assigned(back, first.plusDays(day).atTime(12, 0), heavy));
+        }
+        flushAndClear();
+
+        for (Bus bus : List.of(light, heavy)) {
+            Bus stored = busRepository.findById(bus.getId()).orElseThrow();
+            busService.updateBus(bus.getId(), form(stored, stored.getOdometer()));
+        }
+        flushAndClear();
+
+        assertEquals(List.of(second),
+                List.copyOf(busRepository.findById(light.getId()).orElseThrow().allPlannedMaintenanceDays()));
+        assertEquals(List.of(first, second),
+                List.copyOf(busRepository.findById(heavy.getId()).orElseThrow().allPlannedMaintenanceDays()),
+                "200 + 800 km ≥ 900: vẫn cần ngày bảo trì đầu");
+    }
+
+    private Bus twoPlannedDays(String plate, LocalDate first, LocalDate second) {
+        Bus b = bus(plate, preferred, 600);
+        b.setMaintenanceThreshold(1000.0);
+        b.addPlannedMaintenance(first, LocalDate.now());
+        b.addPlannedMaintenance(second, LocalDate.now());
+        return busRepository.save(b);
+    }
+
     private static List<Long> ids(List<Bus> buses) {
         return buses.stream().map(Bus::getId).toList();
     }

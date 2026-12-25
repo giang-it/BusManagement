@@ -47,15 +47,15 @@ public class ForecastSeriesDto {
      */
     private int soldOutDays;
 
-    /** 7 ngày từ ngày mai — chân trời của thẻ Recommendation và What-if (QĐ-5). */
+    /** 45 ngày từ ngày mai — tầm của thẻ Recommendation và What-if (LD-2). */
     private List<ForecastPointDto> points;
 
-    /** Tới 35 ngày từ ngày mai — chỉ để xem trước trên màn Dự báo. */
+    /** Tới 90 ngày từ ngày mai — chỉ để xem trước trên màn Dự báo. */
     private List<ForecastPointDto> preview;
 
-    /** demandRatio cao nhất trong 7 ngày — dùng để xếp chuỗi cần chú ý lên trước. */
+    /** demandRatio cao nhất trong 45 ngày — dùng để xếp chuỗi cần chú ý lên trước. */
     private double peakDemandRatio;
 
-    /** Có ít nhất một ngày trong 7 ngày cần tăng cường. */
+    /** Có ít nhất một ngày trong 45 ngày cần tăng cường. */
     private boolean anyReinforcement;
 }

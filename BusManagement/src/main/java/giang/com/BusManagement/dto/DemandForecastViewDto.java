@@ -36,10 +36,10 @@ public class DemandForecastViewDto {
     /** Ngày đầu tiên được dự báo (ngày mai). */
     private LocalDate forecastFrom;
 
-    /** Số ngày của thẻ đề xuất (7). */
+    /** Số ngày của thẻ đề xuất (45, LD-2). */
     private int horizonDays;
 
-    /** Số ngày xem trước thật sự có (35, ít hơn khi chạm cuối lịch ngày lễ). */
+    /** Số ngày xem trước thật sự có (90, ít hơn khi chạm cuối lịch ngày lễ). */
     private int previewDays;
 
     /** Ngày cuối mà lịch ngày lễ trả lời được; dự báo không vượt quá ngày này. */
@@ -54,7 +54,7 @@ public class DemandForecastViewDto {
     /** Ngưỡng số ngày quan sát tối thiểu — hiển thị để giải thích skippedSeriesCount. */
     private int minObservedDays;
 
-    /** Tổng số ô (ngày × chuỗi) trong 7 ngày được dự báo là cần tăng cường. */
+    /** Tổng số ô (ngày × chuỗi) trong 45 ngày được dự báo là cần tăng cường. */
     private long reinforcementSignalCount;
 
     /** Thông tin lần khớp mô hình; null khi chưa có chuỗi nào để khớp. */
@@ -63,7 +63,7 @@ public class DemandForecastViewDto {
     /** Hệ số lễ gộp theo chiều tuyến mà mô hình học được, mỗi dịp một bảng. */
     private List<HolidayEffectTableDto> holidayEffects;
 
-    /** Dữ liệu biểu đồ xem trước 35 ngày. */
+    /** Dữ liệu biểu đồ xem trước 90 ngày. */
     private PreviewChartDto previewChart;
 
     /** Tự chấm điểm — chỉ buildForecastPage() điền, buildForecast() để null. */
@@ -120,7 +120,7 @@ public class DemandForecastViewDto {
     }
 
     /**
-     * Dữ liệu biểu đồ xem trước 35 ngày, ở dạng danh sách số thuần để template đưa thẳng vào
+     * Dữ liệu biểu đồ xem trước 90 ngày, ở dạng danh sách số thuần để template đưa thẳng vào
      * Chart.js — cùng cách dashboard-analytics.html đưa dữ liệu biểu đồ.
      */
     @Data

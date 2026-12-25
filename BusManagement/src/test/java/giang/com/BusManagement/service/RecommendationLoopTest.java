@@ -65,6 +65,9 @@ class RecommendationLoopTest {
     private static final BigDecimal ONE_LEG = new BigDecimal("700000");
     private static final LocalDate TOMORROW = LocalDate.now().plusDays(1);
 
+    /** Số ngày của kế hoạch (LD-2): test tính theo nó, nên đổi tầm lên lịch không làm test đỏ. */
+    private static final int DAYS = ForecastService.FORECAST_HORIZON_DAYS;
+
     @Autowired private RecommendationService recommendationService;
     @Autowired private TripService tripService;
     @Autowired private WhatIfSimulationService whatIfSimulationService;
@@ -117,8 +120,8 @@ class RecommendationLoopTest {
         DemandForecastViewDto forecast = forecastService.buildForecast();
         double size = forecast.getModel().getNegativeBinomialSize();
 
-        assertEquals(7, view.getTotalCandidates(), "06:00 cần 1 chuyến thêm × 7 ngày");
-        assertEquals(7, view.getRecommendedCount());
+        assertEquals(DAYS, view.getTotalCandidates(), "06:00 cần 1 chuyến thêm mỗi ngày");
+        assertEquals(DAYS, view.getRecommendedCount());
         for (RecommendationCardDto card : view.getCards()) {
             assertEquals(out.getId(), card.getRouteId());
             assertTrue(card.isExistingAssumed(), "chưa tạo lịch thường lệ");
@@ -302,7 +305,7 @@ class RecommendationLoopTest {
 
         RecommendationViewDto view = recommendationService.buildRecommendations();
 
-        assertEquals(7, view.getTotalCandidates());
+        assertEquals(DAYS, view.getTotalCandidates());
         for (RecommendationCardDto card : view.getCards()) {
             assertEquals(back.getId(), card.getRouteId());
             assertEquals(RecommendationStatus.RECOMMENDED, card.getStatus(), card.getDate() + " " + card.getNote());
@@ -380,8 +383,8 @@ class RecommendationLoopTest {
         Map<LocalDate, RecommendationCardDto> byDate = view.getCards().stream()
                 .collect(Collectors.toMap(RecommendationCardDto::getDate, Function.identity()));
 
-        assertEquals(7, view.getHotSlotCount());
-        assertEquals(6, view.getTotalCandidates(), "ngày mai đã đủ 2 chuyến");
+        assertEquals(DAYS, view.getHotSlotCount());
+        assertEquals(DAYS - 1, view.getTotalCandidates(), "ngày mai đã đủ 2 chuyến");
         assertEquals(1, view.getAlreadyInSlotCount());
         assertNull(byDate.get(TOMORROW));
 

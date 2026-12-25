@@ -63,18 +63,26 @@
             </ul>
         </div>
 
-        <!-- ============ TỔNG QUAN 7 NGÀY ============ -->
+        <!-- ============ TỔNG QUAN TỪNG TUẦN (LD-2: 45 ngày) ============ -->
         <div class="card shadow-sm border-0 mb-4">
             <div class="card-header bg-dark text-white">
                 <h5 class="mb-0"><i class="bi bi-calendar3"></i> Chuyến thêm ★ theo ngày</h5>
             </div>
-            <div class="card-body p-0">
+            <div class="card-body p-0" th:with="openWeek=${view.days.indexOf(view.selectedDate) / 7}">
+                <div class="d-flex flex-wrap gap-2 p-3 border-bottom">
+                    <button type="button" class="btn btn-sm btn-outline-dark week-btn"
+                        th:each="w : ${#numbers.sequence(0, (#lists.size(view.days) - 1) / 7)}"
+                        th:classappend="${w == openWeek} ? 'active' : ''" th:attr="data-show-week=${w}"
+                        th:with="last=${w * 7 + 6 < #lists.size(view.days) ? w * 7 + 6 : #lists.size(view.days) - 1}"
+                        th:text="${#temporals.format(view.days[w * 7], 'dd/MM') + ' – ' + #temporals.format(view.days[last], 'dd/MM')}">Tuần</button>
+                </div>
                 <div class="table-responsive">
                     <table class="table table-sm align-middle mb-0 text-center">
                         <thead class="table-light">
                             <tr>
                                 <th class="text-start">Cặp</th>
-                                <th th:each="d : ${view.days}">
+                                <th th:each="d, st : ${view.days}" th:attr="data-week=${st.index / 7}"
+                                    th:classappend="${st.index / 7 != openWeek} ? 'd-none' : ''">
                                     <a class="day-link" th:classappend="${d == view.selectedDate} ? 'active' : ''"
                                         th:href="@{/admin/analytics/pair-plan(date=${d})}"
                                         th:text="${#temporals.format(d, 'dd/MM')}">01/01</a>
@@ -84,7 +92,8 @@
                         <tbody>
                             <tr th:each="w : ${view.overview}">
                                 <td class="text-start fw-semibold" th:text="${w.pairLabel}">A ↔ B</td>
-                                <td th:each="c : ${w.days}" th:classappend="${c.date == view.selectedDate} ? 'table-active' : ''">
+                                <td th:each="c, st : ${w.days}" th:attr="data-week=${st.index / 7}"
+                                    th:classappend="${(st.index / 7 != openWeek ? 'd-none ' : '') + (c.date == view.selectedDate ? 'table-active' : '')}">
                                     <span th:if="${c.extras > 0}" class="leg-STAR" th:text="${'★ ' + c.extras}">★ 1</span>
                                     <span th:if="${c.unserved > 0}" class="badge bg-secondary"
                                         th:text="${c.unserved + ' thiếu'}">1 thiếu</span>
@@ -232,6 +241,23 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Lịch 45 ngày: bảng dựng sẵn mọi ngày, mỗi lúc hiện một tuần. Cột nào thuộc tuần nào do máy chủ ghi ở data-week.
+        (function () {
+            const buttons = document.querySelectorAll('.week-btn');
+            function showWeek(week) {
+                document.querySelectorAll('[data-week]').forEach(function (cell) {
+                    cell.classList.toggle('d-none', cell.dataset.week !== week);
+                });
+                const shown = document.querySelectorAll('thead [data-week="' + week + '"]').length;
+                document.querySelectorAll('.pair-head').forEach(function (cell) { cell.colSpan = 4 + shown; });
+                buttons.forEach(function (button) { button.classList.toggle('active', button.dataset.showWeek === week); });
+            }
+            buttons.forEach(function (button) {
+                button.addEventListener('click', function () { showWeek(button.dataset.showWeek); });
+            });
+        })();
+    </script>
 </body>
 
 </html>

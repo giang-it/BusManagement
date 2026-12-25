@@ -71,14 +71,14 @@ import java.util.stream.Collectors;
 @Slf4j
 public class RegularTimetableService {
 
-    /** Mặc định tạo trước bằng tầm dự báo, 7 ngày (CM-21). */
+    /** Mặc định tạo trước bằng tầm lên lịch, 45 ngày (LD-1; trước là 7 ngày, CM-21). */
     public static final int DEFAULT_DAYS = ForecastService.FORECAST_HORIZON_DAYS;
 
     /**
-     * Trần một lần bấm: 14 ngày. Giữ một lần chạy trong khoảng nửa phút, và giới hạn số ngày mà
-     * phép cộng km bảo trì (CM-21) phải nhìn trước. Bấm lại mỗi ngày thì lịch tự gối đầu.
+     * Trần một lần bấm: hôm nay cộng 45 ngày — đúng khoảng mà job đêm giữ (LD-1; trước là 14 ngày). Lần đầu
+     * lấp cả khoảng mất chừng hai phút; từ hôm sau mỗi đêm chỉ còn một ngày mới phải xếp.
      */
-    public static final int MAX_DAYS = 14;
+    public static final int MAX_DAYS = DEFAULT_DAYS + 1;
 
     private final TripService tripService;
     private final RecommendationService recommendationService;
@@ -89,7 +89,7 @@ public class RegularTimetableService {
 
     /**
      * Một lần xếp lịch một lúc (lỗi #42). Mỗi lần xếp đọc MỘT lần, ở đầu, những khung đã có chuyến chính và những xe,
-     * người đang rảnh, rồi mới tạo chuyến. Hai lần chạy chồng nhau (bấm đúp "Tạo lịch", bấm lại vì trang im nửa phút,
+     * người đang rảnh, rồi mới tạo chuyến. Hai lần chạy chồng nhau (bấm đúp "Tạo lịch", bấm lại vì trang im cả phút,
      * hay bấm đúng lúc job đêm đang xếp) cùng thấy khung trống và cùng tạo: mỗi khung hai chuyến chính, cùng xe, cùng
      * tài xế (bản sao DB thật 18/12: 36/36 khung). App chạy một instance, nên một khoá trong JVM là đủ.
      */
@@ -133,11 +133,11 @@ public class RegularTimetableService {
                     .add(slotKey((Long) row[0], departure));
         }
         int slotsPerDay = plan.routes().size() * hours.size();
-        // Ngày bảo trì dự kiến đang ghi trên xe (CT7d) — cả ngày đã qua mà chưa ghi nhận, để Admin thấy.
+        // Mọi ngày bảo trì dự kiến đang ghi trên xe (CT7d, LD-5) — cả ngày đã qua mà chưa ghi nhận, để Admin thấy.
         List<MaintenancePlanDto> maintenance = busRepository.findAll().stream()
-                .filter(bus -> bus.getPlannedMaintenanceDate() != null)
-                .sorted(Comparator.comparing(Bus::getPlannedMaintenanceDate).thenComparing(Bus::getLicensePlate))
-                .map(bus -> maintenanceRow(bus, bus.getKmSinceLastMaintenance(), !bus.hasPlannedMaintenance(today)))
+                .flatMap(bus -> bus.allPlannedMaintenanceDays().stream()
+                        .map(day -> maintenanceRow(bus, day, bus.getKmSinceLastMaintenance(), day.isBefore(today))))
+                .sorted(Comparator.comparing(MaintenancePlanDto::getDate).thenComparing(MaintenancePlanDto::getBusPlate))
                 .toList();
         List<RegularTimetableViewDto.DayRow> coverage = new ArrayList<>();
         for (int i = 0; i < MAX_DAYS; i++) {
@@ -177,7 +177,7 @@ public class RegularTimetableService {
 
     /**
      * Bước "Lịch thường lệ" của job đêm: như {@link #generate}, nhưng gặp một lần xếp lịch khác (Admin vừa bấm "Tạo
-     * lịch") thì CHỜ nó xong rồi mới xếp (lỗi #42). Lần đó chạy chừng nửa phút; xếp sau nó thì khung nó đã tạo được
+     * lịch") thì CHỜ nó xong rồi mới xếp (lỗi #42). Lần đó có thể chạy một, hai phút; xếp sau nó thì khung nó đã tạo được
      * bỏ qua. Job không mất bước này chỉ vì Admin bấm đúng lúc.
      */
     public RegularTimetableRunDto generateWaiting(LocalDate from, int days) {
@@ -188,6 +188,16 @@ public class RegularTimetableService {
         } finally {
             generating.unlock();
         }
+    }
+
+    /** Các ngày của [from, from + days) chưa có chuyến chính nào, tức chưa từng được xếp lịch (LD-11). */
+    @Transactional(readOnly = true)
+    public List<LocalDate> unplannedDays(LocalDate from, int days) {
+        Set<LocalDate> planned = new HashSet<>();
+        for (Object[] row : mainTripDepartures(plan(), from.atStartOfDay(), from.plusDays(days).atStartOfDay())) {
+            planned.add(((LocalDateTime) row[1]).toLocalDate());
+        }
+        return from.datesUntil(from.plusDays(days)).filter(day -> !planned.contains(day)).toList();
     }
 
     private static void checkInput(LocalDate from, int days) {
@@ -269,7 +279,7 @@ public class RegularTimetableService {
             Trip trip = newTrip(route, departure, price);
             // CT7d (CM-25): xe đúng loại ở bến nhà mà chỉ luật km bảo trì chặn thì được đặt ngày bảo trì trước.
             for (TripService.PlannedMaintenance planned : tripService.planDueMaintenance(trip, lastDay, ctx)) {
-                maintenancePlanned.add(maintenanceRow(planned.bus(), planned.kmBefore(), false));
+                maintenancePlanned.add(maintenanceRow(planned.bus(), planned.date(), planned.kmBefore(), false));
             }
             String reason = assignAndActivate(trip, ctx);
             if (reason == null) {
@@ -294,10 +304,10 @@ public class RegularTimetableService {
     }
 
     /** Một dòng ngày bảo trì dự kiến của xe cho trang (CT7d). */
-    private static MaintenancePlanDto maintenanceRow(Bus bus, double km, boolean overdue) {
+    private static MaintenancePlanDto maintenanceRow(Bus bus, LocalDate day, double km, boolean overdue) {
         String type = bus.getBusType() != null
                 ? bus.getBusType().getTypeName() + " " + bus.getBusType().getCapacity() + " chỗ" : null;
-        return new MaintenancePlanDto(bus.getId(), bus.getLicensePlate(), type, bus.getPlannedMaintenanceDate(), km,
+        return new MaintenancePlanDto(bus.getId(), bus.getLicensePlate(), type, day, km,
                 bus.getMaintenanceThreshold(), overdue);
     }
 

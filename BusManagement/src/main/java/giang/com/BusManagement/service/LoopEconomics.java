@@ -76,11 +76,11 @@ final class LoopEconomics {
 
     /**
      * Route pairs CT9 (CM-31): xe tăng cường được giữ ở bến xa tối đa bấy nhiêu ngày (tính phần chờ THÊM so
-     * với lần về ngay sớm nhất) — bằng chân trời dự báo, vì thẻ chỉ có trong 7 ngày đó. Với tiền chờ mặc
+     * với lần về ngay sớm nhất). Không đi theo tầm lên lịch 45 ngày (LD-4): là chuyện tiền. Với tiền chờ mặc
      * định (~663.000đ/ngày) chờ chỉ đáng khi ngắn hơn 2 × chi phí một chiều: Đà Lạt ≈ 6,3 ngày, Cần Thơ
      * ≈ 3,8, Vũng Tàu ≈ 2,1. Mốc 35 ngày của QĐ-25 để dành cho cặp dài (QĐ-27).
      */
-    static final int MAX_HOLD_DAYS = ForecastService.FORECAST_HORIZON_DAYS;
+    static final int MAX_HOLD_DAYS = 7;
 
     /** Số chuyến và tổng số ghế đã có trong một khung. */
     record SlotTrips(int trips, int seats) {
@@ -442,7 +442,7 @@ final class LoopEconomics {
         return result;
     }
 
-    /** Nhu cầu dự báo theo khung, cho cả 35 ngày xem trước — lượt đi kèm có thể rơi sau ngày thứ 7. */
+    /** Nhu cầu dự báo theo khung, cho cả 90 ngày xem trước — lượt đi kèm có thể rơi sau ngày cuối của thẻ. */
     static Map<String, SlotDemand> demandBySlot(DemandForecastViewDto forecast) {
         Map<String, SlotDemand> result = new HashMap<>();
         if (forecast.getSeries() == null) {

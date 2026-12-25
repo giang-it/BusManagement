@@ -18,7 +18,7 @@
                 <small class="text-muted">
                     <span class="fw-semibold" th:text="${view.hotSlotCount}">0</span>
                     khung giờ được dự báo vượt ngưỡng tăng cường trong
-                    <span class="fw-semibold" th:text="${view.horizonDays}">7</span> ngày tới, còn thiếu
+                    <span class="fw-semibold" th:text="${view.horizonDays}">45</span> ngày tới, còn thiếu
                     <span class="fw-semibold" th:text="${view.totalCandidates}">0</span> chuyến thêm
                     <span th:if="${view.alreadyInSlotCount > 0}">
                         (đã có <span class="fw-semibold" th:text="${view.alreadyInSlotCount}">0</span> chuyến thêm
@@ -87,7 +87,7 @@
                 Dự báo dựa trên dữ liệu lịch sử <strong>MÔ PHỎNG</strong> tới ngày
                 <span class="fw-semibold" th:text="${#temporals.format(view.historyEnd, 'dd/MM/yyyy')}">—</span>
                 (<span th:text="${view.historyStaleDays}">0</span> ngày trước), dự báo cho
-                <span class="fw-semibold" th:text="${view.horizonDays}">7</span> ngày kể từ
+                <span class="fw-semibold" th:text="${view.horizonDays}">45</span> ngày kể từ
                 <span class="fw-semibold" th:text="${#temporals.format(view.forecastFrom, 'dd/MM/yyyy')}">—</span>.
                 Dữ liệu càng cũ, dự báo càng kém tin cậy — job đêm bổ sung các chuyến đã chạy xong mỗi ngày (vận
                 hành mô phỏng); lịch sử cũ hơn 7 ngày thì job không tự tạo vòng.
@@ -105,7 +105,7 @@
                         <div class="text-muted">
                             Mỗi đêm lúc 01:00, và một lần khi app khởi động:
                             <span th:if="${nightlySimulates}">khách ảo đặt vé cho các khung đang mở bán, đóng các chuyến đã chạy xong với đúng số vé đã đặt, </span>
-                            giữ lịch thường lệ đủ tới 7 ngày tới, rồi biến các thẻ <strong>đủ điều kiện, lãi cả vòng &gt;
+                            giữ lịch thường lệ đủ tới <span th:text="${view.horizonDays}">45</span> ngày tới, rồi biến các thẻ <strong>đủ điều kiện, lãi cả vòng &gt;
                             0, còn ≥ 72 giờ</strong> thành <strong>vòng chờ duyệt</strong> (chuyến thêm + lượt đi kèm, cùng
                             xe và tài xế của thẻ) ở Hàng chờ duyệt — Admin vẫn duyệt hay từ chối cả vòng — và rút vòng chờ
                             duyệt không còn cần hoặc còn dưới 72 giờ.
@@ -389,7 +389,7 @@
                     <div class="text-center text-muted py-5" th:if="${#lists.isEmpty(view.cards)}">
                         <i class="bi bi-check2-circle fs-3 d-block mb-2 text-success"></i>
                         Không có khung giờ nào được dự báo vượt ngưỡng tăng cường trong
-                        <span th:text="${view.horizonDays}">7</span> ngày tới.
+                        <span th:text="${view.horizonDays}">45</span> ngày tới.
                     </div>
                 </div>
             </div>

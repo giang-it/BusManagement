@@ -63,6 +63,9 @@ class RecommendationHoldTest {
     private static final BigDecimal SIX_HOURS_WAIT = new BigDecimal("165750");
     private static final LocalDate TOMORROW = LocalDate.now().plusDays(1);
 
+    /** Số ngày của kế hoạch (LD-2): test tính theo nó, nên đổi tầm lên lịch không làm test đỏ. */
+    private static final int DAYS = ForecastService.FORECAST_HORIZON_DAYS;
+
     @Autowired private RecommendationService recommendationService;
     @Autowired private TripService tripService;
     @Autowired private WhatIfSimulationService whatIfSimulationService;
@@ -97,7 +100,7 @@ class RecommendationHoldTest {
     }
 
     /**
-     * Mỗi chuyến thêm đi 18:00 hôm d ghép với chuyến thêm về 12:00 hôm d+1 (6 đôi trong 7 ngày): MỘT thẻ, MỘT xe
+     * Mỗi chuyến thêm đi 18:00 hôm d ghép với chuyến thêm về 12:00 hôm d+1 (DAYS − 1 đôi trong DAYS ngày): MỘT thẻ, MỘT xe
      * và MỘT tài xế cho cả vòng, chờ ở bến xa thêm 6 giờ từ lần về ngay sớm nhất 06:00; chuyến về chở khách tràn
      * của khung nó như một chuyến thêm. Chuyến về 12:00 ngày đầu và chuyến đi 18:00 ngày cuối không có đôi nên vẫn
      * là thẻ riêng. Kế hoạch mang đúng vòng đó cho job đêm.
@@ -112,10 +115,10 @@ class RecommendationHoldTest {
         DemandForecastViewDto forecast = forecastService.buildForecast();
         double size = forecast.getModel().getNegativeBinomialSize();
 
-        assertEquals(14, view.getTotalCandidates(), "7 chuyến thêm đi + 7 chuyến thêm về");
-        assertEquals(6, view.getHeldLoopCount());
-        assertEquals(8, view.getCards().size(), "6 vòng giữ + 2 thẻ riêng");
-        assertEquals(8, view.getRecommendedCount());
+        assertEquals(2 * DAYS, view.getTotalCandidates(), "mỗi ngày một chuyến thêm đi + một chuyến thêm về");
+        assertEquals(DAYS - 1, view.getHeldLoopCount());
+        assertEquals(DAYS + 1, view.getCards().size(), "các vòng giữ + 2 thẻ riêng ở hai đầu");
+        assertEquals(DAYS + 1, view.getRecommendedCount());
         List<RecommendationCardDto> held = view.getCards().stream()
                 .filter(c -> c.getCompanion().getKind() == LoopLegKind.HOLD).toList();
         for (RecommendationCardDto card : held) {
@@ -147,7 +150,7 @@ class RecommendationHoldTest {
         RecommendationService.Plan plan = recommendationService.buildPlan();
         List<RecommendationService.Loop> heldLoops = plan.loops().values().stream()
                 .filter(loop -> loop.kind() == LoopLegKind.HOLD).toList();
-        assertEquals(6, heldLoops.size());
+        assertEquals(DAYS - 1, heldLoops.size());
         for (RecommendationService.Loop loop : heldLoops) {
             assertEquals(2, loop.legs().size());
             assertEquals(out.getId(), loop.legs().get(0).getRoute().getId());
@@ -171,9 +174,9 @@ class RecommendationHoldTest {
 
         RecommendationViewDto view = recommendationService.buildRecommendations();
 
-        assertEquals(14, view.getTotalCandidates());
+        assertEquals(2 * DAYS, view.getTotalCandidates());
         assertEquals(0, view.getHeldLoopCount());
-        assertEquals(14, view.getCards().size(), "mỗi chuyến thêm một thẻ");
+        assertEquals(2 * DAYS, view.getCards().size(), "mỗi chuyến thêm một thẻ");
         assertTrue(view.getCards().stream().allMatch(c -> c.getStatus() == RecommendationStatus.NO_RESOURCE));
         assertTrue(view.getCards().stream().noneMatch(c -> c.getCompanion().getKind() == LoopLegKind.HOLD));
     }

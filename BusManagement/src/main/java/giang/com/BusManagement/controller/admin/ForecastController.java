@@ -38,7 +38,7 @@ public class ForecastController {
     private final PairPlanService pairPlanService;
 
     /**
-     * Không nhận tham số: chân trời dự báo cố định 7 ngày kể từ ngày mai (xem trước 35
+     * Không nhận tham số: chân trời dự báo cố định 45 ngày kể từ ngày mai (xem trước 90
      * ngày), và phạm vi lịch sử là toàn bộ dữ liệu sẵn có. Chưa có nhu cầu nào cần Admin
      * chỉnh các giá trị đó, nên không thêm tham số chỉ vì có thể thêm.
      *
@@ -49,7 +49,7 @@ public class ForecastController {
     public String viewForecast(Model model) {
         DemandForecastViewDto view = forecastService.buildForecastPage();
         model.addAttribute("view", view);
-        // Route pairs CT7 (phần M1): bảng 7 ngày gom theo cặp tuyến — chỉ đổi thứ tự hiển thị.
+        // Route pairs CT7 (phần M1): bảng từng tuần gom theo cặp tuyến — chỉ đổi thứ tự hiển thị.
         model.addAttribute("pairGroups", pairPlanService.forecastByPair(view.getSeries()));
         return "admin/demand-forecast";
     }

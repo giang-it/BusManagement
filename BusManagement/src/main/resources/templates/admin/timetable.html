@@ -192,7 +192,7 @@
                             có xe</strong>, để chọn tay ở màn Phê duyệt.</li>
                     <li>Km bảo trì tính cả các chuyến đã xếp, và xe chỉ rời bến nhà khi còn về được dưới mốc 90%. Xe
                         đúng loại sắp chạm mốc thì được đặt <strong>một ngày bảo trì ở bến nhà</strong> (bảng "Ngày bảo
-                        trì dự kiến" bên dưới).</li>
+                        trì dự kiến" bên dưới); lịch dài thì một xe có nhiều ngày như vậy.</li>
                 </ul>
                 <form id="generateForm" th:action="@{/admin/timetable/generate}" method="post"
                     class="row g-3 align-items-end">
@@ -209,7 +209,7 @@
                     <div class="col-md-5">
                         <button type="submit" id="generateButton" class="btn btn-dark px-4"><i
                                 class="bi bi-calendar-plus"></i> Tạo lịch</button>
-                        <span class="small text-muted ms-2">Có thể mất khoảng nửa phút.</span>
+                        <span class="small text-muted ms-2">Lần đầu xếp đủ 45 ngày mất khoảng hai phút.</span>
                     </div>
                 </form>
             </div>
@@ -223,7 +223,8 @@
             <div class="card-body">
                 <div th:if="${#lists.isEmpty(view.maintenance)}" class="text-muted small mb-2">Chưa xe nào có ngày bảo
                     trì dự kiến.</div>
-                <table th:unless="${#lists.isEmpty(view.maintenance)}" class="table table-sm align-middle">
+                <div th:unless="${#lists.isEmpty(view.maintenance)}" class="mb-3" style="max-height: 22rem; overflow-y: auto">
+                <table class="table table-sm align-middle mb-0">
                     <thead class="table-light">
                         <tr>
                             <th>Xe</th>
@@ -248,10 +249,12 @@
                         </tr>
                     </tbody>
                 </table>
+                </div>
                 <p class="small text-muted mb-0">
                     Lịch tự đặt ngày này khi một xe đúng loại của tuyến, đang ở bến nhà, sắp chạm mốc 90% ngưỡng bảo trì
                     theo các chuyến đã xếp. Ngày đó xe nằm ở bến nhà, không chạy chuyến nào; chuyến từ hôm sau tính km từ
-                    0. Bảo trì xong, sửa xe ở màn Quản Lý Xe: km lần bảo trì cuối = odometer — ngày dự kiến tự xoá. Xe đã
+                    0. Bảo trì xong, sửa xe ở màn Quản Lý Xe: km lần bảo trì cuối = odometer — ngày dự kiến gần nhất tự xoá,
+                    trừ khi các chuyến đã xếp vẫn cần ngày đó. Xe đã
                     sát hay quá hạn ngay lúc này (km thật) thì vẫn bảo trì và ghi nhận như trước.
                 </p>
             </div>
@@ -292,7 +295,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        // Lỗi #42, lớp giao diện: một lần bấm gửi đúng một yêu cầu, và trang nói đang xếp trong nửa phút chờ.
+        // Lỗi #42, lớp giao diện: một lần bấm gửi đúng một yêu cầu, và trang nói đang xếp trong lúc chờ.
         // Lớp chặn thật nằm ở máy chủ (RegularTimetableService): nó chặn cả nút lẫn job đêm chạy chồng.
         const generateButton = document.getElementById('generateButton');
         const generateLabel = generateButton.innerHTML;

@@ -94,7 +94,8 @@ public class Bus {
      * khởi hành từ ngày hôm sau tính km từ 0. Admin bảo trì xong thì ghi nhận như trước (km lần bảo trì cuối
      * = odometer) và ngày này tự xoá (BusService). Ngày đã qua mà chưa ghi nhận thì không còn tác dụng — xem
      * hasPlannedMaintenance. Cột cho phép null, thêm bằng ddl-auto=update; đặt ở cuối lớp để không xê dịch số
-     * dòng mà các bài học đang trích.
+     * dòng mà các bài học đang trích. Từ lịch 45 ngày (LD-5) xe có thể có nhiều ngày: cột này là ngày GẦN NHẤT,
+     * các ngày sau nó ở laterMaintenanceDates (cuối lớp).
      */
     private java.time.LocalDate plannedMaintenanceDate;
 
@@ -115,5 +116,56 @@ public class Bus {
         if (maintenanceThreshold == null)
             return false;
         return kmSinceMaintenance >= (maintenanceThreshold * NEAR_MAINTENANCE_RATIO);
+    }
+
+    // ── Nhiều ngày bảo trì dự kiến (LD-5, docs/development/long_schedule_decisions.md) ────────────────
+    // Lịch thường lệ xếp trước 45 ngày, mà một xe chạm mốc 90% sau 10–15 ngày, nên một ngày dự kiến là không đủ:
+    // đo trên bản sao DB thật, chỉ đổi số ngày của lịch thì 1.170 / 1.620 chuyến không có xe. plannedMaintenanceDate
+    // vẫn là ngày gần nhất — dữ liệu cũ không phải chuyển đổi, màn hình cũ vẫn đúng — và mọi ngày sau nó nằm ở bảng
+    // riêng. Hai chỗ đó chỉ được ghi qua các hàm dưới đây, nên ngày gần nhất luôn ở cột cũ.
+
+    /** Các ngày bảo trì dự kiến SAU plannedMaintenanceDate. Đọc và ghi qua các hàm bên dưới. */
+    @ToString.Exclude
+    @jakarta.persistence.ElementCollection(fetch = FetchType.EAGER) // luật chọn xe đọc nó ở cả job nền, ngoài session của trang
+    @org.hibernate.annotations.BatchSize(size = 50) // danh sách xe: một câu cho cả đội, không phải mỗi xe một câu
+    @jakarta.persistence.CollectionTable(name = "bus_later_maintenance_dates", joinColumns = @JoinColumn(name = "bus_id"))
+    @jakarta.persistence.Column(name = "maintenance_date", nullable = false)
+    private java.util.Set<java.time.LocalDate> laterMaintenanceDates = new java.util.HashSet<>();
+
+    /** Mọi ngày bảo trì dự kiến đang ghi, sớm trước — cả ngày đã qua mà chưa ghi nhận bảo trì. */
+    public java.util.NavigableSet<java.time.LocalDate> allPlannedMaintenanceDays() {
+        java.util.TreeSet<java.time.LocalDate> days = new java.util.TreeSet<>(laterMaintenanceDates);
+        if (plannedMaintenanceDate != null) {
+            days.add(plannedMaintenanceDate);
+        }
+        return days;
+    }
+
+    /** Các ngày còn hiệu lực vào hôm nay: chưa qua — cùng luật với hasPlannedMaintenance, cho mọi ngày. */
+    public java.util.NavigableSet<java.time.LocalDate> activeMaintenanceDays(java.time.LocalDate today) {
+        return allPlannedMaintenanceDays().tailSet(today, true);
+    }
+
+    /** Thêm một ngày bảo trì dự kiến. Ngày đã qua mà chưa ghi nhận không còn tác dụng, nên được bỏ. */
+    public void addPlannedMaintenance(java.time.LocalDate day, java.time.LocalDate today) {
+        java.util.TreeSet<java.time.LocalDate> days = new java.util.TreeSet<>(activeMaintenanceDays(today));
+        days.add(day);
+        writePlannedMaintenance(days);
+    }
+
+    /** Đã bảo trì tới hết ngày {@code day}: bỏ mọi ngày dự kiến tới hôm đó, ngày kế tiếp thành ngày gần nhất. */
+    public void dropPlannedMaintenanceThrough(java.time.LocalDate day) {
+        writePlannedMaintenance(new java.util.TreeSet<>(allPlannedMaintenanceDays().tailSet(day, false)));
+    }
+
+    /** Bỏ mọi ngày bảo trì dự kiến. */
+    public void clearPlannedMaintenance() {
+        writePlannedMaintenance(new java.util.TreeSet<>());
+    }
+
+    private void writePlannedMaintenance(java.util.TreeSet<java.time.LocalDate> days) {
+        plannedMaintenanceDate = days.pollFirst();
+        laterMaintenanceDates.retainAll(days);
+        laterMaintenanceDates.addAll(days);
     }
 }

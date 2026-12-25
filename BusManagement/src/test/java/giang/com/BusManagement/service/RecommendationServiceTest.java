@@ -60,6 +60,9 @@ class RecommendationServiceTest {
 
     private static final BigDecimal PRICE = new BigDecimal("120000");
 
+    /** Số ngày của kế hoạch (LD-2): test tính theo nó, nên đổi tầm lên lịch không làm test đỏ. */
+    private static final int DAYS = ForecastService.FORECAST_HORIZON_DAYS;
+
     @Autowired private RecommendationService recommendationService;
     @Autowired private ForecastService forecastService;
     @Autowired private TripRepository tripRepository;
@@ -98,14 +101,14 @@ class RecommendationServiceTest {
         DemandForecastViewDto forecast = forecastService.buildForecast();
         double size = forecast.getModel().getNegativeBinomialSize();
 
-        assertEquals(7, view.getHotSlotCount());
-        assertEquals(14, view.getTotalCandidates(), "7 ngày × 2 chuyến thêm");
-        assertEquals(14, view.getRecommendedCount());
+        assertEquals(DAYS, view.getHotSlotCount());
+        assertEquals(2 * DAYS, view.getTotalCandidates(), "mỗi ngày 2 chuyến thêm");
+        assertEquals(2 * DAYS, view.getRecommendedCount());
         assertEquals(0, view.getNoResourceCount());
 
         Map<LocalDate, List<RecommendationCardDto>> byDate = view.getCards().stream()
                 .collect(Collectors.groupingBy(RecommendationCardDto::getDate));
-        assertEquals(7, byDate.size());
+        assertEquals(DAYS, byDate.size());
         for (ForecastPointDto point : series(forecast, route, 6).getPoints()) {
             double demand = point.getPredictedDemand();
             assertEquals(3, point.getTripsNeeded());
@@ -143,13 +146,13 @@ class RecommendationServiceTest {
             assertEquals(RecommendationStatus.RECOMMENDED, second.getStatus(), "lỗ vẫn là chuyến chạy được");
         }
 
-        // G6-4: xếp theo lợi nhuận giảm dần — 7 chuyến có lãi lên trước 7 chuyến lỗ.
+        // G6-4: xếp theo lợi nhuận giảm dần — mọi chuyến có lãi lên trước mọi chuyến lỗ.
         List<BigDecimal> profits = view.getCards().stream().map(RecommendationCardDto::getEstimatedProfit).toList();
         for (int i = 1; i < profits.size(); i++) {
             assertTrue(profits.get(i - 1).compareTo(profits.get(i)) >= 0, "thẻ " + i);
         }
-        assertEquals(7, view.getProfitableCount());
-        assertEquals(7, view.getLossCount());
+        assertEquals(DAYS, view.getProfitableCount());
+        assertEquals(DAYS, view.getLossCount());
     }
 
     /**
@@ -168,9 +171,9 @@ class RecommendationServiceTest {
         RecommendationViewDto view = recommendationService.buildRecommendations();
         double size = forecastService.buildForecast().getModel().getNegativeBinomialSize();
 
-        assertEquals(14, view.getTotalCandidates());
-        assertEquals(7, view.getRecommendedCount());
-        assertEquals(7, view.getNoResourceCount());
+        assertEquals(2 * DAYS, view.getTotalCandidates());
+        assertEquals(DAYS, view.getRecommendedCount());
+        assertEquals(DAYS, view.getNoResourceCount());
         for (RecommendationCardDto card : view.getCards()) {
             if (card.getExtraIndex() == 1) {
                 assertEquals(RecommendationStatus.RECOMMENDED, card.getStatus());
@@ -222,7 +225,7 @@ class RecommendationServiceTest {
      * Một xe, hai khung chồng giờ trên tuyến 2 giờ: 06:00 có 21 khách (vừa quá 90% xe 22 chỗ, chuyến thêm
      * lỗ) và 07:00 có 40 khách (một chuyến thêm, có lãi). Xét theo lãi nên xe về chuyến 07:00; nếu xét
      * theo giờ thì chuyến lỗ 06:00 sẽ giữ mất xe (G6-4). Trước QĐ-18 khung 07:00 cần ⌈40 ÷ 19,8⌉ = 3
-     * chuyến (21 thẻ); nay ⌈40 ÷ 22⌉ = 2 (14 thẻ).
+     * chuyến (2 chuyến thêm); nay ⌈40 ÷ 22⌉ = 2 (1 chuyến thêm).
      */
     @Test
     void scarceBus_goesToTheMostProfitableExtraTrip_notTheEarliest() {
@@ -235,15 +238,15 @@ class RecommendationServiceTest {
 
         RecommendationViewDto view = recommendationService.buildRecommendations();
 
-        assertEquals(14, view.getTotalCandidates(), "06:00 cần 1 chuyến thêm, 07:00 cần 1 (QĐ-18), × 7 ngày");
+        assertEquals(2 * DAYS, view.getTotalCandidates(), "mỗi ngày: 06:00 cần 1 chuyến thêm, 07:00 cần 1 (QĐ-18)");
         for (RecommendationCardDto card : view.getCards()) {
             boolean profitableOne = card.getDepartureHour() == 7 && card.getExtraIndex() == 1;
             assertEquals(profitableOne ? RecommendationStatus.RECOMMENDED : RecommendationStatus.NO_RESOURCE,
                     card.getStatus(), card.getSlotLabel() + " " + card.getExtraIndex() + " " + card.getDate());
             assertEquals(profitableOne, card.getEstimatedProfit().signum() > 0);
         }
-        assertEquals(7, view.getProfitableCount());
-        assertEquals(7, view.getLossCount());
+        assertEquals(DAYS, view.getProfitableCount());
+        assertEquals(DAYS, view.getLossCount());
     }
 
     /**
@@ -262,7 +265,7 @@ class RecommendationServiceTest {
 
         RecommendationViewDto view = recommendationService.buildRecommendations();
 
-        assertEquals(14, view.getTotalCandidates(), "mỗi khung 1 chuyến thêm, 2 khung × 7 ngày");
+        assertEquals(2 * DAYS, view.getTotalCandidates(), "mỗi ngày 2 khung, mỗi khung 1 chuyến thêm");
         for (RecommendationCardDto card : view.getCards()) {
             if (card.getDepartureHour() == 6) {
                 assertEquals(RecommendationStatus.RECOMMENDED, card.getStatus(), card.getDate().toString());

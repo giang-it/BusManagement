@@ -43,7 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Route pairs CT7 — trang "Kế hoạch cặp tuyến" (PairPlanService): chỉ xếp lại chuyến đã có và kết quả
- * của màn Đề xuất theo cặp, theo xe, theo giờ; và bảng 7 ngày của màn Dự báo gom theo cặp.
+ * của màn Đề xuất theo cặp, theo xe, theo giờ; và bảng từng tuần của màn Dự báo gom theo cặp.
  *
  * <p>Cặp kiểu Vũng Tàu như RecommendationLoopTest: "Bến nhà KH" (bến nhà của xe) ↔ "Bến xa KH", 100 km,
  * 2 giờ, xe 22 chỗ. Chiều đi 06:00 nóng (30 khách), mọi khung khác 10 khách.
@@ -165,7 +165,7 @@ class PairPlanServiceTest {
         PairPlanViewDto view = service.build(LocalDate.now().minusDays(3));
 
         assertEquals(view.getForecastFrom(), view.getSelectedDate());
-        assertEquals(7, view.getDays().size());
+        assertEquals(ForecastService.FORECAST_HORIZON_DAYS, view.getDays().size());
         PairPlanViewDto.PairWeek week = view.getOverview().get(0);
         for (PairPlanViewDto.DayCount count : week.getDays()) {
             assertEquals(1, count.getExtras(), count.getDate().toString());

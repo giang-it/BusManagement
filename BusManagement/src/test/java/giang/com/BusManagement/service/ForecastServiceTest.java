@@ -79,8 +79,8 @@ class ForecastServiceTest {
 
         assertNotNull(s);
         assertEquals(today.plusDays(1), view.getForecastFrom());
-        assertEquals(7, s.getPoints().size(), "chân trời của thẻ");
-        assertEquals(35, s.getPreview().size(), "xem trước");
+        assertEquals(45, s.getPoints().size(), "LD-2: chân trời của thẻ = số ngày của lịch");
+        assertEquals(90, s.getPreview().size(), "LD-3: xem trước");
         assertEquals(today.plusDays(1), s.getPoints().get(0).getDate());
         assertEquals(today.minusDays(1), view.getHistoryEnd(), "ngày gốc = ngày cuối có dữ liệu");
         assertEquals(40, s.getStandardSeats());

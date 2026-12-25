@@ -29,7 +29,7 @@ import java.time.LocalDateTime;
 @SQLDelete(sql = "UPDATE trips SET is_deleted = true WHERE id = ?")
 @SQLRestriction("is_deleted = false")
 @Entity
-@Table(name = "trips")
+@Table(name = "trips", indexes = @jakarta.persistence.Index(name = "idx_trips_forecast_loop", columnList = "forecast_loop_id"))
 @Data
 @EqualsAndHashCode(onlyExplicitlyIncluded = true) // equals/hashCode CHỈ theo id — xem quy ước ở User.driver
 public class Trip {

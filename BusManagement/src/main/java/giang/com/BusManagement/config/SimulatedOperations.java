@@ -34,7 +34,7 @@ import java.util.TreeMap;
  * <li>Mỗi KHUNG (tuyến × ngày × giờ khung) của các tuyến lịch thường lệ mà mọi chuyến đang bán hay đang chạy đều
  * đã tới nơi: mỗi chuyến giữ ĐÚNG số vé đã đặt — khách ảo của bước trước cộng vé bán ở quầy (Phase 9 P9-4, ĐV-7).
  * Bước này không tự thêm vé nào. Trước P9-4 nó "rót" số khách mô phỏng của khung vào các chuyến lúc đóng; nay khách
- * ảo đã đặt dần trong 7 ngày mở bán, người không có chỗ đã được ghi "bị từ chối", nên rót lại sẽ đếm họ hai lần
+ * ảo đã đặt dần trong những ngày mở bán, người không có chỗ đã được ghi "bị từ chối", nên rót lại sẽ đếm họ hai lần
  * (một lần bị từ chối, một lần thành vé của chuyến tăng cường duyệt muộn) và nuốt vé quầy vào số khách ảo.
  * Khung bán hết hay có người bị từ chối thì dự báo hiểu là nhu cầu ≥ vé + số bị từ chối (D1, ĐV-4).</li>
  * <li>Rồi đúng FSM: ACTIVE → DEPARTED → COMPLETED qua {@link TripService#updateTripStatus} — xe về READY,
@@ -139,8 +139,8 @@ public class SimulatedOperations {
             }
         }
         for (Bus bus : busRepository.findAll()) {
-            if (bus.getPlannedMaintenanceDate() != null && bus.getPlannedMaintenanceDate().isBefore(today)) {
-                steps.add(new Step(bus.getPlannedMaintenanceDate().atStartOfDay(), null, bus));
+            for (LocalDate day : bus.allPlannedMaintenanceDays().headSet(today, false)) { // LD-5: tắt máy lâu thì có thể nhiều ngày
+                steps.add(new Step(day.atStartOfDay(), null, bus));
             }
         }
         steps.sort(Comparator.comparing(Step::at));
@@ -154,7 +154,7 @@ public class SimulatedOperations {
             if (step.serviced() != null) {
                 serviced.add(step.serviced().getLicensePlate() + " "
                         + String.format("%02d/%02d", step.at().getDayOfMonth(), step.at().getMonthValue()));
-                busService.recordPlannedService(step.serviced());
+                busService.recordPlannedService(step.serviced(), step.at().toLocalDate());
                 continue;
             }
             String blocked = departRefusal(step.slot());

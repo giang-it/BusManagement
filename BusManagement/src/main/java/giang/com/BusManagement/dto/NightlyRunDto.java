@@ -45,7 +45,7 @@ public class NightlyRunDto {
     /** Khung chưa đóng vì xe còn chuyến trước đang chạy (lỗi #29) — "khung …: lý do"; tự đóng ở lần chạy sau. */
     private List<String> blockedSlots = new ArrayList<>();
 
-    // ── Bước 2: lịch thường lệ luôn đủ tới D+7 (CM-14) ──
+    // ── Bước 2: lịch thường lệ luôn đủ tới D+45 (CM-14, LD-1) ──
     private int timetableCreated;
     private int timetablePending;
     private int maintenancePlanned;

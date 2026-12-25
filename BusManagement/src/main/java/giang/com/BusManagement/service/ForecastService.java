@@ -120,11 +120,11 @@ public class ForecastService {
      */
     static final int MIN_OBSERVED_DAYS = 28;
 
-    /** Chân trời của thẻ Recommendation và What-if (QĐ-5). */
-    static final int FORECAST_HORIZON_DAYS = 7;
+    /** Tầm lên lịch: lịch thường lệ, thẻ Recommendation, What-if, vòng dự báo (LD-1, LD-2; trước là 7 ngày, QĐ-5). */
+    static final int FORECAST_HORIZON_DAYS = 45;
 
-    /** Chân trời xem trước trên màn Dự báo (QĐ-5). */
-    static final int PREVIEW_DAYS = 35;
+    /** Chân trời xem trước trên màn Dự báo (LD-3; trước là 35 ngày, QĐ-5). */
+    static final int PREVIEW_DAYS = 90;
 
     /** Số ngày gốc tự chấm điểm: mỗi tuần một ngày, trong những tuần cuối của lịch sử (G5-7). */
     static final int BACKTEST_ORIGINS = 8;
@@ -138,7 +138,7 @@ public class ForecastService {
     /**
      * Ngưỡng "chuyến đông cần tăng cường".
      *
-     * Khai báo lại tại đây theo đúng tiền lệ DashboardService.HOT_TRIP_OCCUPANCY_THRESHOLD — không
+     * Khai báo lại tại đây dù luật gốc ở Trip.exceedsReinforcementThreshold(vé, ghế) — không
      * thể gọi Trip.needsReinforcement() vì ở đây không có entity Trip nào, giá trị đang xét là một
      * con số DỰ BÁO. Nếu ngưỡng trong Trip đổi, phải đổi ở đây. What-if không khai báo lại nữa mà
      * gọi tripsNeeded() của lớp này (GĐ6, QĐ-17).
@@ -208,7 +208,7 @@ public class ForecastService {
     private BacktestRun cachedBacktest;
 
     /**
-     * Dự báo cho Recommendation, What-if và phần chính của màn Dự báo: 7 ngày (thẻ) và tới 35 ngày
+     * Dự báo cho Recommendation, What-if và phần chính của màn Dự báo: 45 ngày (thẻ) và tới 90 ngày
      * (xem trước) kể từ NGÀY MAI — chuyến của hôm nay hoặc đã chạy, hoặc đang được luồng tăng cường
      * thời gian thực của TripService lo. Không tự chấm điểm: accuracy = null.
      */
@@ -658,13 +658,13 @@ public class ForecastService {
         List<LocalDate> origins = new ArrayList<>();
         List<Scored> recent = new ArrayList<>();
         for (int k = BACKTEST_ORIGINS; k >= 1; k--) {
-            int originIndex = input.originIndex() - FORECAST_HORIZON_DAYS * k;
+            int originIndex = input.originIndex() - SCORING_DAYS * k;
             int[] columns = originIndex < 0 ? new int[0] : seriesWithHistory(input, originIndex);
             if (columns.length == 0) {
                 continue;
             }
-            double[][] forecast = fitAt(input, columns, originIndex).forecast(FORECAST_HORIZON_DAYS);
-            for (int h = 1; h <= FORECAST_HORIZON_DAYS; h++) {
+            double[][] forecast = fitAt(input, columns, originIndex).forecast(SCORING_DAYS);
+            for (int h = 1; h <= SCORING_DAYS; h++) {
                 int d = originIndex + h;
                 for (int j = 0; j < columns.length; j++) {
                     int s = columns[j];
@@ -689,7 +689,7 @@ public class ForecastService {
         for (int year = input.origin.getYear(); year > HolidayCalendar.FIRST_COVERED_YEAR; year--) {
             LocalDate tetDay = HolidayCalendar.anchorOf(Holiday.LUNAR_NEW_YEAR, year);
             LocalDate origin = tetDay.minusDays(TET_LEAD_DAYS).with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));
-            if (origin.plusDays(PREVIEW_DAYS).isAfter(input.origin)) {
+            if (origin.plusDays(TET_BLOCK_DAYS).isAfter(input.origin)) {
                 continue; // 35 ngày sau ngày gốc chưa trọn trong lịch sử
             }
             if (HolidayCalendar.anchorOf(Holiday.LUNAR_NEW_YEAR, year - 1).isBefore(input.firstDay)) {
@@ -700,12 +700,12 @@ public class ForecastService {
             if (columns.length == 0) {
                 return null;
             }
-            double[][] model = fitAt(input, columns, originIndex).forecast(PREVIEW_DAYS);
-            double[][] baseline = new double[PREVIEW_DAYS][columns.length];
-            double[][] sold = new double[PREVIEW_DAYS][columns.length];
-            double[][] seats = new double[PREVIEW_DAYS][columns.length];
+            double[][] model = fitAt(input, columns, originIndex).forecast(TET_BLOCK_DAYS);
+            double[][] baseline = new double[TET_BLOCK_DAYS][columns.length];
+            double[][] sold = new double[TET_BLOCK_DAYS][columns.length];
+            double[][] seats = new double[TET_BLOCK_DAYS][columns.length];
             List<Scored> scored = new ArrayList<>();
-            for (int h = 1; h <= PREVIEW_DAYS; h++) {
+            for (int h = 1; h <= TET_BLOCK_DAYS; h++) {
                 int d = originIndex + h;
                 for (int j = 0; j < columns.length; j++) {
                     int s = columns[j];
@@ -807,21 +807,21 @@ public class ForecastService {
         if (run.tet() != null) {
             TetRun t = run.tet();
             List<String> dayLabels = new ArrayList<>();
-            for (int h = 1; h <= PREVIEW_DAYS; h++) {
+            for (int h = 1; h <= TET_BLOCK_DAYS; h++) {
                 LocalDate date = t.origin().plusDays(h);
                 dayLabels.add(date.format(DAY_MONTH) + (date.equals(t.tetDay()) ? " Tết" : ""));
             }
-            tet = new TetBacktestDto(t.tetDay(), t.origin(), t.origin().plusDays(1), t.origin().plusDays(PREVIEW_DAYS),
+            tet = new TetBacktestDto(t.tetDay(), t.origin(), t.origin().plusDays(1), t.origin().plusDays(TET_BLOCK_DAYS),
                     score(t.scored(), standardSeats),
                     dayLabels,
                     Arrays.stream(t.series()).mapToObj(s -> seriesLabels[s]).toList(),
                     byColumn(t.model()), byColumn(t.baseline()), byColumn(t.ticketsSold()), byColumn(t.seatsRun()));
         }
         if (run.recent().isEmpty()) {
-            return new ForecastAccuracyDto(false, 0, null, null, FORECAST_HORIZON_DAYS, null, tet);
+            return new ForecastAccuracyDto(false, 0, null, null, SCORING_DAYS, null, tet);
         }
         return new ForecastAccuracyDto(true, run.origins().size(), run.origins().get(0),
-                run.origins().get(run.origins().size() - 1), FORECAST_HORIZON_DAYS,
+                run.origins().get(run.origins().size() - 1), SCORING_DAYS,
                 score(run.recent(), standardSeats), tet);
     }
 
@@ -915,4 +915,16 @@ public class ForecastService {
     private boolean isWeekend(DayOfWeek day) {
         return day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY;
     }
+
+    // =========================================================================
+    // THƯỚC ĐO — giữ nguyên khi tầm lên lịch đổi (LD-4)
+    // =========================================================================
+    // Trước lịch 45 ngày hai mốc này dùng chung hằng số với tầm của thẻ và tầm xem trước. Chúng là CÁCH ĐO, không
+    // phải tầm nhìn: đổi chúng thì sai số trên màn hình không còn so được với số đã báo cáo (GĐ4, GĐ5).
+
+    /** Tự chấm điểm: khoảng cách giữa hai ngày gốc, và số ngày dự báo từ mỗi ngày gốc (G5-7). */
+    static final int SCORING_DAYS = 7;
+
+    /** Khối "Tết vừa qua": số ngày dự báo từ ngày gốc. */
+    static final int TET_BLOCK_DAYS = 35;
 }

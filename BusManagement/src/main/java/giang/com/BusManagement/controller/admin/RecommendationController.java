@@ -38,7 +38,7 @@ public class RecommendationController {
 
     /**
      * Không nhận tham số: chân trời dự báo và phạm vi lịch sử đều do Phase 6 cố
-     * định (7 ngày kể từ ngày mai, toàn bộ lịch sử sẵn có). Không thêm bộ lọc chỉ
+     * định (45 ngày kể từ ngày mai, toàn bộ lịch sử sẵn có). Không thêm bộ lọc chỉ
      * vì có thể thêm.
      */
     @GetMapping

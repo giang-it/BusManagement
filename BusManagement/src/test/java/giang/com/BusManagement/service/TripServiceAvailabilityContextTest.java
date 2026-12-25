@@ -320,4 +320,32 @@ class TripServiceAvailabilityContextTest {
     private Trip save(Trip t) {
         return tripRepository.save(t);
     }
+
+    /**
+     * LD-1: bảng tra theo xe / theo người của context phải đúng bằng lọc cả danh sách — kể cả chuyến giữ chỗ thêm vào
+     * sau, người ở nhiều vai, và chuyến chưa có xe hay người.
+     */
+    @Test
+    void theLookupTables_giveExactlyTheTripsAFullScanWouldFind() {
+        Bus otherBus = new Bus();
+        otherBus.setId(-7L);
+        Driver other = new Driver();
+        other.setUserId(-8L);
+        LocalDateTime at = ref.plusHours(20);
+        ctx.reserve(trip(driver, null, other, bus, at, at.plusHours(2), TripStatus.PENDING_APPROVAL));
+        ctx.reserve(trip(other, List.of(driver), null, otherBus, at.plusHours(3), at.plusHours(5), TripStatus.ACTIVE));
+        ctx.reserve(trip(other, List.of(other), other, null, at.plusHours(6), at.plusHours(8), TripStatus.ACTIVE));
+        ctx.reserve(trip(null, null, null, null, at.plusHours(9), at.plusHours(10), TripStatus.PENDING_APPROVAL));
+
+        for (Long busId : List.of(bus.getId(), otherBus.getId(), -1L)) {
+            assertEquals(ctx.trips().stream().filter(t -> t.getBus() != null && busId.equals(t.getBus().getId())).toList(),
+                    ctx.tripsOfBus(busId), "xe " + busId);
+        }
+        for (Long userId : List.of(driver.getUserId(), other.getUserId(), -1L)) {
+            assertEquals(ctx.trips().stream().filter(t -> java.util.stream.Stream
+                            .concat(java.util.stream.Stream.of(t.getDriver(), t.getAssistant()), t.getCoDrivers().stream())
+                            .anyMatch(d -> d != null && userId.equals(d.getUserId()))).toList(),
+                    ctx.tripsOfPerson(userId), "người " + userId);
+        }
+    }
 }

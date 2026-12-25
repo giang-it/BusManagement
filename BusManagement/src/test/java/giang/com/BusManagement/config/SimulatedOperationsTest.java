@@ -186,6 +186,34 @@ class SimulatedOperationsTest {
     }
 
     /**
+     * LD-5: máy tắt lâu nên hai ngày bảo trì đã qua, và còn một ngày ở tương lai. Mỗi lần bảo trì được ghi đúng chỗ
+     * giữa các chuyến; km cuối cùng chỉ đếm từ lần bảo trì thứ hai, và ngày tương lai còn nguyên.
+     */
+    @Test
+    void severalPastMaintenanceDays_areEachRecordedInTimeOrder_andFutureDaysAreKept() {
+        LocalDate today = LocalDate.now();
+        Bus bus = bus("SO-H");
+        bus.addPlannedMaintenance(today.minusDays(6), today.minusDays(8));
+        bus.addPlannedMaintenance(today.minusDays(3), today.minusDays(8));
+        bus.addPlannedMaintenance(today.plusDays(9), today.minusDays(8));
+        busRepository.save(bus);
+        tripRepository.save(trip(out, today.minusDays(7).atTime(6, 0), TripStatus.ACTIVE, bus, false));
+        tripRepository.save(trip(back, today.minusDays(5).atTime(12, 0), TripStatus.ACTIVE, bus, false));
+        tripRepository.save(trip(out, today.minusDays(2).atTime(6, 0), TripStatus.ACTIVE, bus, false));
+        flushAndClear();
+
+        SimulatedOperations.Result result = simulatedOperations.closeFinishedTrips(LocalDateTime.now(), routeIds);
+        flushAndClear();
+
+        Bus after = busRepository.findById(bus.getId()).orElseThrow();
+        assertEquals(2, result.serviced().size(), result.serviced().toString());
+        assertEquals(1300.0, after.getOdometer(), 1e-9);
+        assertEquals(1200.0, after.getLastMaintenanceOdometer(), 1e-9, "lần thứ hai: sau hai chuyến");
+        assertEquals(today.plusDays(9), after.getPlannedMaintenanceDate());
+        assertTrue(after.getLaterMaintenanceDates().isEmpty());
+    }
+
+    /**
      * Lỗi #29, tình huống B: chuyến 18:00 hôm qua của xe đã được Admin bấm Xuất phát và chưa tới nơi. Chuyến 12:00
      * cùng ngày của xe đó vẫn được đóng (ghi bù một chuyến đã chạy trước): không khung nào bị chặn, xe giữ TRAVELING
      * vì chuyến 18:00 còn trên đường, odometer cộng 100 km của chuyến 12:00.

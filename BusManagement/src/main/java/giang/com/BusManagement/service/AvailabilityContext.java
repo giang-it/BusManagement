@@ -41,6 +41,7 @@ public final class AvailabilityContext {
 
     public AvailabilityContext(List<Trip> trips) {
         this.trips = (trips != null) ? new ArrayList<>(trips) : new ArrayList<>();
+        this.trips.forEach(this::index);
     }
 
     /** Các chuyến đã preload trong khoảng đang xét (chưa hủy), kèm chuyến giữ chỗ tạm. Không bao giờ null. */
@@ -55,7 +56,44 @@ public final class AvailabilityContext {
      */
     public void reserve(Trip trip) {
         trips.add(trip);
-        reserved.add(trip);
+        index(trip);
+        if (trip.getBus() != null && trip.getRoute() != null && trip.getRoute().getDistanceKm() != null) {
+            addCommitted(trip.getBus().getId(), trip.getDepartureTime(), trip.getRoute().getDistanceKm());
+        }
+    }
+
+    // ── Tra theo xe, theo người (LD-1) ──────────────────────────────────────────
+    // Lịch 45 ngày nạp khoảng 900 chuyến thay vì 150, mà mỗi câu hỏi "xe này có bận không" từng duyệt cả danh
+    // sách. Hai bảng tra này chỉ thu hẹp nơi tìm: các predicate của TripService vẫn lọc đúng như trên trips().
+
+    private final Map<Long, List<Trip>> tripsByBus = new HashMap<>();
+    private final Map<Long, List<Trip>> tripsByPerson = new HashMap<>();
+
+    private void index(Trip trip) {
+        if (trip.getBus() != null) {
+            tripsByBus.computeIfAbsent(trip.getBus().getId(), id -> new ArrayList<>()).add(trip);
+        }
+        java.util.Set<Long> people = new java.util.LinkedHashSet<>(); // một người một lần, dù giữ hai vai
+        if (trip.getDriver() != null) {
+            people.add(trip.getDriver().getUserId());
+        }
+        if (trip.getAssistant() != null) {
+            people.add(trip.getAssistant().getUserId());
+        }
+        if (trip.getCoDrivers() != null) {
+            trip.getCoDrivers().stream().filter(java.util.Objects::nonNull).forEach(d -> people.add(d.getUserId()));
+        }
+        people.forEach(id -> tripsByPerson.computeIfAbsent(id, key -> new ArrayList<>()).add(trip));
+    }
+
+    /** Các chuyến của {@link #trips()} do xe này chạy. */
+    public List<Trip> tripsOfBus(Long busId) {
+        return Collections.unmodifiableList(tripsByBus.getOrDefault(busId, List.of()));
+    }
+
+    /** Các chuyến của {@link #trips()} mà người này (theo userId) có mặt, ở bất kỳ vai nào. */
+    public List<Trip> tripsOfPerson(Long userId) {
+        return Collections.unmodifiableList(tripsByPerson.getOrDefault(userId, List.of()));
     }
 
     // ── Vị trí (route pairs CT5b, QĐ-23) ─────────────────────────────────────────
@@ -148,7 +186,6 @@ public final class AvailabilityContext {
     }
 
     private final Map<Long, List<CommittedLeg>> committed = new HashMap<>();
-    private final List<Trip> reserved = new ArrayList<>();
 
     /** Một chuyến chưa xong đã có trong DB: xe, giờ khởi hành, km tuyến (nạp lúc dựng context). */
     public void addCommitted(Long busId, java.time.LocalDateTime departure, double km) {
@@ -166,16 +203,32 @@ public final class AvailabilityContext {
                 km += leg.km();
             }
         }
-        for (Trip trip : reserved) {
-            if (trip.getBus() != null && busId.equals(trip.getBus().getId()) && trip.getRoute() != null
-                    && trip.getRoute().getDistanceKm() != null && within(trip.getDepartureTime(), from, to)) {
-                km += trip.getRoute().getDistanceKm();
-            }
-        }
         return km;
     }
 
     private static boolean within(java.time.LocalDateTime t, java.time.LocalDateTime from, java.time.LocalDateTime to) {
         return t != null && (from == null || !t.isBefore(from)) && (to == null || t.isBefore(to));
+    }
+
+    // ── Xe READY và mọi tài xế lúc dựng context (LD-1) ───────────────────────────
+    // null khi context được dựng không qua buildAvailabilityContext — TripService khi đó tự hỏi DB.
+
+    private List<giang.com.BusManagement.domain.Bus> readyBuses;
+    private List<giang.com.BusManagement.domain.Driver> people;
+
+    /** Hai danh sách nạp một lần, thứ tự như câu truy vấn trả về (thứ tự đó phân định khi hai lựa chọn bằng nhau). */
+    void preload(List<giang.com.BusManagement.domain.Bus> readyBuses, List<giang.com.BusManagement.domain.Driver> people) {
+        this.readyBuses = List.copyOf(readyBuses);
+        this.people = List.copyOf(people);
+    }
+
+    /** Xe READY lúc dựng context, hay null. */
+    List<giang.com.BusManagement.domain.Bus> readyBuses() {
+        return readyBuses;
+    }
+
+    /** Mọi tài xế / phụ xe lúc dựng context, hay null. */
+    List<giang.com.BusManagement.domain.Driver> people() {
+        return people;
     }
 }

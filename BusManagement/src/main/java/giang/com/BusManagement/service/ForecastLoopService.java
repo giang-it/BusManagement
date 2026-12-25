@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
@@ -29,8 +30,8 @@ import java.util.Map;
  *
  * <ul>
  * <li><b>Tạo</b> (QĐ-24 mục 1–4): thẻ "Đủ điều kiện", lãi cả vòng &gt; 0, chuyến thêm còn ≥ 72 giờ trước giờ đi
- * (cùng mốc {@link TripService#MIN_HOURS_BEFORE_DEPARTURE} của job 10 giây) — tức các ngày D+3…D+7 của chân
- * trời dự báo. Mỗi thẻ thành chuyến thêm + lượt đi kèm của nó (về ngay / đưa xe tới), ĐÚNG giờ khung (CM-15),
+ * (cùng mốc {@link TripService#MIN_HOURS_BEFORE_DEPARTURE} của job 10 giây) — tức các ngày D+3…D+45 của tầm
+ * lên lịch (LD-2). Mỗi thẻ thành chuyến thêm + lượt đi kèm của nó (về ngay / đưa xe tới), ĐÚNG giờ khung (CM-15),
  * cùng một xe và một tài xế mà thẻ đã chọn và đã qua cổng dry-run, {@code PENDING_APPROVAL}, nối bằng
  * {@link Trip#getForecastLoopId()} (CM-26). Chuyến gốc của mỗi lượt là chuyến chính của khung nó.</li>
  * <li><b>Rút vì hạn duyệt</b> (CM-28 (b)): vòng còn chờ duyệt mà chuyến thêm còn dưới 72 giờ — không kịp bán vé.</li>
@@ -96,13 +97,7 @@ public class ForecastLoopService {
             }
         }
 
-        DemandForecastViewDto forecast = forecastService.buildForecast();
-        String skipped = null;
-        if (forecast.getSeries() == null || forecast.getSeries().isEmpty()) {
-            skipped = "dự báo chưa có chuỗi nào đủ dữ liệu";
-        } else if (forecast.getHistoryStaleDays() > MAX_STALE_DAYS) {
-            skipped = "lịch sử dự báo cũ " + forecast.getHistoryStaleDays() + " ngày (quá " + MAX_STALE_DAYS + " ngày)";
-        }
+        String skipped = whyNoLoops(forecastService.buildForecast());
         if (skipped != null) {
             log.warn("🌙 [Job đêm] Không tự tạo vòng: {}; giữ nguyên {} vòng chờ duyệt", skipped, pending.size());
             return new Result(List.of(), pending.size(), List.of(), withdrawnByDeadline, skipped, 0);
@@ -138,10 +133,57 @@ public class ForecastLoopService {
         }
 
         // ── Tạo: kế hoạch đã trừ các vòng vừa giữ, nên chỉ còn phần khung vẫn thiếu; khung Admin đã từ chối thì thôi ──
-        Map<Long, Map<Integer, BigDecimal>> prices = recommendationService.loadLatestPrices();
         List<String> created = new ArrayList<>();
+        int refusedSkipped = createMissing(refused, deadline, null, created);
+
+        log.info("🌙 [Job đêm] Vòng dự báo: tạo {}, giữ {}, rút {} (dự báo giảm) + {} (hạn duyệt), bỏ qua {} khung Admin"
+                + " đã từ chối", created.size(), kept, withdrawnByForecast.size(), withdrawnByDeadline.size(),
+                refusedSkipped);
+        return new Result(created, kept, withdrawnByForecast, withdrawnByDeadline, null, refusedSkipped);
+    }
+
+    /**
+     * Chỉ phần TẠO của {@link #reconcile}, cho các khung tới hết {@code lastDay} (LD-11). Job đêm gọi ngay sau khi xếp
+     * lịch thường lệ của ngày đó, trong lần xếp bù nhiều ngày: xe tăng cường được giữ chỗ TRƯỚC khi lịch của các ngày
+     * sau khoá xe lại, như khi mỗi đêm chỉ xếp thêm một ngày. Ngày không có khung đông nào thì không có gì mới để tạo,
+     * khỏi dựng kế hoạch. Không rút vòng nào — việc đó là của reconcile, chạy sau cùng trên cả tầm.
+     */
+    @Transactional
+    public List<String> addLoops(LocalDateTime now, LocalDate lastDay) {
+        LocalDateTime deadline = now.plusHours(TripService.MIN_HOURS_BEFORE_DEPARTURE);
+        List<String> created = new ArrayList<>();
+        if (lastDay.plusDays(1).atStartOfDay().isBefore(deadline)) {
+            return created;
+        }
+        DemandForecastViewDto forecast = forecastService.buildForecast();
+        if (whyNoLoops(forecast) == null && forecast.getSeries().stream().flatMap(series -> series.getPoints().stream())
+                .anyMatch(point -> point.isNeedsReinforcement() && point.getDate().equals(lastDay))) {
+            createMissing(refusedSlots(), deadline, lastDay, created);
+        }
+        return created;
+    }
+
+    /** Vì sao dự báo chưa đủ tin để tự tạo vòng (CM-10); null = đủ. */
+    private static String whyNoLoops(DemandForecastViewDto forecast) {
+        if (forecast.getSeries() == null || forecast.getSeries().isEmpty()) {
+            return "dự báo chưa có chuỗi nào đủ dữ liệu";
+        }
+        return forecast.getHistoryStaleDays() > MAX_STALE_DAYS
+                ? "lịch sử dự báo cũ " + forecast.getHistoryStaleDays() + " ngày (quá " + MAX_STALE_DAYS + " ngày)"
+                : null;
+    }
+
+    /**
+     * Tạo vòng cho mọi thẻ đáng chạy của kế hoạch, thêm mô tả từng vòng vào {@code created}.
+     *
+     * @param lastDay chỉ các khung tới hết ngày này; null = cả tầm
+     * @return số thẻ không tạo vì Admin đã từ chối khung đó
+     */
+    private int createMissing(java.util.Set<String> refused, LocalDateTime deadline, LocalDate lastDay,
+            List<String> created) {
+        Map<Long, Map<Integer, BigDecimal>> prices = recommendationService.loadLatestPrices();
         int[] refusedSkipped = { 0 };
-        recommendationService.buildPlan(refused).loops().forEach((card, loop) -> {
+        recommendationService.buildPlan(refused, lastDay).loops().forEach((card, loop) -> {
             if (!qualifies(card, deadline)) {
                 return;
             }
@@ -151,11 +193,7 @@ public class ForecastLoopService {
             }
             created.add(create(card, loop, prices));
         });
-
-        log.info("🌙 [Job đêm] Vòng dự báo: tạo {}, giữ {}, rút {} (dự báo giảm) + {} (hạn duyệt), bỏ qua {} khung Admin"
-                + " đã từ chối", created.size(), kept, withdrawnByForecast.size(), withdrawnByDeadline.size(),
-                refusedSkipped[0]);
-        return new Result(created, kept, withdrawnByForecast, withdrawnByDeadline, null, refusedSkipped[0]);
+        return refusedSkipped[0];
     }
 
     /**

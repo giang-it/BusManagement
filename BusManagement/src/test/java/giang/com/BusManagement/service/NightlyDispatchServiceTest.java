@@ -9,6 +9,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -25,6 +26,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class NightlyDispatchServiceTest {
 
     private final List<String> calls = new ArrayList<>();
+    private List<LocalDate> unplanned = List.of();
+    private ForecastLoopService.Result reconciled = new ForecastLoopService.Result(List.of(), 0, List.of(), List.of(),
+            null, 0);
 
     @Test
     void whenTheCustomersStepFails_closingWaitsForTheNextRun_whileTheOtherStepsStillRun() {
@@ -53,6 +57,38 @@ class NightlyDispatchServiceTest {
         assertEquals(7, result.getClosedTickets());
     }
 
+    /**
+     * LD-11: thiếu từ hai ngày trở lên thì xếp từng ngày, mỗi ngày mở vòng tăng cường của nó TRƯỚC khi lịch ngày kế
+     * khoá xe; sau cùng hai bước thường vẫn chạy một lần trên cả tầm. Số liệu của job là tổng mọi lần.
+     */
+    @Test
+    void severalUnplannedDays_areFilledDayByDay_eachWithItsOwnLoops() {
+        LocalDate today = LocalDate.now();
+        reconciled = new ForecastLoopService.Result(List.of("#9 bước cuối"), 3, List.of("#1 vòng cũ", "#5 xếp bù"),
+                List.of(), null, 0);
+        unplanned = List.of(today.plusDays(4), today.plusDays(5));
+
+        NightlyRunDto result = job(false).run("test");
+
+        assertEquals(List.of("khách ảo", "đóng khung", "lịch +4 (1 ngày)", "vòng tới +4", "lịch +5 (1 ngày)", "vòng tới +5",
+                "lịch", "vòng"), calls);
+        assertEquals(3 * 18, result.getTimetableCreated());
+        assertEquals(List.of("#4 xếp bù", "#9 bước cuối"), result.getLoopsCreated(), "#5 bị thay ngay trong đêm: không kể");
+        assertEquals(List.of("#1 vòng cũ"), result.getLoopsWithdrawnByForecast());
+        assertEquals(2, result.getLoopsKept(), "3 vòng được giữ, trong đó #4 vừa mở đêm nay");
+        assertTrue(result.getErrors().isEmpty(), result.getErrors().toString());
+    }
+
+    /** Đêm bình thường chỉ thiếu ngày cuối tầm: không xếp bù, hai bước chạy đúng như trước. */
+    @Test
+    void oneUnplannedDay_isLeftToTheNormalSteps() {
+        unplanned = List.of(LocalDate.now().plusDays(RegularTimetableService.DEFAULT_DAYS));
+
+        job(false).run("test");
+
+        assertEquals(List.of("khách ảo", "đóng khung", "lịch", "vòng"), calls);
+    }
+
     // =====================================================================
 
     private NightlyDispatchService job(boolean customersFail) {
@@ -76,17 +112,30 @@ class NightlyDispatchServiceTest {
         RegularTimetableService timetable = new RegularTimetableService(null, null, null, null, null, null) {
             @Override
             public RegularTimetableRunDto generateWaiting(LocalDate from, int days) { // job chờ nút "Tạo lịch" (#42)
-                calls.add("lịch");
+                calls.add(days > 1 ? "lịch" : "lịch +" + ChronoUnit.DAYS.between(LocalDate.now(), from) + " (1 ngày)");
                 RegularTimetableRunDto run = new RegularTimetableRunDto();
+                run.setCreated(18);
                 run.setMaintenancePlanned(List.of());
                 return run;
+            }
+
+            @Override
+            public List<LocalDate> unplannedDays(LocalDate from, int days) {
+                return unplanned;
             }
         };
         ForecastLoopService loops = new ForecastLoopService(null, null, null, null) {
             @Override
             public Result reconcile(LocalDateTime now) {
                 calls.add("vòng");
-                return new Result(List.of(), 0, List.of(), List.of(), null, 0);
+                return reconciled;
+            }
+
+            @Override
+            public List<String> addLoops(LocalDateTime now, LocalDate lastDay) {
+                long ahead = ChronoUnit.DAYS.between(LocalDate.now(), lastDay);
+                calls.add("vòng tới +" + ahead);
+                return List.of("#" + ahead + " xếp bù");
             }
         };
         NightlyDispatchService job = new NightlyDispatchService(customers, operations, timetable, loops);

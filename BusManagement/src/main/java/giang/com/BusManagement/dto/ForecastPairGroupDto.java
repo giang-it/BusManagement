@@ -7,7 +7,7 @@ import lombok.NoArgsConstructor;
 import java.util.List;
 
 /**
- * Route pairs CT7 (phần M1 của QĐ-22) — bảng 7 ngày của màn Dự báo gom theo cặp tuyến: hai chiều của
+ * Route pairs CT7 (phần M1 của QĐ-22) — bảng từng tuần của màn Dự báo gom theo cặp tuyến: hai chiều của
  * một cặp đặt liền nhau (chiều rời bến nhà trước, mỗi chiều theo giờ), để nhìn là thấy chiều nào được
  * dự báo đông. Tuyến không có đúng một tuyến chiều ngược nằm ở nhóm cuối.
  */

@@ -82,7 +82,7 @@ public class BusService {
         if (bus.getOdometer() == null) {
             bus.setOdometer(0.0);
         }
-        bus.setPlannedMaintenanceDate(null); // CT7d: chỉ Lịch thường lệ đặt ngày này; POST tự chế không đặt được
+        bus.clearPlannedMaintenance(); // CT7d, LD-5: chỉ Lịch thường lệ đặt các ngày này; POST tự chế không đặt được
         validate(bus);
         busRepository.save(bus);
     }
@@ -282,24 +282,42 @@ public class BusService {
      * (thường = odometer). Khi số đó TĂNG, xe vừa được bảo trì thật, nên ngày bảo trì dự kiến mà Lịch thường
      * lệ đã đặt (Bus.plannedMaintenanceDate) không còn cần: xoá đi, để km tính từ lần bảo trì thật. Số không
      * đổi hay giảm (sửa lỗi gõ) thì giữ ngày dự kiến. Đặt ở cuối lớp để không xê dịch số dòng bài học trích.
+     *
+     * Từ lịch 45 ngày (LD-5) xe có nhiều ngày dự kiến, và các chuyến sau mỗi ngày đã được xếp với km tính lại từ 0.
+     * Nên chỉ bỏ ngày gần nhất khi bỏ được: km còn lại cộng các chuyến đã xếp tới ngày bảo trì kế tiếp vẫn dưới mốc
+     * 90%. Không thì giữ — ví dụ xe vừa bảo trì hôm nay, ngày dự kiến là 14 ngày nữa, sau đó còn 4.000 km đã xếp: bỏ
+     * ngày đó thì xe chạy quá hạn mà lịch không hay biết.
      */
-    private static void recordMaintenance(Bus bus, Double lastMaintenanceOdometer) {
+    private void recordMaintenance(Bus bus, Double lastMaintenanceOdometer) {
         Double before = bus.getLastMaintenanceOdometer();
-        if (before == null || lastMaintenanceOdometer > before) {
-            bus.setPlannedMaintenanceDate(null);
-        }
         bus.setLastMaintenanceOdometer(lastMaintenanceOdometer);
+        if (before != null && lastMaintenanceOdometer <= before) {
+            return;
+        }
+        java.time.LocalDate today = java.time.LocalDate.now();
+        bus.dropPlannedMaintenanceThrough(today);
+        java.time.LocalDate nearest = bus.getPlannedMaintenanceDate();
+        if (nearest == null) {
+            return;
+        }
+        java.time.LocalDate following = bus.allPlannedMaintenanceDays().higher(nearest);
+        double scheduledKm = tripRepository.sumCommittedKmOfBus(bus, UNFINISHED_TRIP_STATUSES, null,
+                following != null ? following.atStartOfDay() : null);
+        if (!bus.reachesNearMaintenance(bus.getKmSinceLastMaintenance() + scheduledKm)) {
+            bus.dropPlannedMaintenanceThrough(nearest);
+        }
     }
 
     /**
      * Route pairs CT8a (CM-23 cách V4, vận hành mô phỏng): ngày bảo trì dự kiến đã qua, xe đứng ở bến nhà cả ngày
      * đó như lịch đã xếp — ghi nhận lần bảo trì đúng như Admin làm ở form xe (km lần bảo trì cuối = odometer), và
-     * bỏ ngày dự kiến cả khi xe chưa chạy thêm km nào (ngày đó đã dùng). Chỉ job đêm gọi, khi bật mô phỏng.
+     * bỏ ngày dự kiến cả khi xe chưa chạy thêm km nào (ngày đó đã dùng). Chỉ job đêm gọi, khi bật mô phỏng. Xe có
+     * nhiều ngày dự kiến (LD-5) thì chỉ bỏ tới {@code day}; các ngày sau đó còn nguyên.
      */
     @org.springframework.transaction.annotation.Transactional
-    public void recordPlannedService(Bus bus) {
-        recordMaintenance(bus, bus.getOdometer() != null ? bus.getOdometer() : 0.0);
-        bus.setPlannedMaintenanceDate(null);
+    public void recordPlannedService(Bus bus, java.time.LocalDate day) {
+        bus.setLastMaintenanceOdometer(bus.getOdometer() != null ? bus.getOdometer() : 0.0);
+        bus.dropPlannedMaintenanceThrough(day);
         busRepository.save(bus);
     }
 

@@ -90,7 +90,7 @@ class ForecastLoopServiceTest {
         back = route(far, home, HolidayFlow.TOWARD_HUB);
         history(out, Map.of(6, 38, 12, 10, 18, 10));
         history(back, Map.of(6, 10, 12, 10, 18, 10));
-        for (int d = 1; d <= 8; d++) {
+        for (int d = 1; d <= ForecastService.FORECAST_HORIZON_DAYS + 1; d++) {
             tripRepository.save(bare(out, LocalDate.now().plusDays(d).atTime(6, 0), TripStatus.ACTIVE, 22, false));
             tripRepository.save(bare(back, LocalDate.now().plusDays(d).atTime(12, 0), TripStatus.ACTIVE, 22, false));
         }
@@ -112,7 +112,7 @@ class ForecastLoopServiceTest {
         ForecastLoopService.Result result = forecastLoopService.reconcile(now);
 
         int expected = expectedLoops(now);
-        assertTrue(expected >= 4, "tiền đề: D+4…D+7 luôn còn ≥ 72 giờ");
+        assertTrue(expected >= ForecastService.FORECAST_HORIZON_DAYS - 3, "tiền đề: từ D+4 trở đi luôn còn ≥ 72 giờ");
         assertNull(result.skipped());
         assertEquals(expected, result.created().size(), String.join("\n", result.created()));
         Map<Long, List<Trip>> loops = pendingLoops();
@@ -159,6 +159,33 @@ class ForecastLoopServiceTest {
         assertEquals(first, again.kept());
         assertTrue(again.withdrawnByForecast().isEmpty());
         assertEquals(first, pendingLoops().size());
+    }
+
+    /**
+     * LD-11 — job xếp bù từng ngày: addLoops chỉ tạo vòng cho các khung tới hết ngày được đưa, gọi lại không tạo trùng,
+     * ngày còn dưới 72 giờ thì không tạo gì; reconcile chạy sau cùng tạo nốt phần còn lại và giữ nguyên các vòng đó.
+     */
+    @Test
+    void addLoops_stopsAtTheGivenDay_andReconcileCompletesTheRest() {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDate lastDay = LocalDate.now().plusDays(10);
+
+        assertTrue(forecastLoopService.addLoops(now, LocalDate.now().plusDays(1)).isEmpty(), "chưa ngày nào còn 72 giờ");
+        int first = forecastLoopService.addLoops(now, lastDay).size();
+        flushAndClear();
+
+        int expected = expectedLoops(now);
+        assertEquals(expected - (ForecastService.FORECAST_HORIZON_DAYS - 10), first);
+        assertTrue(pendingLoops().values().stream().flatMap(List::stream)
+                .noneMatch(leg -> leg.getDepartureTime().toLocalDate().isAfter(lastDay)));
+        assertTrue(forecastLoopService.addLoops(now, lastDay).isEmpty(), "gọi lại không tạo trùng");
+        flushAndClear();
+
+        ForecastLoopService.Result rest = forecastLoopService.reconcile(now);
+
+        assertEquals(first, rest.kept());
+        assertTrue(rest.withdrawnByForecast().isEmpty(), String.join("\n", rest.withdrawnByForecast()));
+        assertEquals(expected - first, rest.created().size(), String.join("\n", rest.created()));
     }
 
     /**
@@ -457,7 +484,7 @@ class ForecastLoopServiceTest {
     private void hotReturnAt18() {
         em.createNativeQuery("UPDATE trips SET tickets_sold = 38 WHERE route_id = :route AND status = 'COMPLETED'"
                 + " AND HOUR(departure_time) = 18").setParameter("route", back.getId()).executeUpdate();
-        for (int d = 1; d <= 8; d++) {
+        for (int d = 1; d <= ForecastService.FORECAST_HORIZON_DAYS + 1; d++) {
             tripRepository.save(bare(back, LocalDate.now().plusDays(d).atTime(18, 0), TripStatus.ACTIVE, 22, false));
         }
         flushAndClear();
@@ -645,10 +672,10 @@ class ForecastLoopServiceTest {
     // Helpers
     // =====================================================================
 
-    /** Số ngày d ∈ 1…7 mà chuyến thêm 06:00 còn ≥ 72 giờ lúc now. */
+    /** Số ngày d trong tầm lên lịch (LD-2) mà chuyến thêm 06:00 còn ≥ 72 giờ lúc now. */
     private static int expectedLoops(LocalDateTime now) {
         int count = 0;
-        for (int d = 1; d <= 7; d++) {
+        for (int d = 1; d <= ForecastService.FORECAST_HORIZON_DAYS; d++) {
             if (!LocalDate.now().plusDays(d).atTime(6, 0).isBefore(now.plusHours(72))) {
                 count++;
             }

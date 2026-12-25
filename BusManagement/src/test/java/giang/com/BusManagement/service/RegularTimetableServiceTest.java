@@ -156,6 +156,16 @@ class RegularTimetableServiceTest {
         }
     }
 
+    /** LD-11: ngày đã có ít nhất một chuyến chính là ngày đã xếp; chuyến tăng cường không tính. */
+    @Test
+    void unplannedDays_areTheDaysWithoutAnyMainTrip() {
+        save(bare(out, TOMORROW.atTime(6, 0), TripStatus.ACTIVE, false));
+        save(bare(out, TOMORROW.plusDays(1).atTime(6, 0), TripStatus.ACTIVE, true));
+        flushAndClear();
+
+        assertEquals(List.of(TOMORROW.plusDays(1), TOMORROW.plusDays(2)), service.unplannedDays(TOMORROW, 3));
+    }
+
     /** Bấm lại: mọi khung đã có chuyến chính (cả chuyến chờ duyệt) — không tạo gì thêm (CM-18). */
     @Test
     void pressingTheButtonAgain_createsNothing() {
@@ -342,7 +352,8 @@ class RegularTimetableServiceTest {
         RegularTimetableViewDto view = service.overview();
 
         assertEquals(List.of(6, 12, 18), view.getHours());
-        assertEquals(7, view.getDefaultDays());
+        assertEquals(45, view.getDefaultDays(), "LD-1");
+        assertEquals(46, view.getCoverage().size(), "hôm nay + 45 ngày");
         assertEquals(6, view.getSlotsPerDay());
         RegularTimetableViewDto.PairRow pair = view.getPairs().get(0);
         assertEquals(out.getId(), pair.getOutboundId());

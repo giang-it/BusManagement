@@ -23,10 +23,10 @@
                 <h1 class="h2 mb-0"><i class="bi bi-graph-up-arrow"></i> Dự Báo Nhu Cầu</h1>
                 <small class="text-muted">
                     Số khách dự báo theo tuyến × khung giờ,
-                    <span class="fw-semibold" th:text="${view.horizonDays}">7</span> ngày kể từ
+                    <span class="fw-semibold" th:text="${view.horizonDays}">45</span> ngày kể từ
                     <span class="fw-semibold"
                         th:text="${#temporals.format(view.forecastFrom, 'dd/MM/yyyy')}"></span>
-                    · xem trước <span th:text="${view.previewDays}">35</span> ngày
+                    · xem trước <span th:text="${view.previewDays}">90</span> ngày
                 </small>
             </div>
             <div>
@@ -50,12 +50,13 @@
                 <strong>Dự báo dựa trên dữ liệu lịch sử mô phỏng.</strong>
                 Bộ dữ liệu được sinh tự động để phục vụ đồ án (dữ liệu vận hành thật không tích lũy kịp),
                 nên các con số dưới đây minh họa <em>phương pháp</em> dự báo, không phải số liệu kinh doanh thật.
-                Đây là <strong>dự báo hỗ trợ quyết định</strong> — hệ thống không tự tạo chuyến nào.
+                Đây là <strong>dự báo hỗ trợ quyết định</strong>: mở màn này không tạo chuyến nào; job đêm dùng chính dự
+                báo này để đề xuất chuyến tăng cường, và Admin duyệt.
             </div>
         </div>
 
         <div class="alert alert-info small" role="alert"
-            th:if="${!#lists.isEmpty(view.series) and view.previewDays < 35}">
+            th:if="${!#lists.isEmpty(view.series) and view.forecastFrom.plusDays(view.previewDays).isAfter(view.calendarEnd)}">
             <i class="bi bi-calendar-x"></i>
             Lịch ngày lễ của hệ thống chỉ có tới
             <span class="fw-semibold" th:text="${#temporals.format(view.calendarEnd, 'dd/MM/yyyy')}"></span>,
@@ -98,7 +99,7 @@
             <div class="col-6 col-md-3">
                 <div class="card border-0 bg-danger bg-opacity-10 h-100 shadow-sm">
                     <div class="card-body">
-                        <div class="small text-muted">Ô cần tăng cường (7 ngày)</div>
+                        <div class="small text-muted" th:text="${'Ô cần tăng cường (' + view.horizonDays + ' ngày)'}">Ô cần tăng cường</div>
                         <div class="fs-3 fw-bold text-danger" th:text="${view.reinforcementSignalCount}">0</div>
                         <div class="small text-muted">ngày-khung có nhu cầu &gt; 90% ghế xe chuẩn</div>
                     </div>
@@ -125,15 +126,24 @@
             </div>
         </div>
 
-        <!-- ============ BẢNG 7 NGÀY ============ -->
+        <!-- ============ BẢNG TỪNG TUẦN (LD-2: 45 ngày) ============ -->
         <div class="card shadow-sm border-0 mb-4">
             <div class="card-header bg-primary text-white">
                 <h5 class="mb-0">
-                    <i class="bi bi-table"></i> Nhu Cầu Dự Báo 7 Ngày Tới (số khách)
+                    <i class="bi bi-table"></i> Nhu Cầu Dự Báo <span th:text="${view.horizonDays}">45</span> Ngày Tới (số khách)
                     <span class="badge bg-light text-primary ms-2" th:text="${#lists.size(view.series)}"></span>
                 </h5>
             </div>
             <div class="card-body p-0">
+                <div class="d-flex flex-wrap gap-2 p-3 border-bottom"
+                    th:if="${!#lists.isEmpty(view.series) and !#lists.isEmpty(view.series[0].points)}"
+                    th:with="days=${view.series[0].points}">
+                    <button type="button" class="btn btn-sm btn-outline-primary week-btn"
+                        th:each="w : ${#numbers.sequence(0, (#lists.size(days) - 1) / 7)}"
+                        th:classappend="${w == 0} ? 'active' : ''" th:attr="data-show-week=${w}"
+                        th:with="last=${w * 7 + 6 < #lists.size(days) ? w * 7 + 6 : #lists.size(days) - 1}"
+                        th:text="${#temporals.format(days[w * 7].date, 'dd/MM') + ' – ' + #temporals.format(days[last].date, 'dd/MM')}">Tuần</button>
+                </div>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0"
                         th:if="${!#lists.isEmpty(view.series) and !#lists.isEmpty(view.series[0].points)}">
@@ -143,7 +153,8 @@
                                 <th class="text-center">Khung Giờ</th>
                                 <th class="text-end">Xe Chuẩn</th>
                                 <th class="text-end">Lịch Sử</th>
-                                <th class="text-center" th:each="p : ${view.series[0].points}">
+                                <th class="text-center" th:each="p, st : ${view.series[0].points}"
+                                    th:attr="data-week=${st.index / 7}" th:classappend="${st.index >= 7} ? 'd-none' : ''">
                                     <div th:text="${p.dayLabel}"
                                         th:classappend="${p.weekend} ? 'text-primary fw-bold' : ''">T2</div>
                                     <div class="text-muted fw-normal" style="font-size:.75rem;"
@@ -155,7 +166,7 @@
                         </thead>
                         <tbody th:each="g : ${pairGroups}">
                             <tr class="table-secondary">
-                                <td th:colspan="${4 + #lists.size(view.series[0].points)}" class="fw-semibold small">
+                                <td colspan="11" class="fw-semibold small pair-head">
                                     <i class="bi" th:classappend="${g.pair} ? 'bi-arrow-left-right' : 'bi-signpost'"></i>
                                     <span th:text="${g.label}">A ↔ B</span>
                                 </td>
@@ -177,12 +188,13 @@
                                     <span th:text="${s.observedDays}">0</span> ngày<br>
                                     <span th:text="${s.soldOutDays}">0</span> bị chặn
                                 </td>
-                                <td class="text-center fw-semibold demand-cell" th:each="p : ${s.points}"
-                                    th:classappend="${p.needsReinforcement}
+                                <td class="text-center fw-semibold demand-cell" th:each="p, st : ${s.points}"
+                                    th:attr="data-week=${st.index / 7}"
+                                    th:classappend="${(st.index >= 7 ? 'd-none ' : '') + (p.needsReinforcement
                                         ? 'bg-danger text-white'
-                                        : (${p.demandRatio >= 0.80}
+                                        : (p.demandRatio >= 0.80
                                             ? 'bg-warning bg-opacity-50'
-                                            : (${p.demandRatio >= 0.65} ? 'bg-success bg-opacity-25' : ''))">
+                                            : (p.demandRatio >= 0.65 ? 'bg-success bg-opacity-25' : '')))}">
                                     <div th:text="${#numbers.formatDecimal(p.predictedDemand, 1, 0)}">0</div>
                                     <div class="ratio"
                                         th:text="${#numbers.formatDecimal(p.demandRatio * 100, 1, 0)} + '%'">0%</div>
@@ -222,10 +234,10 @@
             </div>
         </div>
 
-        <!-- ============ XEM TRƯỚC 35 NGÀY ============ -->
+        <!-- ============ XEM TRƯỚC 90 NGÀY ============ -->
         <div class="card shadow-sm border-0 mb-4" th:if="${view.previewChart != null and view.previewDays > 0}">
             <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <h5 class="mb-0"><i class="bi bi-graph-up"></i> Xem Trước <span th:text="${view.previewDays}">35</span> Ngày</h5>
+                <h5 class="mb-0"><i class="bi bi-graph-up"></i> Xem Trước <span th:text="${view.previewDays}">90</span> Ngày</h5>
                 <select id="previewSeries" class="form-select form-select-sm" style="max-width:420px;">
                     <option th:each="label, st : ${view.previewChart.seriesLabels}" th:value="${st.index}"
                         th:text="${label}"></option>
@@ -234,7 +246,7 @@
             <div class="card-body">
                 <div class="chart-box"><canvas id="previewChart"></canvas></div>
                 <p class="small text-muted mt-2 mb-0">
-                    Chỉ để xem trước: thẻ đề xuất chỉ dùng 7 ngày đầu. Đường nét đứt là số ghế một xe chuẩn của
+                    Chỉ để xem trước: lịch và thẻ đề xuất chỉ dùng <span th:text="${view.horizonDays}">45</span> ngày đầu. Đường nét đứt là số ghế một xe chuẩn của
                     tuyến; vượt đường chấm đỏ (90%) là cần tăng cường. Ngày lễ có ghi chú khi rê chuột.
                 </p>
             </div>
@@ -453,6 +465,23 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 
+    <script>
+        // Lịch 45 ngày: bảng dựng sẵn mọi ngày, mỗi lúc hiện một tuần. Cột nào thuộc tuần nào do máy chủ ghi ở data-week.
+        (function () {
+            const buttons = document.querySelectorAll('.week-btn');
+            function showWeek(week) {
+                document.querySelectorAll('[data-week]').forEach(function (cell) {
+                    cell.classList.toggle('d-none', cell.dataset.week !== week);
+                });
+                const shown = document.querySelectorAll('thead [data-week="' + week + '"]').length;
+                document.querySelectorAll('.pair-head').forEach(function (cell) { cell.colSpan = 4 + shown; });
+                buttons.forEach(function (button) { button.classList.toggle('active', button.dataset.showWeek === week); });
+            }
+            buttons.forEach(function (button) {
+                button.addEventListener('click', function () { showWeek(button.dataset.showWeek); });
+            });
+        })();
+    </script>
     <script th:if="${view.previewChart != null and view.previewDays > 0}" th:inline="javascript">
         (function () {
             var days = /*[[${view.previewChart.dayLabels}]]*/[];

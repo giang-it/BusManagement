@@ -43,6 +43,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @Transactional
 class WhatIfSimulationServiceTest {
 
+    /** Số ngày của kế hoạch (LD-2): test tính theo nó, nên đổi tầm lên lịch không làm test đỏ. */
+    private static final int DAYS = ForecastService.FORECAST_HORIZON_DAYS;
+
     @Autowired private WhatIfSimulationService whatIfSimulationService;
     @Autowired private RecommendationService recommendationService;
     @Autowired private TripRepository tripRepository;
@@ -112,10 +115,10 @@ class WhatIfSimulationServiceTest {
         WhatIfOutcomeDto baseline = whatIfSimulationService.simulate(new WhatIfScenarioDto()).getBaseline();
         RecommendationViewDto cards = recommendationService.buildRecommendations();
 
-        assertEquals(7, baseline.getHotSlots());
-        assertEquals(14, baseline.getExtraTripsNeeded(), "7 ngày × 2 chuyến thêm");
+        assertEquals(DAYS, baseline.getHotSlots());
+        assertEquals(2 * DAYS, baseline.getExtraTripsNeeded(), "mỗi ngày 2 chuyến thêm");
         assertEquals(cards.getTotalCandidates(), baseline.getExtraTripsNeeded());
-        assertEquals(14, baseline.getCoverable());
+        assertEquals(2 * DAYS, baseline.getCoverable());
         assertEquals(0, baseline.getGap());
 
         BigDecimal revenue = BigDecimal.ZERO;
@@ -132,7 +135,7 @@ class WhatIfSimulationServiceTest {
         assertEquals(0, revenue.compareTo(baseline.getEstimatedRevenue()), revenue + " / " + baseline.getEstimatedRevenue());
         assertEquals(0, cost.compareTo(baseline.getEstimatedCost()));
         assertEquals(cards.getProfitableCount(), baseline.getProfitableTrips());
-        assertEquals(7, baseline.getProfitableTrips(), "chuyến thêm 1/2 có lãi, 2/2 lỗ");
+        assertEquals(DAYS, baseline.getProfitableTrips(), "chuyến thêm 1/2 có lãi, 2/2 lỗ");
         assertEquals(0, profitable.compareTo(baseline.getProfitableProfit()));
     }
 
@@ -143,15 +146,15 @@ class WhatIfSimulationServiceTest {
      */
     @Test
     void demandFactor_scalesPassengers_notAClampedRate() {
-        assertEquals(7, scenario(70).getExtraTripsNeeded());
-        assertEquals(7, scenario(70).getHotSlots());
-        assertEquals(7, scenario(50).getExtraTripsNeeded(), "22,5 khách / 22 chỗ vẫn vượt 90%");
-        assertEquals(21, scenario(150).getExtraTripsNeeded());
+        assertEquals(DAYS, scenario(70).getExtraTripsNeeded());
+        assertEquals(DAYS, scenario(70).getHotSlots());
+        assertEquals(DAYS, scenario(50).getExtraTripsNeeded(), "22,5 khách / 22 chỗ vẫn vượt 90%");
+        assertEquals(3 * DAYS, scenario(150).getExtraTripsNeeded());
     }
 
     /**
-     * Bớt 3 xe, còn 1: 2/3 chuyến/ngày, phủ ⌊7 × 2/3⌋ = 4 chuyến thêm, mỗi ngày tối đa 1. Trong mỗi ngày
-     * kế hoạch lấy chuyến có lãi cao nhất trước (cùng thứ tự màn Đề xuất giữ xe), nên cả 4 là chuyến
+     * Bớt 3 xe, còn 1: 2/3 chuyến/ngày, phủ ⌊DAYS × 2/3⌋ chuyến thêm (45 ngày: 30), mỗi ngày tối đa 1. Trong mỗi ngày
+     * kế hoạch lấy chuyến có lãi cao nhất trước (cùng thứ tự màn Đề xuất giữ xe), nên tất cả là chuyến
      * thêm 1/2 có lãi, không phải chuyến 2/2 lỗ.
      */
     @Test
@@ -160,14 +163,16 @@ class WhatIfSimulationServiceTest {
         lever.setDeltaBuses(-3);
         WhatIfOutcomeDto outcome = whatIfSimulationService.simulate(lever).getScenarioOutcome();
 
-        assertEquals(14, outcome.getExtraTripsNeeded());
-        assertEquals(4, outcome.getCoverable());
-        assertEquals(10, outcome.getGap());
-        assertEquals(4, outcome.getProfitableTrips());
+        int covered = DAYS * 2 / 3;
+        assertEquals(2 * DAYS, outcome.getExtraTripsNeeded());
+        assertEquals(covered, outcome.getCoverable());
+        assertEquals(2 * DAYS - covered, outcome.getGap());
+        assertEquals(covered, outcome.getProfitableTrips());
         assertEquals(0, outcome.getEstimatedProfit().compareTo(outcome.getProfitableProfit()), "chỉ toàn chuyến có lãi");
         // Tuyến test không có bến nên không có chiều ngược: mỗi chuyến thêm cộng một lượt về rỗng cùng quãng
         // đường (lãi cả vòng, CT7).
-        assertEquals(0, new BigDecimal("6560000").compareTo(outcome.getEstimatedCost()), "4 × (820.000 + 820.000) đ");
+        assertEquals(0, new BigDecimal("1640000").multiply(BigDecimal.valueOf(covered)).compareTo(outcome.getEstimatedCost()),
+                "mỗi chuyến 820.000 + 820.000 đ");
     }
 
     private WhatIfOutcomeDto scenario(int demandFactorPercent) {

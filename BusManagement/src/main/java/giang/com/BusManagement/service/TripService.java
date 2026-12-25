@@ -326,7 +326,7 @@ public class TripService {
         // thật của xe khác loại (bán quá chỗ) không phát sinh: createExtraTrip() đặt
         // số ghế theo xe được chọn, và luật #22 vẫn kiểm ở mọi lối.
         BusType preferredType = trip.getRoute().getSuitableBusType();
-        List<Bus> candidates = ctx != null && ctx.isLookAhead() ? ctx.schedulableBuses() : busRepository.findByStatus(BusStatus.READY);
+        List<Bus> candidates = ctx != null && ctx.isLookAhead() ? ctx.schedulableBuses() : readyBuses(ctx);
 
         // Mở rộng cửa sổ thời gian để đảm bảo xe kịp chuẩn bị
         LocalDateTime windowStart = departure.minusHours(BUS_PREP_BUFFER_HOURS);
@@ -380,7 +380,7 @@ public class TripService {
             return tripRepository.existsOverlappingTripForBus(
                     bus, busyStatuses, windowStart, windowEnd, excludeTripId);
         }
-        return ctx.trips().stream().anyMatch(t -> busyStatuses.contains(t.getStatus())
+        return ctx.tripsOfBus(bus.getId()).stream().anyMatch(t -> busyStatuses.contains(t.getStatus())
                 && t.getBus() != null && t.getBus().getId() != null
                 && t.getBus().getId().equals(bus.getId())
                 && notExcluded(t, excludeTripId)
@@ -490,7 +490,7 @@ public class TripService {
         double shareDuration = tripDurationHours / totalDriversCount;
         double effectiveHours = Math.min(shareDuration, 8.0);
 
-        List<Driver> availableDrivers = driverRepository.findAll().stream()
+        List<Driver> availableDrivers = everyone(ctx).stream()
                 // Tài xế phải đang hoạt động
                 .filter(d -> Boolean.TRUE.equals(d.getIsActive()))
                 // Loại trừ tài xế đã được chọn (để tránh trùng lặp vai trò)
@@ -891,7 +891,7 @@ public class TripService {
                     driver, busyStatuses, windowStart, windowEnd, excludeTripId);
         }
 
-        return ctx.trips().stream().anyMatch(t -> busyStatuses.contains(t.getStatus())
+        return ctx.tripsOfPerson(driver.getUserId()).stream().anyMatch(t -> busyStatuses.contains(t.getStatus())
                 && tripInvolvesDriver(t, driver)
                 && notExcluded(t, excludeTripId)
                 && intervalsOverlap(t, windowStart, windowEnd));
@@ -923,7 +923,7 @@ public class TripService {
         if (ctx == null) {
             trips = tripsOfPersonOnDate(driver, busyStatuses, startOfDay, endOfDay, excludeTripId);
         } else {
-            trips = ctx.trips().stream()
+            trips = ctx.tripsOfPerson(driver.getUserId()).stream()
                     .filter(t -> busyStatuses.contains(t.getStatus()))
                     .filter(t -> tripInvolvesDriver(t, driver))
                     .filter(t -> notExcluded(t, excludeTripId))
@@ -1354,7 +1354,7 @@ public class TripService {
         }
         // CT7d (CM-25): ngày bảo trì dự kiến giữ xe ở bến nhà cả ngày — không chuyến nào chạm vào ngày đó.
         if (onPlannedMaintenanceDay(bus, departure, arrival)) {
-            throw new IllegalArgumentException(plannedMaintenanceRefusal(bus));
+            throw new IllegalArgumentException(plannedMaintenanceRefusal(bus, maintenanceDayTouched(bus, departure, arrival)));
         }
 
         // RÀNG BUỘC BẢO TRÌ: Nếu quãng đường của CHUYẾN NÀY sẽ đẩy xe vào vùng
@@ -2205,7 +2205,7 @@ public class TripService {
         }
         legs.add(ctx.busLegBefore(bus.getId()));
         legs.add(ctx.busLegAfter(bus.getId()));
-        for (Trip trip : ctx.trips()) {
+        for (Trip trip : ctx.tripsOfBus(bus.getId())) {
             if (LOCATION_STATUSES.contains(trip.getStatus()) && trip.getBus() != null
                     && bus.getId().equals(trip.getBus().getId())) {
                 legs.add(LocationRule.legOf(trip));
@@ -2225,7 +2225,7 @@ public class TripService {
         }
         legs.add(ctx.personLegBefore(person.getUserId()));
         legs.add(ctx.personLegAfter(person.getUserId()));
-        for (Trip trip : ctx.trips()) {
+        for (Trip trip : ctx.tripsOfPerson(person.getUserId())) {
             if (LOCATION_STATUSES.contains(trip.getStatus()) && tripInvolvesDriver(trip, person)) {
                 legs.add(LocationRule.legOf(trip));
             }
@@ -2406,7 +2406,8 @@ public class TripService {
     private AvailabilityContext withLocations(List<Trip> trips, LocalDateTime spanStart, LocalDateTime spanEnd) {
         java.util.Map<Long, LocationRule.Leg> busBefore = new java.util.HashMap<>();
         java.util.Map<Long, LocationRule.Leg> busAfter = new java.util.HashMap<>();
-        for (Bus bus : busRepository.findAll()) {
+        List<Bus> buses = busRepository.findAll();
+        for (Bus bus : buses) {
             tripRepository.findFirstByBusAndStatusInAndArrivalTimeExpectedLessThanEqualOrderByArrivalTimeExpectedDescIdDesc(
                     bus, LOCATION_STATUSES, spanStart).map(LocationRule::legOf)
                     .ifPresent(leg -> busBefore.put(bus.getId(), leg));
@@ -2416,13 +2417,16 @@ public class TripService {
         }
         java.util.Map<Long, LocationRule.Leg> personBefore = new java.util.HashMap<>();
         java.util.Map<Long, LocationRule.Leg> personAfter = new java.util.HashMap<>();
-        for (Driver person : driverRepository.findAll()) {
+        List<Driver> people = driverRepository.findAll();
+        for (Driver person : people) {
             personTripArrivingBy(person, spanStart).map(LocationRule::legOf)
                     .ifPresent(leg -> personBefore.put(person.getUserId(), leg));
             personTripDepartingFrom(person, spanEnd).map(LocationRule::legOf)
                     .ifPresent(leg -> personAfter.put(person.getUserId(), leg));
         }
-        return new AvailabilityContext(trips, busBefore, personBefore, busAfter, personAfter);
+        AvailabilityContext ctx = new AvailabilityContext(trips, busBefore, personBefore, busAfter, personAfter);
+        ctx.preload(buses.stream().filter(bus -> bus.getStatus() == BusStatus.READY).toList(), people);
+        return ctx;
     }
 
     // =========================================================================
@@ -2558,7 +2562,7 @@ public class TripService {
         double km = legs.stream().mapToDouble(TripService::distanceOf).sum();
         BusType preferredType = first.getRoute().getSuitableBusType();
         List<Bus> candidates = ctx != null && ctx.isLookAhead() ? ctx.schedulableBuses()
-                : busRepository.findByStatus(BusStatus.READY);
+                : readyBuses(ctx);
         LocalDateTime busFrom = start.minusHours(BUS_PREP_BUFFER_HOURS);
         LocalDateTime busTo = end.plusHours(BUS_PREP_BUFFER_HOURS);
         Bus bus = candidates.stream()
@@ -2586,7 +2590,7 @@ public class TripService {
             int drivers = Math.max(1, (int) Math.ceil(hours / 8.0));
             loopHours.merge(leg.getDepartureTime().toLocalDate(), Math.min(hours / drivers, 8.0), Double::sum);
         }
-        List<Driver> able = driverRepository.findAll().stream()
+        List<Driver> able = everyone(ctx).stream()
                 .filter(d -> Boolean.TRUE.equals(d.getIsActive()))
                 .filter(d -> legs.stream().allMatch(leg -> d.isLicenseValid(leg.getDepartureTime().toLocalDate())))
                 .filter(d -> loopHours.entrySet().stream().allMatch(day ->
@@ -2658,22 +2662,30 @@ public class TripService {
     // Ai đặt ngày M: bộ lập lịch thường lệ (planDueMaintenance), khi một xe đúng loại của tuyến đang ở bến
     // nhà, mọi luật khác cho chạy, chỉ luật km chặn. Xe đang sát / quá hạn NGAY LÚC NÀY theo km thật (như các
     // xe mẫu "Xe Sắp Bảo Trì", "Xe Quá Bảo Trì") thì vẫn như cũ: Admin bảo trì rồi ghi nhận.
+    //
+    // NHIỀU NGÀY BẢO TRÌ (LD-5, lịch 45 ngày): một xe có thể có ngày M1 < M2 < M3. Các luật trên giữ nguyên câu chữ,
+    // áp cho từng ngày: R1 cho mọi ngày; R2 km tính lại từ 0 sau MỖI ngày; R3 "cùng đoạn" là đoạn giữa hai ngày bảo
+    // trì liền nhau quanh chuyến đang xét. Xe chỉ có một ngày thì ra đúng kết quả như trước.
 
-    /** Ngày bảo trì dự kiến còn hiệu lực hôm nay (R1, R2), hay null. */
-    private static java.time.LocalDate activeMaintenanceDate(Bus bus) {
-        return bus.hasPlannedMaintenance(java.time.LocalDate.now()) ? bus.getPlannedMaintenanceDate() : null;
+    /** Các ngày bảo trì dự kiến còn hiệu lực hôm nay (R1, R2), sớm trước. */
+    private static java.util.NavigableSet<java.time.LocalDate> maintenanceDays(Bus bus) {
+        return bus.activeMaintenanceDays(java.time.LocalDate.now());
     }
 
-    /** R1: khoảng [start, end] chạm ngày bảo trì dự kiến của xe (chạm đúng 00:00 hai đầu thì không). */
+    /** R1: ngày bảo trì dự kiến của xe mà khoảng [start, end] chạm (chạm đúng 00:00 hai đầu thì không); không có thì null. */
+    private static java.time.LocalDate maintenanceDayTouched(Bus bus, LocalDateTime start, LocalDateTime end) {
+        return maintenanceDays(bus).stream()
+                .filter(day -> start.isBefore(day.plusDays(1).atStartOfDay()) && end.isAfter(day.atStartOfDay()))
+                .findFirst().orElse(null);
+    }
+
     boolean onPlannedMaintenanceDay(Bus bus, LocalDateTime start, LocalDateTime end) {
-        java.time.LocalDate day = activeMaintenanceDate(bus);
-        return day != null && start.isBefore(day.plusDays(1).atStartOfDay()) && end.isAfter(day.atStartOfDay());
+        return maintenanceDayTouched(bus, start, end) != null;
     }
 
-    /** R2: chuyến khởi hành sau ngày bảo trì dự kiến của xe — km tính lại từ 0. */
+    /** R2: chuyến khởi hành sau một ngày bảo trì dự kiến của xe — km tính lại từ 0. */
     private static boolean servicedBefore(Bus bus, LocalDateTime departure) {
-        java.time.LocalDate day = activeMaintenanceDate(bus);
-        return day != null && !departure.isBefore(day.plusDays(1).atStartOfDay());
+        return maintenanceDays(bus).lower(departure.toLocalDate()) != null;
     }
 
     /** R2: km tính từ lần bảo trì, ở thời điểm departure — 0 sau ngày bảo trì dự kiến, ngược lại km thật. */
@@ -2683,17 +2695,13 @@ public class TripService {
 
     /**
      * R2 + R3: km của máy ngay trước khoảng [start, end] — km tính từ lần bảo trì cộng km mọi chuyến chưa xong
-     * của xe trong cùng đoạn (trước hay sau ngày bảo trì dự kiến). ctx == null → hỏi DB (job 10 giây).
+     * của xe trong cùng đoạn (giữa hai ngày bảo trì dự kiến quanh start, LD-5). ctx == null → hỏi DB (job 10 giây).
      */
     double kmTowardMaintenance(Bus bus, LocalDateTime start, LocalDateTime end, AvailabilityContext ctx) {
-        java.time.LocalDate day = activeMaintenanceDate(bus);
-        LocalDateTime from = null;
-        LocalDateTime to = null;
-        if (day != null && servicedBefore(bus, start)) {
-            from = day.plusDays(1).atStartOfDay();
-        } else if (day != null) {
-            to = day.atStartOfDay();
-        }
+        java.time.LocalDate previous = maintenanceDays(bus).lower(start.toLocalDate());
+        java.time.LocalDate next = maintenanceDays(bus).ceiling(start.toLocalDate());
+        LocalDateTime from = previous != null ? previous.plusDays(1).atStartOfDay() : null;
+        LocalDateTime to = next != null ? next.atStartOfDay() : null;
         double committed = ctx != null ? ctx.committedKm(bus.getId(), from, to)
                 : tripRepository.sumCommittedKmOfBus(bus, UNFINISHED_STATUSES, from, to);
         return kmSinceMaintenanceAt(bus, start) + committed;
@@ -2725,9 +2733,9 @@ public class TripService {
     }
 
     /** Lý do validator từ chối một chuyến chạm ngày bảo trì dự kiến (R1). */
-    private static String plannedMaintenanceRefusal(Bus bus) {
+    private static String plannedMaintenanceRefusal(Bus bus, java.time.LocalDate day) {
         return "Xe " + bus.getLicensePlate() + " có lịch bảo trì dự kiến ngày "
-                + bus.getPlannedMaintenanceDate().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                + day.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
                 + " ở bến nhà (do Lịch thường lệ xếp) — không xếp chuyến nào chạm vào ngày đó. Hãy chọn xe khác; nếu xe"
                 + " đã được bảo trì, hãy ghi nhận ở màn Quản Lý Xe (km lần bảo trì cuối = odometer)!";
     }
@@ -2752,8 +2760,9 @@ public class TripService {
      * <ol>
      * <li>đúng loại gợi ý của tuyến (xe không chạy thêm được một lượt của chính loại tuyến nó phục vụ);</li>
      * <li>đang đứng ở bến nhà, tức bến xuất phát của chuyến — bảo trì làm ở bến nhà;</li>
-     * <li>chưa có ngày bảo trì dự kiến còn hiệu lực — mỗi xe một ngày;</li>
-     * <li>km thật chưa vào vùng cảnh báo (xe sát / quá hạn ngay lúc này thì Admin bảo trì như cũ);</li>
+     * <li>chưa có ngày bảo trì dự kiến nào từ ngày của chuyến trở đi (LD-5; trước đây mỗi xe chỉ một ngày);</li>
+     * <li>km thật chưa vào vùng cảnh báo (xe sát / quá hạn ngay lúc này thì Admin bảo trì như cũ), trừ khi trước
+     * chuyến này xe đã có một ngày bảo trì dự kiến — km khi đó đã tính lại từ 0;</li>
      * <li>mọi luật khác của máy (bận, vị trí) cho chạy chuyến này, chỉ luật km (R2–R4) chặn.</li>
      * </ol>
      * Ngày được chọn là ngày đầu tiên, từ ngày của chuyến tới lastDay, mà xe không chạy chuyến nào và nằm
@@ -2774,7 +2783,8 @@ public class TripService {
         List<PlannedMaintenance> planned = new java.util.ArrayList<>();
         for (Bus bus : ctx.schedulableBuses()) {
             if (!from.equals(idOf(bus.getHomeStation())) || preferredType != null && !isOfType(bus, preferredType)
-                    || bus.hasPlannedMaintenance(today) || bus.needsMaintenance() || bus.isNearMaintenance(0)
+                    || maintenanceDays(bus).ceiling(departure.toLocalDate()) != null
+                    || !servicedBefore(bus, departure) && bus.isNearMaintenance(0)
                     || isBusBusy(bus, departure.minusHours(BUS_PREP_BUFFER_HOURS),
                             arrival.plusHours(BUS_PREP_BUFFER_HOURS), null, ctx)
                     || !busFits(bus, route, departure, arrival, ctx)
@@ -2787,7 +2797,7 @@ public class TripService {
                 continue;
             }
             double kmBefore = kmTowardMaintenance(bus, day.atStartOfDay(), day.atStartOfDay(), ctx);
-            bus.setPlannedMaintenanceDate(day);
+            bus.addPlannedMaintenance(day, today);
             busRepository.save(bus);
             planned.add(new PlannedMaintenance(bus, day, kmBefore));
             log.info("🔧 [Lịch thường lệ] Xe {} sắp chạm mốc bảo trì ({} km tính cả lịch) — bảo trì ở bến nhà ngày {}",
@@ -3316,10 +3326,11 @@ public class TripService {
         Trip first = takenFirst ? taken : next;
         Trip last = takenFirst ? next : taken;
         if (onPlannedMaintenanceDay(bus, first.getDepartureTime(), arrivalOf(last))) {
-            return plannedMaintenanceRefusal(bus);
+            return plannedMaintenanceRefusal(bus, maintenanceDayTouched(bus, first.getDepartureTime(), arrivalOf(last)));
         }
         LocalDateTime start = last.getDepartureTime();
-        LocalDateTime from = servicedBefore(bus, start) ? activeMaintenanceDate(bus).plusDays(1).atStartOfDay() : null;
+        java.time.LocalDate previous = maintenanceDays(bus).lower(start.toLocalDate());
+        LocalDateTime from = previous != null ? previous.plusDays(1).atStartOfDay() : null;
         double km = kmSinceMaintenanceAt(bus, start) + distanceOf(next)
                 + tripRepository.sumCommittedKmOfBus(bus, UNFINISHED_STATUSES, from, start.plusMinutes(1));
         if (bus.reachesNearMaintenance(km)) {
@@ -3335,5 +3346,17 @@ public class TripService {
         return note == null ? null
                 : "Lúc chuyến #" + next.getId() + " khởi hành, " + person.getUser().getFullName() + " không vừa lịch: "
                         + note + ".";
+    }
+
+    // Lịch 45 ngày (LD-1): một kế hoạch chọn xe và người cho vài trăm vòng, mỗi lần chọn từng đọc lại cả bảng xe và
+    // bảng tài xế — đo trên bản sao DB thật, riêng câu đọc xe đã chiếm một phần ba thời gian job đêm. Context nạp sẵn
+    // hai danh sách đó một lần, cùng lúc với lịch; không có context (job 10 giây) thì vẫn hỏi DB như trước.
+
+    private List<Bus> readyBuses(AvailabilityContext ctx) {
+        return ctx != null && ctx.readyBuses() != null ? ctx.readyBuses() : busRepository.findByStatus(BusStatus.READY);
+    }
+
+    private List<Driver> everyone(AvailabilityContext ctx) {
+        return ctx != null && ctx.people() != null ? ctx.people() : driverRepository.findAll();
     }
 }

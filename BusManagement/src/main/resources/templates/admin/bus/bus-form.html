@@ -84,9 +84,11 @@
                                         th:with="active=${bus.hasPlannedMaintenance(#temporals.createToday())}">
                                         <i class="bi bi-tools"></i>
                                         <span th:text="${(active ? 'Lịch thường lệ đã xếp ngày bảo trì dự kiến: ' : 'Ngày bảo trì dự kiến đã qua mà chưa ghi nhận bảo trì (không còn tác dụng): ')
-                                                       + #temporals.format(bus.plannedMaintenanceDate, 'dd/MM/yyyy')}"></span>.
+                                                       + #temporals.format(bus.plannedMaintenanceDate, 'dd/MM/yyyy')}"></span><span
+                                            th:each="day, st : ${bus.allPlannedMaintenanceDays()}" th:if="${!st.first}"
+                                            th:text="${', ' + #temporals.format(day, 'dd/MM')}"></span>.
                                         Bảo trì xong, đặt <strong>Km Lần Bảo Trì Cuối</strong> = Odometer rồi lưu — ngày dự kiến
-                                        tự xoá.
+                                        gần nhất tự xoá, trừ khi các chuyến đã xếp vẫn cần ngày đó.
                                     </div>
                                 </div>
                                 <hr class="my-4">

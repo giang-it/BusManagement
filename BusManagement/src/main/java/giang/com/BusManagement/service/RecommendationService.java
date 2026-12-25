@@ -219,6 +219,15 @@ public class RecommendationService {
      */
     @Transactional(readOnly = true)
     Plan buildPlan(Set<String> unpairable) {
+        return buildPlan(unpairable, null);
+    }
+
+    /**
+     * @param lastDay chỉ xét các khung tới hết ngày này, như thể tầm dự báo dừng ở đó — job đêm dùng khi xếp bù
+     *                nhiều ngày một lúc (LD-11); null = cả tầm lên lịch.
+     */
+    @Transactional(readOnly = true)
+    Plan buildPlan(Set<String> unpairable, LocalDate lastDay) {
         // Gọi ĐÚNG MỘT LẦN: buildForecast() nạp lịch sử và khớp (hoặc dùng lại) mô hình,
         // gọi lặp sẽ vừa phí vừa rủi ro hai ảnh chụp lệch nhau. Độ tươi dữ liệu của trang
         // cũng lấy từ chính DTO này.
@@ -241,8 +250,9 @@ public class RecommendationService {
         // lượt về của các thẻ đó (CT7).
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime spanStart = LocalDate.now().atStartOfDay();
-        LocalDateTime spanEnd = forecast.getForecastFrom()
-                .plusDays(forecast.getHorizonDays() + 1L + LoopEconomics.COMPANION_SEARCH_DAYS).atStartOfDay();
+        LocalDate planEnd = lastDay != null ? lastDay.plusDays(1)
+                : forecast.getForecastFrom().plusDays(forecast.getHorizonDays());
+        LocalDateTime spanEnd = planEnd.plusDays(1L + LoopEconomics.COMPANION_SEARCH_DAYS).atStartOfDay();
         AvailabilityContext availability = tripService.buildAvailabilityContext(spanStart, spanEnd);
 
         // Độ phân tán nhu cầu của lần khớp, cho phép tính khách tràn. Chưa có chuỗi nào
@@ -274,7 +284,7 @@ public class RecommendationService {
             int seats = series.getStandardSeats();
 
             for (ForecastPointDto point : series.getPoints()) {
-                if (!point.isNeedsReinforcement()) {
+                if (!point.isNeedsReinforcement() || lastDay != null && point.getDate().isAfter(lastDay)) {
                     continue;
                 }
                 hotSlots++;

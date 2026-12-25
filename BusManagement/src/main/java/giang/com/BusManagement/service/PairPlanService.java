@@ -121,7 +121,7 @@ public class PairPlanService {
         view.setSelectedDate(selected);
         // CT7d: xe nằm bảo trì ở bến nhà ngày đang xem — lý do một cặp có thể phải chạy xe khác loại hôm đó.
         busRepository.findAll().stream()
-                .filter(bus -> selected.equals(bus.getPlannedMaintenanceDate()) && bus.hasPlannedMaintenance(LocalDate.now()))
+                .filter(bus -> bus.activeMaintenanceDays(LocalDate.now()).contains(selected))
                 .sorted(java.util.Comparator.comparing(giang.com.BusManagement.domain.Bus::getLicensePlate))
                 .forEach(bus -> view.getMaintenance().add(bus.getLicensePlate()
                         + (bus.getBusType() != null ? " (" + bus.getBusType().getTypeName() + ")" : "")));
@@ -491,7 +491,7 @@ public class PairPlanService {
     // =========================================================================
 
     /**
-     * Bảng 7 ngày của màn Dự báo, gom theo cặp: hai chiều liền nhau, chiều rời bến nhà trước, mỗi chiều theo
+     * Bảng từng tuần của màn Dự báo, gom theo cặp: hai chiều liền nhau, chiều rời bến nhà trước, mỗi chiều theo
      * giờ; cặp có mức đỉnh cao nhất lên trước (giữ tinh thần "khẩn nhất lên đầu" của thứ tự cũ). Mọi tuyến
      * có đúng một tuyến chiều ngược đều được ghép, không chỉ tuyến có lịch. Không đổi số nào của dự báo.
      */
