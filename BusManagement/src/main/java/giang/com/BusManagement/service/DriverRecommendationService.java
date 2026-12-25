@@ -1,6 +1,7 @@
 package giang.com.BusManagement.service;
 
 import giang.com.BusManagement.domain.Driver;
+import giang.com.BusManagement.domain.RestDayRule;
 import giang.com.BusManagement.dto.DriverRecommendationDto;
 import giang.com.BusManagement.dto.DriverRecommendationViewDto;
 import giang.com.BusManagement.repository.DriverRepository;
@@ -10,8 +11,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -58,6 +62,9 @@ public class DriverRecommendationService {
      */
     private static final double MAX_DAILY_DRIVING_HOURS = 8.0;
 
+    /** Có chuyến trong ngày nhưng 0 giờ lái: đang đi phụ xe — không phải "trống cả ngày". */
+    private static final String ASSISTANT_ONLY = "Đi phụ xe";
+
     /** "Còn nhiều giờ" = còn ít nhất một nửa hạn mức ngày. Chỉ dùng để chọn câu lý do. */
     private static final double LARGE_CAPACITY_HOURS = MAX_DAILY_DRIVING_HOURS / 2;
 
@@ -71,7 +78,9 @@ public class DriverRecommendationService {
      * - bằng lái còn hiệu lực VÀO NGÀY ĐƯỢC CHỌN (isLicenseValid(date), cùng
      * hàm mà validator dùng với ngày khởi hành) — validator chặn "bằng lái hết
      * hạn trước ngày khởi hành";
-     * - còn hạn mức giờ trong ngày — validator chặn "vượt 8h/ngày".
+     * - còn hạn mức giờ trong ngày — validator chặn "vượt 8h/ngày";
+     * - đã có việc trong ngày đó, hoặc nhận thêm ngày này vẫn đủ ngày nghỉ trong tháng — validator chặn "không còn đủ
+     * ngày nghỉ" (LD-13).
      *
      * @param date ngày cần xét (Admin chọn; không giới hạn quá khứ/tương lai)
      */
@@ -89,9 +98,13 @@ public class DriverRecommendationService {
                 .filter(d -> !d.isLicenseValid(date))
                 .count();
 
-        List<DriverRecommendationDto> assignable = activeDrivers.stream()
-                .filter(d -> d.isLicenseValid(date))
-                .map(d -> toDto(d, tripService.getDrivingHoursForDate(d, reference), date))
+        YearMonth month = YearMonth.from(date);
+        Map<Long, Set<LocalDate>> workedDays = tripService.workedDaysByPerson(month, 1);
+        List<Driver> licensed = activeDrivers.stream().filter(d -> d.isLicenseValid(date)).toList();
+        List<DriverRecommendationDto> assignable = licensed.stream()
+                .filter(d -> canWorkOn(date, workedDays.getOrDefault(d.getUserId(), Set.of())))
+                .map(d -> toDto(d, tripService.getDrivingHoursForDate(d, reference), date,
+                        workedDays.getOrDefault(d.getUserId(), Set.of())))
                 .toList();
 
         List<DriverRecommendationDto> withCapacity = assignable.stream()
@@ -112,10 +125,17 @@ public class DriverRecommendationService {
                 withCapacity,
                 activeDrivers.size(),
                 assignable.size() - withCapacity.size(),
-                licenseBlockedCount);
+                licenseBlockedCount,
+                licensed.size() - assignable.size());
     }
 
-    private DriverRecommendationDto toDto(Driver driver, double drivingHours, LocalDate date) {
+    /** Ngày đó đã có việc, hay nhận thêm ngày đó vẫn đủ ngày nghỉ — cùng câu hỏi với cổng lưu chuyến (LD-13). */
+    private static boolean canWorkOn(LocalDate date, Set<LocalDate> workedDays) {
+        return workedDays.contains(date)
+                || RestDayRule.restDays(workedDays, YearMonth.from(date)) > RestDayRule.MIN_REST_DAYS_PER_MONTH;
+    }
+
+    private DriverRecommendationDto toDto(Driver driver, double drivingHours, LocalDate date, Set<LocalDate> workedDays) {
         double remaining = MAX_DAILY_DRIVING_HOURS - drivingHours;
         return new DriverRecommendationDto(
                 driver.getUserId(),
@@ -125,7 +145,9 @@ public class DriverRecommendationService {
                 driver.isLicenseValid(date),
                 driver.getLicenseExpiryDate(),
                 driver.getExperienceYears(),
-                drivingHours <= 0.0 ? "Trống cả ngày" : "Đã phân công một phần",
+                RestDayRule.restDays(workedDays, YearMonth.from(date)),
+                drivingHours > 0.0 ? "Đã phân công một phần"
+                        : workedDays.contains(date) ? ASSISTANT_ONLY : "Trống cả ngày",
                 null); // reason được điền sau, khi đã biết tải thấp nhất của cả danh sách
     }
 
@@ -134,6 +156,9 @@ public class DriverRecommendationService {
      * đã tính ở trên — không có ngưỡng nghiệp vụ mới nào được đặt ra ở đây.
      */
     private String buildReason(DriverRecommendationDto dto, double lowestLoad) {
+        if (dto.getStatusLabel().equals(ASSISTANT_ONLY)) {
+            return "Chưa lái giờ nào — ngày này đang đi phụ xe";
+        }
         if (dto.getDrivingHours() <= 0.0) {
             return "Trống cả ngày — chưa có chuyến nào được phân công";
         }

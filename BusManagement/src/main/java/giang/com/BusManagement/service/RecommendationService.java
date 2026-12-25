@@ -432,10 +432,8 @@ public class RecommendationService {
                 return null;
             }
         }
-        for (Trip leg : legs) {
-            leg.setStatus(TripStatus.PENDING_APPROVAL);
-            availability.reserve(leg);
-        }
+        legs.forEach(leg -> leg.setStatus(TripStatus.PENDING_APPROVAL));
+        availability.reserveLoop(legs);
 
         // Khách của từng chuyến thêm: khách tràn rơi vào ghế của xe được chọn, sau ghế đã có của khung nó.
         int capacity = capacityOf(choice.bus());
@@ -575,10 +573,8 @@ public class RecommendationService {
             }
         }
         // ── Giữ chỗ tạm cả vòng (G6-3): như các chuyến tăng cường vừa tạo, đang chờ duyệt ──
-        for (Trip leg : loop.legs()) {
-            leg.setStatus(TripStatus.PENDING_APPROVAL);
-            availability.reserve(leg);
-        }
+        loop.legs().forEach(leg -> leg.setStatus(TripStatus.PENDING_APPROVAL));
+        availability.reserveLoop(loop.legs());
         card.setStatus(RecommendationStatus.RECOMMENDED);
         loops.put(card, loop);
 
@@ -621,7 +617,7 @@ public class RecommendationService {
             return (loop.bus() == null
                     ? "Không có xe rảnh, đang ở bến xuất phát và chưa tới ngưỡng bảo dưỡng (tính cả km đã xếp) cho khung giờ này"
                     : "Có xe " + loop.bus().getLicensePlate()
-                            + " nhưng không có tài xế nào hợp lệ, rảnh và đang ở bến xuất phát cho khung giờ này")
+                            + " nhưng không có tài xế nào hợp lệ, rảnh, còn đủ ngày nghỉ trong tháng và đang ở bến xuất phát cho khung giờ này")
                     + money;
         }
         String what = extra.plannedLeg().kind() == LoopLegKind.RETURN
@@ -632,7 +628,7 @@ public class RecommendationService {
                 ? "Không xếp được cả vòng (" + what + "): không có xe rảnh, đang ở bến nhà và chưa tới ngưỡng bảo"
                         + " dưỡng (tính cả km đã xếp) cho cả vòng"
                 : "Không xếp được cả vòng (" + what + "): có xe " + loop.bus().getLicensePlate()
-                        + " nhưng không có tài xế nào rảnh, đang đứng đúng bến và còn đủ giờ lái (≤ 8 giờ/ngày) cho"
+                        + " nhưng không có tài xế nào rảnh, đang đứng đúng bến và còn đủ giờ lái (≤ 8 giờ/ngày), đủ ngày nghỉ trong tháng cho"
                         + " mọi lượt của vòng")
                 + money;
     }

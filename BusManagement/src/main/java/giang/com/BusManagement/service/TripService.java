@@ -256,7 +256,7 @@ public class TripService {
                 assignedStaff, false, ctx, trip.getRoute());
         if (driver == null) {
             return AutoAssignResult.failure(
-                    "Không có tài xế chính hợp lệ (cần bằng còn hạn, rảnh, đủ định mức ngày, ở bến xuất phát)");
+                    "Không có tài xế chính hợp lệ (cần bằng còn hạn, rảnh, đủ định mức ngày, còn đủ ngày nghỉ trong tháng, ở bến xuất phát)");
         }
         assignedStaff.add(driver);
 
@@ -508,13 +508,22 @@ public class TripService {
                 .filter(d -> isAssistantRole || getDrivingHoursForDate(d, departure, null, ctx) + effectiveHours <= 8.0)
                 // Ràng buộc: không đang bận (cả vai trò tài xế lẫn phụ xe)
                 .filter(d -> !isDriverBusyInWindow(d, windowStart, windowEnd, null, ctx) && personFits(d, route, departure, arrival, ctx))
+                // Ràng buộc: nhận chuyến này rồi vẫn đủ ngày nghỉ trong tháng, ở mọi vai (LD-13)
+                .filter(d -> keepsRestDays(d, departure, arrival, ctx))
                 .collect(Collectors.toList());
+
+        // Ít giờ lái trong ngày trước; bằng nhau thì người đã làm ít ngày hơn trong tháng (LD-13). Phụ xe không lái: người
+        // hôm đó đã có việc trước, để không lấy mất ngày nghỉ của người khác — ngày công cuối tháng để dành cho tài xế.
+        Comparator<Driver> leastHours = Comparator
+                .comparing((Driver d) -> isAssistantRole && !worksOn(d, departure, ctx))
+                .thenComparingDouble(d -> getDrivingHoursForDate(d, departure, null, ctx))
+                .thenComparingInt(d -> workedDaysInMonth(d, departure, ctx));
 
         // Ưu tiên 1: Bằng lái còn hạn trên 7 ngày
         Driver best = availableDrivers.stream()
                 .filter(d -> d.getLicenseExpiryDate() != null
                         && d.getLicenseExpiryDate().isAfter(departure.toLocalDate().plusDays(7)))
-                .min(Comparator.comparingDouble(d -> getDrivingHoursForDate(d, departure, null, ctx)))
+                .min(leastHours)
                 .orElse(null);
 
         if (best != null)
@@ -522,7 +531,7 @@ public class TripService {
 
         // Fallback: Bằng lái sắp hết hạn (< 7 ngày) nhưng vẫn còn hạn
         Driver fallback = availableDrivers.stream()
-                .min(Comparator.comparingDouble(d -> getDrivingHoursForDate(d, departure, null, ctx)))
+                .min(leastHours)
                 .orElse(null);
 
         if (fallback != null) {
@@ -1232,7 +1241,7 @@ public class TripService {
      * Phần chung của lần lưu form Sửa — chỉ gọi qua updateManualTrip(Trip, EditBaseline) (lỗi #37, #38)
      */
     // Không @Transactional: chạy trong giao dịch của updateManualTrip(Trip, EditBaseline), dưới cùng khoá dòng.
-    private String updateManualTrip(Trip existingTrip) {
+    private String saveEditedTrip(Trip existingTrip, EditBaseline before) {
         // Phase 9 (F-1): form Sửa nạp chuyến NGOÀI giao dịch rồi mới gọi vào đây, nên số vé nó mang có thể cũ hơn
         // một lượt đặt vé vừa commit. Khoá dòng chuyến và lấy số vé mới nhất TRƯỚC mọi kiểm tra: "ghế ≥ vé" và
         // "xe đủ chỗ" bên dưới so với đúng số đó, và không lượt đặt nào chen vào cho tới khi lưu xong.
@@ -1250,7 +1259,7 @@ public class TripService {
 
         // Kiểm tra ràng buộc (loại trừ chính chuyến này)
         String warning = validateBusForTrip(existingTrip.getBus(), existingTrip, existingTrip.getId());
-        validateStaffForTrip(existingTrip, existingTrip.getId());
+        validateStaffForTrip(existingTrip, existingTrip.getId(), before.peopleKeepingTheirDays(existingTrip));
 
         tripRepository.save(existingTrip);
 
@@ -1404,6 +1413,14 @@ public class TripService {
      * Kiểm tra toàn bộ ràng buộc nhân sự (tài xế chính, các tài xế phụ, phụ xe).
      */
     private void validateStaffForTrip(Trip trip, Long excludeTripId) {
+        validateStaffForTrip(trip, excludeTripId, java.util.Set.of());
+    }
+
+    /**
+     * @param keepingTheirDays người (userId) đang giữ sẵn chuyến này trong đúng những ngày đó: luật ngày nghỉ không xét
+     *                         lại họ, vì giữ nguyên thì không ai mất thêm ngày nghỉ nào (LD-13)
+     */
+    private void validateStaffForTrip(Trip trip, Long excludeTripId, java.util.Set<Long> keepingTheirDays) {
         LocalDateTime departure = trip.getDepartureTime();
         LocalDateTime arrival = trip.getArrivalTimeExpected() != null
                 ? trip.getArrivalTimeExpected()
@@ -1544,6 +1561,13 @@ public class TripService {
                         "Phụ xe " + assistant.getUser().getFullName() + " đang bận ở chuyến khác!");
             }
         }
+
+        // 6. Ngày nghỉ trong tháng, cho mọi vai (LD-13)
+        requireRestDays("Tài xế chính", driver, trip, excludeTripId, keepingTheirDays);
+        if (trip.getCoDrivers() != null) {
+            trip.getCoDrivers().forEach(cd -> requireRestDays("Tài xế phụ", cd, trip, excludeTripId, keepingTheirDays));
+        }
+        requireRestDays("Phụ xe", assistant, trip, excludeTripId, keepingTheirDays);
     }
 
     // =========================================================================
@@ -1713,12 +1737,15 @@ public class TripService {
         LocalDateTime windowStart = departure.minusMinutes(MIN_REST_BETWEEN_TRIPS_MINUTES);
         LocalDateTime windowEnd = arrival.plusMinutes(MIN_REST_BETWEEN_TRIPS_MINUTES);
 
+        RestLedger rest = restLedger(RestDayRule.Shift.of(trip));
         return driverRepository.findAll().stream()
                 .filter(d -> Boolean.TRUE.equals(d.getIsActive()))
                 .filter(d -> d.isLicenseValid(departure.toLocalDate()))
+                .filter(rest::allows)
                 .filter(d -> getDrivingHoursForDate(d, departure, tripId) + effectiveHours <= 8.0)
                 .filter(d -> !isDriverBusyInWindow(d, windowStart, windowEnd, tripId))
-                .sorted(fittingPeopleFirst(trip).thenComparingDouble(drivingHoursKey(departure, tripId)))
+                .sorted(fittingPeopleFirst(trip).thenComparingDouble(drivingHoursKey(departure, tripId))
+                        .thenComparingInt(rest::workedDays))
                 .collect(Collectors.toList());
     }
 
@@ -1742,11 +1769,14 @@ public class TripService {
         LocalDateTime windowStart = departure.minusMinutes(MIN_REST_BETWEEN_TRIPS_MINUTES);
         LocalDateTime windowEnd = arrival.plusMinutes(MIN_REST_BETWEEN_TRIPS_MINUTES);
 
+        RestLedger rest = restLedger(RestDayRule.Shift.of(trip));
         return driverRepository.findAll().stream()
                 .filter(d -> Boolean.TRUE.equals(d.getIsActive()))
                 .filter(d -> d.isLicenseValid(departure.toLocalDate()))
+                .filter(rest::allows)
                 .filter(d -> !isDriverBusyInWindow(d, windowStart, windowEnd, tripId))
-                .sorted(fittingPeopleFirst(trip).thenComparingDouble(drivingHoursKey(departure, tripId)))
+                .sorted(fittingPeopleFirst(trip).thenComparingDouble(drivingHoursKey(departure, tripId))
+                        .thenComparingInt(rest::workedDays))
                 .collect(Collectors.toList());
     }
 
@@ -1814,12 +1844,15 @@ public class TripService {
         LocalDateTime windowStart = departure.minusMinutes(MIN_REST_BETWEEN_TRIPS_MINUTES);
         LocalDateTime windowEnd = arrival.plusMinutes(MIN_REST_BETWEEN_TRIPS_MINUTES);
 
+        RestLedger rest = restLedger(RestDayRule.Shift.of(null, null, departure, arrival));
         return driverRepository.findAllWithUser().stream()
                 .filter(d -> Boolean.TRUE.equals(d.getIsActive()))
                 .filter(d -> d.isLicenseValid(departure.toLocalDate()))
+                .filter(rest::allows)
                 .filter(d -> getDrivingHoursForDate(d, departure, null) + effectiveHours <= 8.0)
                 .filter(d -> !isDriverBusyInWindow(d, windowStart, windowEnd, null))
-                .sorted(Comparator.comparingDouble(drivingHoursKey(departure, null)))
+                .sorted(Comparator.comparingDouble(drivingHoursKey(departure, null))
+                        .thenComparingInt(rest::workedDays))
                 .collect(Collectors.toList());
     }
 
@@ -1845,9 +1878,9 @@ public class TripService {
      * "phụ xe = 0h" của getDrivingHoursForDate() là luật tính giờ duy nhất của hệ
      * thống — và validateStaffForTrip() cũng KHÔNG áp trần đó cho vai trò này.
      *
-     * Ba ràng buộc còn lại giữ nguyên và khớp MỘT-MỘT với validator (còn hoạt
+     * Bốn ràng buộc còn lại giữ nguyên và khớp MỘT-MỘT với validator (còn hoạt
      * động, bằng lái còn hiệu lực VÀO NGÀY KHỞI HÀNH, không trùng lịch trong cửa
-     * sổ ±MIN_REST_BETWEEN_TRIPS_MINUTES), nên danh sách này không bao giờ mời một
+     * sổ ±MIN_REST_BETWEEN_TRIPS_MINUTES, đủ ngày nghỉ trong tháng — LD-13), nên danh sách này không bao giờ mời một
      * người mà validateStaffForTrip() sẽ từ chối — quy tắc một chiều ở
      * THESIS_ROADMAP.md §8 vẫn được giữ.
      *
@@ -1862,11 +1895,14 @@ public class TripService {
         LocalDateTime windowStart = departure.minusMinutes(MIN_REST_BETWEEN_TRIPS_MINUTES);
         LocalDateTime windowEnd = arrival.plusMinutes(MIN_REST_BETWEEN_TRIPS_MINUTES);
 
+        RestLedger rest = restLedger(RestDayRule.Shift.of(null, null, departure, arrival));
         return driverRepository.findAllWithUser().stream()
                 .filter(d -> Boolean.TRUE.equals(d.getIsActive()))
                 .filter(d -> d.isLicenseValid(departure.toLocalDate()))
+                .filter(rest::allows)
                 .filter(d -> !isDriverBusyInWindow(d, windowStart, windowEnd, null))
-                .sorted(Comparator.comparingDouble(drivingHoursKey(departure, null)))
+                .sorted(Comparator.comparingDouble(drivingHoursKey(departure, null))
+                        .thenComparingInt(rest::workedDays))
                 .collect(Collectors.toList());
     }
 
@@ -2426,6 +2462,7 @@ public class TripService {
         }
         AvailabilityContext ctx = new AvailabilityContext(trips, busBefore, personBefore, busAfter, personAfter);
         ctx.preload(buses.stream().filter(bus -> bus.getStatus() == BusStatus.READY).toList(), people);
+        ctx.workShifts(shiftsOfEveryone(spanStart.toLocalDate(), spanEnd.toLocalDate()));
         return ctx;
     }
 
@@ -2538,6 +2575,7 @@ public class TripService {
     //   - vị trí: LocationRule.fits, cả khối coi như MỘT lượt từ bến đầu tới bến cuối;
     //   - giờ lái: mỗi lượt cộng vào ngày khởi hành của nó (như sumDrivingHours), mỗi ngày ≤ 8 giờ;
     //   - bảo trì: km của mọi lượt trong khối (từ CT7d: luật bảo trì của máy, mục cuối lớp);
+    //   - ngày nghỉ: cả khối, kể cả những ngày chờ ở bến xa, là ngày có làm (LD-13);
     //   - bằng lái còn hạn vào ngày của mọi lượt; thứ tự ưu tiên như hai hàm gốc.
     // Không có luật mới. Cổng cuối vẫn là validateBusForTrip / validateStaffForTrip cho TỪNG lượt.
 
@@ -2582,14 +2620,20 @@ public class TripService {
      */
     private Driver driverForLoop(List<Trip> legs, LocationRule.Leg block, LocalDateTime start, LocalDateTime end,
             AvailabilityContext ctx) {
-        LocalDateTime windowStart = start.minusMinutes(MIN_REST_BETWEEN_TRIPS_MINUTES);
-        LocalDateTime windowEnd = end.plusMinutes(MIN_REST_BETWEEN_TRIPS_MINUTES);
         java.util.Map<java.time.LocalDate, Double> loopHours = new java.util.TreeMap<>();
         for (Trip leg : legs) {
             double hours = Duration.between(leg.getDepartureTime(), arrivalOf(leg)).toMinutes() / 60.0;
             int drivers = Math.max(1, (int) Math.ceil(hours / 8.0));
             loopHours.merge(leg.getDepartureTime().toLocalDate(), Math.min(hours / drivers, 8.0), Double::sum);
         }
+        return personForBlock(legs, loopHours, block, start, end, ctx);
+    }
+
+    /** Một người cho cả khối chuyến liền nhau; loopHours = giờ lái người đó phải nhận theo ngày (rỗng = chỉ đi phụ xe). */
+    private Driver personForBlock(List<Trip> legs, java.util.Map<java.time.LocalDate, Double> loopHours,
+            LocationRule.Leg block, LocalDateTime start, LocalDateTime end, AvailabilityContext ctx) {
+        LocalDateTime windowStart = start.minusMinutes(MIN_REST_BETWEEN_TRIPS_MINUTES);
+        LocalDateTime windowEnd = end.plusMinutes(MIN_REST_BETWEEN_TRIPS_MINUTES);
         List<Driver> able = everyone(ctx).stream()
                 .filter(d -> Boolean.TRUE.equals(d.getIsActive()))
                 .filter(d -> legs.stream().allMatch(leg -> d.isLicenseValid(leg.getDepartureTime().toLocalDate())))
@@ -2598,6 +2642,7 @@ public class TripService {
                 .filter(d -> !isDriverBusyInWindow(d, windowStart, windowEnd, null, ctx))
                 .filter(d -> block == null
                         || LocationRule.fits(personLegsAround(d, start, end, ctx), idOf(d.getHomeStation()), block))
+                .filter(d -> keepsRestDays(d, start, end, ctx)) // cả vòng, kể cả ngày chờ ở bến xa (LD-13)
                 .collect(Collectors.toList());
 
         // Ít giờ lái nhất trong các ngày của vòng trước — nhớ theo người, như drivingHoursKey.
@@ -2605,6 +2650,7 @@ public class TripService {
         Comparator<Driver> leastHours = Comparator.comparingDouble(d -> memo.computeIfAbsent(d,
                 person -> loopHours.keySet().stream()
                         .mapToDouble(day -> getDrivingHoursForDate(person, day.atStartOfDay(), null, ctx)).sum()));
+        leastHours = leastHours.thenComparingInt(d -> workedDaysInMonth(d, start, ctx)); // LD-13, như findBestAvailableDriver
         Driver best = able.stream()
                 .filter(d -> d.getLicenseExpiryDate() != null
                         && d.getLicenseExpiryDate().isAfter(start.toLocalDate().plusDays(7)))
@@ -2950,6 +2996,22 @@ public class TripService {
                     && coDriverIds.equals(coDriverIdsOf(trip));
         }
 
+        /** Ai đang giữ sẵn chuyến này, khi giờ mới không chạm thêm ngày nào; giờ mới sang ngày khác thì không ai (LD-13). */
+        java.util.Set<Long> peopleKeepingTheirDays(Trip trip) {
+            if (departure == null || trip.getDepartureTime() == null || !workedDays(departure, arrival)
+                    .containsAll(workedDays(trip.getDepartureTime(), trip.getArrivalTimeExpected()))) {
+                return java.util.Set.of();
+            }
+            java.util.Set<Long> people = new java.util.HashSet<>(coDriverIds);
+            people.add(driverId);
+            people.add(assistantId);
+            return people;
+        }
+
+        private static java.util.Set<java.time.LocalDate> workedDays(LocalDateTime departure, LocalDateTime arrival) {
+            return RestDayRule.workedDays(List.of(RestDayRule.Shift.of(null, null, departure, arrival)));
+        }
+
         private static boolean sameMinute(LocalDateTime a, LocalDateTime b) {
             return a == null || b == null ? a == b
                     : a.truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
@@ -3030,7 +3092,7 @@ public class TripService {
     }
 
     /**
-     * Lưu form Sửa (lỗi #37, #38): luật chuyến bị ràng buộc, rồi phần chung {@link #updateManualTrip(Trip)}. Luật được
+     * Lưu form Sửa (lỗi #37, #38): luật chuyến bị ràng buộc, rồi phần chung {@link #saveEditedTrip}. Luật được
      * kiểm dưới khoá dòng chuyến (cùng khoá với F-1) và TRƯỚC khi ghi gì: một vé vừa bán chen vào cũng biến chuyến
      * tự do thành chuyến bị ràng buộc. Trả cảnh báo khi vừa đổi sang một xe còn dư chỗ (lỗi #47). Chuyến khác bị thiếu
      * xe, thiếu người vì lần đổi này (kể cả lượt kia của vòng đã duyệt) do {@link TripFollowUpService} hỏi sau khi lưu.
@@ -3043,7 +3105,7 @@ public class TripService {
         if (refusal != null) {
             throw new IllegalArgumentException(refusal);
         }
-        String warnings = java.util.stream.Stream.of(updateManualTrip(existingTrip),
+        String warnings = java.util.stream.Stream.of(saveEditedTrip(existingTrip, before),
                 unsoldSeatsWarning(existingTrip, before))
                 .filter(java.util.Objects::nonNull).collect(Collectors.joining(" "));
         return warnings.isEmpty() ? null : warnings;
@@ -3296,7 +3358,7 @@ public class TripService {
     // =========================================================================
 
     /**
-     * Lưu form Sửa với chuyến {@code proposed} có bị từ chối không: đúng ba cổng của {@link #updateManualTrip(Trip)},
+     * Lưu form Sửa với chuyến {@code proposed} có bị từ chối không: đúng ba cổng của {@link #saveEditedTrip},
      * cùng thứ tự, trả câu từ chối thay vì ném và không ghi gì; {@code null} = lưu được. proposed là bản nháp mang id
      * của chuyến thật, nên các luật tự loại chính chuyến đó khi kiểm trùng giờ.
      */
@@ -3304,7 +3366,8 @@ public class TripService {
         try {
             validateTripInput(proposed);
             validateBusForTrip(proposed.getBus(), proposed, proposed.getId());
-            validateStaffForTrip(proposed, proposed.getId());
+            validateStaffForTrip(proposed, proposed.getId(), tripRepository.findById(proposed.getId())
+                    .map(current -> EditBaseline.of(current).peopleKeepingTheirDays(proposed)).orElse(java.util.Set.of()));
             return null;
         } catch (IllegalArgumentException e) {
             return e.getMessage();
@@ -3436,11 +3499,11 @@ public class TripService {
      */
     private void saveExtra(Trip extra, AutoAssignResult result, AvailabilityContext ctx) {
         tripRepository.save(extra);
-        if (result.isSuccess()) {
-            ctx.reserve(extra);
-        }
         Trip companion = result.getCompanion();
         if (companion == null) {
+            if (result.isSuccess()) {
+                ctx.reserve(extra);
+            }
             return;
         }
         extra.setForecastLoopId(extra.getId());
@@ -3456,7 +3519,8 @@ public class TripService {
         companion.setForecastLoopId(extra.getId());
         companion.setLoopByScan(true);
         tripRepository.save(companion);
-        ctx.reserve(companion);
+        ctx.reserveLoop(java.util.stream.Stream.of(extra, companion)
+                .sorted(Comparator.comparing(Trip::getDepartureTime)).toList());
         log.info("🔁 [AI] {}: chuyến thêm #{} kèm lượt #{} {} → {} lúc {}, cùng xe và tài xế", extra.getLoopLabel(),
                 extra.getId(), companion.getId(), companion.getRoute().getDeparturePointDisplay(),
                 companion.getRoute().getDestinationPointDisplay(), companion.getDepartureTime());
@@ -3487,5 +3551,151 @@ public class TripService {
         updateTripStatus(tripId, TripStatus.CANCELLED);
         partners.forEach(leg -> updateTripStatus(leg.getId(), TripStatus.CANCELLED));
         return 1 + partners.size();
+    }
+
+    // =========================================================================
+    // NGÀY NGHỈ TRONG THÁNG — LD-13 (đề cương I.2.b và I.3.b; chủ dự án duyệt 2026-12-25)
+    // =========================================================================
+    //
+    // Mỗi người nghỉ ít nhất 2 ngày một tháng; đếm thế nào là việc của RestDayRule, MỘT CHỖ. Luật áp như trần 8 giờ/ngày:
+    // máy không chọn, ô chọn không mời, cổng lưu từ chối — cho mọi vai. Khác trần 8 giờ ở một điểm: chỉ hỏi khi chuyến
+    // LẤY ĐI một ngày nghỉ. Thêm chuyến thứ hai vào ngày đã có việc, hay sửa giá một chuyến mà kíp giữ nguyên, thì không.
+    //
+    // Chỉ chặn thì chưa đủ. Máy xếp từ đầu tháng, mà trước đây ai đứng đầu danh sách thì được chọn mọi ngày: chặn không
+    // thôi thì cả nhóm đó làm liền 29 ngày rồi nghỉ cùng lúc, hai ngày cuối tháng không còn ai lái. Nên khi bằng giờ lái,
+    // bộ chọn lấy người đã làm ít ngày hơn trong tháng: người nghỉ được xoay vòng ngay từ đầu.
+    //
+    // Hai nguồn dữ liệu, một luật: context và ô chọn nạp ca làm của cả đội bằng một lần hỏi (≈ 0,1 giây); cổng chỉ hỏi
+    // người trên chuyến (≈ 0,01 giây mỗi người) — TripServiceRestDayTest so hai đường.
+
+    /** Chuyến tính là ca làm: mọi chuyến chưa hủy, kể cả đã chạy xong — cùng tập với luật giờ lái. */
+    private static final List<TripStatus> WORK_STATUSES = List.of(TripStatus.PENDING_APPROVAL, TripStatus.ACTIVE,
+            TripStatus.DEPARTED, TripStatus.COMPLETED);
+
+    /** Hỏi dư ra hai đầu tháng chừng này ngày, để vòng giữ xe hay chuyến dài vắt qua ranh giới tháng vẫn được đếm đủ. */
+    private static final int SHIFT_MARGIN_DAYS = LoopEconomics.MAX_HOLD_DAYS + LoopEconomics.COMPANION_SEARCH_DAYS;
+
+    private static LocalDateTime shiftsFrom(java.time.LocalDate day) {
+        return day.withDayOfMonth(1).minusDays(SHIFT_MARGIN_DAYS).atStartOfDay();
+    }
+
+    private static LocalDateTime shiftsTo(java.time.LocalDate day) {
+        return day.withDayOfMonth(1).plusMonths(1).plusDays(SHIFT_MARGIN_DAYS).atStartOfDay();
+    }
+
+    /** Ca làm của cả đội theo userId, đủ trọn mọi tháng từ tháng của {@code from} tới tháng của {@code to}. */
+    private java.util.Map<Long, List<RestDayRule.Shift>> shiftsOfEveryone(java.time.LocalDate from, java.time.LocalDate to) {
+        java.util.Map<Long, List<RestDayRule.Shift>> shifts = new java.util.HashMap<>();
+        for (Object[] row : tripRepository.findCrewShifts(WORK_STATUSES, shiftsFrom(from), shiftsTo(to))) {
+            addShift(shifts, (Long) row[0], row, 2);
+            addShift(shifts, (Long) row[1], row, 2);
+        }
+        for (Object[] row : tripRepository.findCoDriverShifts(WORK_STATUSES, shiftsFrom(from), shiftsTo(to))) {
+            addShift(shifts, (Long) row[0], row, 1);
+        }
+        return shifts;
+    }
+
+    private static void addShift(java.util.Map<Long, List<RestDayRule.Shift>> shifts, Long userId, Object[] row, int at) {
+        if (userId != null) {
+            shifts.computeIfAbsent(userId, id -> new java.util.ArrayList<>()).add(RestDayRule.Shift.of((Long) row[at],
+                    (Long) row[at + 1], (LocalDateTime) row[at + 2], (LocalDateTime) row[at + 3]));
+        }
+    }
+
+    /** Ca làm của một người quanh một ca sắp nhận: từ context nếu có, không thì hỏi DB riêng người đó. */
+    private List<RestDayRule.Shift> shiftsOf(Driver person, LocalDateTime departure, LocalDateTime arrival,
+            Long excludeTripId, AvailabilityContext ctx) {
+        List<RestDayRule.Shift> loaded = ctx != null ? ctx.shiftsOfPerson(person.getUserId()) : null;
+        if (loaded != null) {
+            return loaded;
+        }
+        return tripsOfPersonOnDate(person, WORK_STATUSES, shiftsFrom(departure.toLocalDate()),
+                shiftsTo(arrival.toLocalDate()), excludeTripId).stream().map(RestDayRule.Shift::of).toList();
+    }
+
+    /** Nhận thêm một ca (một chuyến, hay cả một vòng) thì người này vẫn đủ ngày nghỉ trong tháng. */
+    private boolean keepsRestDays(Driver person, LocalDateTime departure, LocalDateTime arrival, AvailabilityContext ctx) {
+        return RestDayRule.monthLeftShort(shiftsOf(person, departure, arrival, null, ctx),
+                RestDayRule.Shift.of(null, null, departure, arrival)) == null;
+    }
+
+    /** Số ngày đã có việc trong tháng của giờ đi — để chia đều người nghỉ. */
+    private int workedDaysInMonth(Driver person, LocalDateTime departure, AvailabilityContext ctx) {
+        return RestDayRule.workedIn(RestDayRule.workedDays(shiftsOf(person, departure, departure, null, ctx)),
+                java.time.YearMonth.from(departure));
+    }
+
+    /** Ngày của giờ đi, người này đã có việc rồi. */
+    private boolean worksOn(Driver person, LocalDateTime departure, AvailabilityContext ctx) {
+        return RestDayRule.workedDays(shiftsOf(person, departure, departure, null, ctx)).contains(departure.toLocalDate());
+    }
+
+    private void requireRestDays(String role, Driver person, Trip trip, Long excludeTripId,
+            java.util.Set<Long> keepingTheirDays) {
+        if (person == null || keepingTheirDays.contains(person.getUserId())) {
+            return;
+        }
+        RestDayRule.Shift shift = RestDayRule.Shift.of(trip);
+        java.time.YearMonth month = RestDayRule.monthLeftShort(
+                shiftsOf(person, shift.departure(), shift.arrival(), excludeTripId, null), shift);
+        if (month != null) {
+            throw new IllegalArgumentException(role + " " + person.getUser().getFullName() + " sẽ không còn đủ "
+                    + RestDayRule.MIN_REST_DAYS_PER_MONTH + " ngày nghỉ trong tháng "
+                    + month.format(java.time.format.DateTimeFormatter.ofPattern("MM/yyyy")) + " nếu nhận chuyến này!");
+        }
+    }
+
+    /** Sổ ngày nghỉ cho một ô chọn người: cả đội nạp một lần, trừ chính chuyến đang chọn người. */
+    private record RestLedger(java.util.Map<Long, List<RestDayRule.Shift>> shifts, RestDayRule.Shift added) {
+
+        private List<RestDayRule.Shift> of(Driver person) {
+            return shifts.getOrDefault(person.getUserId(), List.of()).stream()
+                    .filter(shift -> added.tripId() == null || !added.tripId().equals(shift.tripId())).toList();
+        }
+
+        boolean allows(Driver person) {
+            return RestDayRule.monthLeftShort(of(person), added) == null;
+        }
+
+        int workedDays(Driver person) {
+            return RestDayRule.workedIn(RestDayRule.workedDays(of(person)), java.time.YearMonth.from(added.departure()));
+        }
+    }
+
+    private RestLedger restLedger(RestDayRule.Shift added) {
+        return new RestLedger(shiftsOfEveryone(added.departure().toLocalDate(), added.arrival().toLocalDate()), added);
+    }
+
+    /**
+     * Những ngày có việc của từng tài xế, phụ xe (userId), theo lịch hiện có, đủ trọn {@code months} tháng từ {@code first}
+     * — cho Dashboard, màn Lịch thường lệ và màn Đề xuất tài xế. Người chưa có chuyến nào thì không có trong bản đồ.
+     */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, java.util.Set<java.time.LocalDate>> workedDaysByPerson(java.time.YearMonth first, int months) {
+        java.util.Map<Long, java.util.Set<java.time.LocalDate>> days = new java.util.HashMap<>();
+        shiftsOfEveryone(first.atDay(1), first.plusMonths(months - 1L).atDay(1))
+                .forEach((userId, shifts) -> days.put(userId, RestDayRule.workedDays(shifts)));
+        return days;
+    }
+
+    /**
+     * "Chia lại ngày nghỉ" ({@link RestDayService}): ai thay được {@code person} trong cả một lượt đi–về, giữ đúng vai của
+     * họ ở từng chuyến? Cùng bộ luật với việc chọn tài xế cho cả vòng; giờ lái chỉ tính ở chuyến mà họ lái. null = không ai.
+     */
+    Driver standInFor(Driver person, List<Trip> outing, AvailabilityContext ctx) {
+        Trip first = outing.get(0);
+        Trip last = outing.get(outing.size() - 1);
+        LocalDateTime start = first.getDepartureTime();
+        LocalDateTime end = arrivalOf(last);
+        java.util.Map<java.time.LocalDate, Double> hours = new java.util.TreeMap<>();
+        for (Trip trip : outing) {
+            if (trip.getAssistant() == null || !trip.getAssistant().getUserId().equals(person.getUserId())) {
+                double duration = Duration.between(trip.getDepartureTime(), arrivalOf(trip)).toMinutes() / 60.0;
+                hours.merge(trip.getDepartureTime().toLocalDate(),
+                        Math.min(duration / (1 + trip.getCoDrivers().size()), 8.0), Double::sum);
+            }
+        }
+        return personForBlock(outing, hours, blockLeg(first, last, start, end), start, end, ctx);
     }
 }

@@ -187,7 +187,7 @@
             </div>
         </div>
         <div th:unless="${trip.assistant != null}" class="alert alert-warning py-2 mb-3">
-            <small th:unless="${trip.forecastLoopId != null}">⚠️ <strong>Không tìm được phụ xe:</strong> Tất cả phụ xe đều bận hoặc đã đủ 8h.
+            <small th:unless="${trip.forecastLoopId != null}">⚠️ <strong>Không tìm được phụ xe:</strong> Tất cả phụ xe đều bận, hoặc cần giữ đủ 2 ngày nghỉ trong tháng.
                 Chuyến vẫn có thể chạy nhưng không có phụ xe.</small>
             <!-- Máy xếp vòng bằng một xe và một tài xế, không tìm phụ xe (CT7c, LD-12) -->
             <small th:if="${trip.forecastLoopId != null}">Vòng này chưa có phụ xe (chuyến từ 8 giờ trở xuống không bắt buộc). Cần thì thêm ở form Sửa sau khi xác nhận.</small>
@@ -273,7 +273,8 @@
                                 th:text="${#lists.size(availableDrivers)} + ' người hợp lệ'"></span>
                         </label>
                         <small class="text-muted d-block mb-2">
-                            Điều kiện: bằng còn hạn + rảnh + tổng giờ lái trong ngày khởi hành + chuyến này ≤ 8h
+                            Điều kiện: bằng còn hạn + rảnh + tổng giờ lái trong ngày khởi hành + chuyến này ≤ 8h + còn đủ 2 ngày
+                            nghỉ trong tháng
                         </small>
                         <select name="driverId" class="form-select" required>
                             <option value="">-- Chọn tài xế --</option>
@@ -311,7 +312,7 @@
                                 th:text="${#lists.size(availableAssistants)} + ' người hợp lệ'"></span>
                         </label>
                         <small class="text-muted d-block mb-2">
-                            Điều kiện: bằng còn hạn + rảnh (KHÔNG áp giới hạn 8h/ngày vì phụ xe không trực tiếp lái
+                            Điều kiện: bằng còn hạn + rảnh + còn đủ 2 ngày nghỉ trong tháng (KHÔNG áp giới hạn 8h/ngày vì phụ xe không trực tiếp lái
                             xe)
                         </small>
                         <select name="assistantId" class="form-select">
@@ -350,6 +351,8 @@
             <ul class="mb-0 text-muted small">
                 <li>Tài xế không được lái quá <strong>8 tiếng/ngày</strong> (tính tổng tất cả chuyến trong 24h)</li>
                 <li>Tài xế và phụ xe phải có <strong>nghỉ tối thiểu 30 phút</strong> giữa hai chuyến</li>
+                <li>Tài xế và phụ xe nghỉ <strong>ít nhất 2 ngày một tháng</strong> (chuyến thứ hai trong ngày đã có việc thì
+                    không tính thêm)</li>
                 <li>Tài xế và phụ xe <strong>không được trùng nhau</strong></li>
                 <li>Xe phải có trạng thái <strong>READY</strong> và không bận trong khung giờ</li>
                 <li>Bằng lái của tài xế <strong>phải còn hạn</strong></li>

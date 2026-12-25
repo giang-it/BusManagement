@@ -53,6 +53,7 @@ public class DashboardService {
     private final DriverRepository driverRepository;
     private final RouteRepository routeRepository;
     private final TripService tripService;
+    private final RestDayService restDayService;
 
     private static final int PREVIEW_LIMIT = 5;
     private static final int MAINTENANCE_ALERT_LIMIT = 10;
@@ -246,7 +247,8 @@ public class DashboardService {
                 numbers(activeDrivers, inactiveDrivers));
 
         return new DriverStatsDto(totalDrivers, activeDrivers, inactiveDrivers, expiringLicenseCount,
-                avgExperience != null ? avgExperience : 0.0, topLoadedDrivers, activeInactiveChart);
+                avgExperience != null ? avgExperience : 0.0, topLoadedDrivers, activeInactiveChart,
+                restDayService.overview(today, today.withDayOfMonth(1).plusMonths(1))); // LD-13: tháng này và tháng sau
     }
 
     /**

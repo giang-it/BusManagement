@@ -96,6 +96,7 @@ class RecommendationServiceTest {
         bus("GD6-B", seats22);
         driver("gd6-d1");
         driver("gd6-d2");
+        driver("gd6-d3"); // người thứ ba để hai người mỗi ngày được thay ca: ai cũng nghỉ ít nhất 2 ngày/tháng (LD-13)
 
         RecommendationViewDto view = recommendationService.buildRecommendations();
         DemandForecastViewDto forecast = forecastService.buildForecast();
@@ -204,6 +205,7 @@ class RecommendationServiceTest {
         history(route, 6, 45, 50);
         bus("GD6-40", seats40);
         driver("gd6-d1");
+        driver("gd6-d2"); // thay ca, để ngày nào cũng có người (LD-13)
 
         RecommendationViewDto view = recommendationService.buildRecommendations();
         double size = forecastService.buildForecast().getModel().getNegativeBinomialSize();
@@ -252,7 +254,8 @@ class RecommendationServiceTest {
     /**
      * Một tài xế, tuyến 6 giờ, hai khung 06:00 và 14:00 cùng ngày: không trùng giờ, nhưng chuyến giữ chỗ
      * lúc 06:00 cộng 6 giờ lái, nên chuyến 14:00 (6 + 6 = 12 giờ) bị luật 8 giờ của TripService loại.
-     * Khung 06:00 đông hơn nên lãi hơn, được xét và giữ tài xế trước.
+     * Khung 06:00 đông hơn nên lãi hơn, được xét và giữ tài xế trước. Chỉ xét tuần đầu: một người không làm được trọn
+     * tháng (LD-13).
      */
     @Test
     void reservedTrips_countTowardTheEightHourDrivingLimit() {
@@ -266,7 +269,7 @@ class RecommendationServiceTest {
         RecommendationViewDto view = recommendationService.buildRecommendations();
 
         assertEquals(2 * DAYS, view.getTotalCandidates(), "mỗi ngày 2 khung, mỗi khung 1 chuyến thêm");
-        for (RecommendationCardDto card : view.getCards()) {
+        for (RecommendationCardDto card : view.getCards().stream().filter(c -> c.getDate().isBefore(today.plusDays(8))).toList()) {
             if (card.getDepartureHour() == 6) {
                 assertEquals(RecommendationStatus.RECOMMENDED, card.getStatus(), card.getDate().toString());
             } else {

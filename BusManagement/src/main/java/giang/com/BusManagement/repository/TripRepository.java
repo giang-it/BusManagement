@@ -766,4 +766,23 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
         */
        @Query(value = "SELECT tickets_sold FROM trips WHERE id = :id FOR UPDATE", nativeQuery = true)
        Integer lockTicketsSold(@Param("id") Long id);
+
+       /**
+        * Ngày nghỉ (LD-13) — ca làm của mọi tài xế chính và phụ xe: (userId tài xế, userId phụ xe, id chuyến, id vòng,
+        * giờ đi, giờ đến) của các chuyến khởi hành trong [from, to). Chỉ scalar, một câu cho cả đội: luật ngày nghỉ cần
+        * trọn tháng, mà hỏi riêng từng người thì mỗi ô chọn người là hàng chục câu (bài học lỗi #35). Tài xế phụ ở
+        * {@link #findCoDriverShifts}. Chuyến xóa mềm tự bị loại nhờ @SQLRestriction.
+        */
+       @Query("SELECT d.userId, a.userId, t.id, t.forecastLoopId, t.departureTime, t.arrivalTimeExpected FROM Trip t " +
+                     "LEFT JOIN t.driver d LEFT JOIN t.assistant a " +
+                     "WHERE t.status IN :statuses AND t.departureTime >= :from AND t.departureTime < :to")
+       List<Object[]> findCrewShifts(@Param("statuses") Collection<TripStatus> statuses,
+                     @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+       /** Vai tài xế phụ của câu trên: (userId, id chuyến, id vòng, giờ đi, giờ đến). */
+       @Query("SELECT cd.userId, t.id, t.forecastLoopId, t.departureTime, t.arrivalTimeExpected FROM Trip t " +
+                     "JOIN t.coDrivers cd " +
+                     "WHERE t.status IN :statuses AND t.departureTime >= :from AND t.departureTime < :to")
+       List<Object[]> findCoDriverShifts(@Param("statuses") Collection<TripStatus> statuses,
+                     @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 }

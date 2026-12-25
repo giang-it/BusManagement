@@ -57,6 +57,7 @@ public final class AvailabilityContext {
     public void reserve(Trip trip) {
         trips.add(trip);
         index(trip);
+        addShifts(trip);
         if (trip.getBus() != null && trip.getRoute() != null && trip.getRoute().getDistanceKm() != null) {
             addCommitted(trip.getBus().getId(), trip.getDepartureTime(), trip.getRoute().getDistanceKm());
         }
@@ -73,6 +74,10 @@ public final class AvailabilityContext {
         if (trip.getBus() != null) {
             tripsByBus.computeIfAbsent(trip.getBus().getId(), id -> new ArrayList<>()).add(trip);
         }
+        peopleOn(trip).forEach(id -> tripsByPerson.computeIfAbsent(id, key -> new ArrayList<>()).add(trip));
+    }
+
+    private static java.util.Set<Long> peopleOn(Trip trip) {
         java.util.Set<Long> people = new java.util.LinkedHashSet<>(); // một người một lần, dù giữ hai vai
         if (trip.getDriver() != null) {
             people.add(trip.getDriver().getUserId());
@@ -83,7 +88,7 @@ public final class AvailabilityContext {
         if (trip.getCoDrivers() != null) {
             trip.getCoDrivers().stream().filter(java.util.Objects::nonNull).forEach(d -> people.add(d.getUserId()));
         }
-        people.forEach(id -> tripsByPerson.computeIfAbsent(id, key -> new ArrayList<>()).add(trip));
+        return people;
     }
 
     /** Các chuyến của {@link #trips()} do xe này chạy. */
@@ -230,5 +235,52 @@ public final class AvailabilityContext {
     /** Mọi tài xế / phụ xe lúc dựng context, hay null. */
     List<giang.com.BusManagement.domain.Driver> people() {
         return people;
+    }
+
+    // ── Ca làm trọn tháng của từng người (LD-13) ─────────────────────────────────
+    // Luật ngày nghỉ (RestDayRule) đếm theo THÁNG, mà các chuyến ở trên chỉ phủ khoảng đang xếp. buildAvailabilityContext
+    // nạp riêng ca làm của mọi tháng chạm vào khoảng đó, kể cả chuyến đã chạy; reserve() cộng thêm ca mới.
+
+    private Map<Long, List<giang.com.BusManagement.domain.RestDayRule.Shift>> shiftsByPerson;
+
+    /** Ca làm theo userId, đủ trọn mọi tháng mà khoảng đã nạp chạm vào. */
+    void workShifts(Map<Long, List<giang.com.BusManagement.domain.RestDayRule.Shift>> shifts) {
+        this.shiftsByPerson = shifts;
+    }
+
+    /** Ca làm của một người; null khi context được dựng không kèm ca làm — TripService khi đó tự hỏi DB. */
+    List<giang.com.BusManagement.domain.RestDayRule.Shift> shiftsOfPerson(Long userId) {
+        return shiftsByPerson == null ? null : shiftsByPerson.getOrDefault(userId, List.of());
+    }
+
+    private void addShifts(Trip trip) {
+        if (shiftsByPerson != null && trip.getDepartureTime() != null) {
+            peopleOn(trip).forEach(id -> shiftsByPerson.computeIfAbsent(id, key -> new ArrayList<>())
+                    .add(giang.com.BusManagement.domain.RestDayRule.Shift.of(trip)));
+        }
+    }
+
+    /**
+     * Giữ chỗ cả một vòng (các lượt theo giờ, cùng xe, cùng người). Khác {@link #reserve} từng lượt ở một điểm: những ngày
+     * chờ ở bến xa giữa hai lượt cũng là ngày có làm, dù vòng chưa lưu nên chưa có id vòng để RestDayRule nhận ra.
+     */
+    public void reserveLoop(List<Trip> legs) {
+        legs.forEach(this::reserve);
+        if (shiftsByPerson != null && legs.size() > 1) {
+            Trip first = legs.get(0);
+            Trip last = legs.get(legs.size() - 1);
+            peopleOn(first).forEach(id -> shiftsByPerson.computeIfAbsent(id, key -> new ArrayList<>())
+                    .add(giang.com.BusManagement.domain.RestDayRule.Shift.of(null, null, first.getDepartureTime(),
+                            last.getArrivalTimeExpected())));
+        }
+    }
+
+    /** Một người nhường chỗ của mình trên chuyến này cho người khác; nơi gọi đã đổi vai trên chính chuyến đó (LD-13). */
+    void handOver(Trip trip, Long from, Long to) {
+        tripsByPerson.getOrDefault(from, new ArrayList<>()).remove(trip);
+        tripsByPerson.computeIfAbsent(to, id -> new ArrayList<>()).add(trip);
+        shiftsByPerson.getOrDefault(from, new ArrayList<>()).removeIf(shift -> trip.getId().equals(shift.tripId()));
+        shiftsByPerson.computeIfAbsent(to, id -> new ArrayList<>())
+                .add(giang.com.BusManagement.domain.RestDayRule.Shift.of(trip));
     }
 }

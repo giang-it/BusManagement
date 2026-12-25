@@ -159,6 +159,7 @@ class PairPlanServiceTest {
     void theOverviewCountsTheStarsPerDay_andAnOutOfRangeDateFallsBackToTheFirstDay() {
         bus("KH-A", home, 100);
         driver("kh-1", home);
+        driver("kh-2", home); // thay ca, để ngày nào cũng có người (LD-13)
         em.flush();
         em.clear();
 

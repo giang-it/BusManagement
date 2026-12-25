@@ -1,6 +1,7 @@
 package giang.com.BusManagement.controller.admin;
 
 import giang.com.BusManagement.dto.RegularTimetableRunDto;
+import giang.com.BusManagement.dto.RestDayShareDto;
 import giang.com.BusManagement.service.RegularTimetableService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -43,6 +44,23 @@ public class AdminTimetableController {
             redirectAttributes.addFlashAttribute("success", "Đã xếp lịch " + run.getFrom().format(DAY) + " → "
                     + run.getTo().format(DAY) + ": " + run.getCreated() + " chuyến mở bán, " + run.getPending()
                     + " chuyến chờ phân công xe.");
+        } catch (Exception e) {
+            redirectAttributes.addFlashAttribute("error", "Lỗi: " + e.getMessage());
+        }
+        return "redirect:/admin/timetable";
+    }
+
+    /** "Chia lại ngày nghỉ" (LD-13): người thiếu ngày nghỉ nhường vài lượt đi–về cho người còn dư; xe, giờ, vé giữ nguyên. */
+    @PostMapping("/share-rest-days")
+    public String shareRestDays(RedirectAttributes redirectAttributes) {
+        try {
+            RestDayShareDto result = regularTimetableService.shareRestDays();
+            redirectAttributes.addFlashAttribute(result.getStillShort().isEmpty() ? "success" : "error",
+                    result.getShortBefore() == 0 ? "Mọi người đã đủ ngày nghỉ, không cần đổi ai."
+                            : "Đã đổi người ở " + result.getChangedTrips() + " chuyến. Số lượt người thiếu ngày nghỉ: "
+                                    + result.getShortBefore() + " → " + result.getStillShort().size()
+                                    + (result.getStillShort().isEmpty() ? "." : ". Còn thiếu vì không ai thay được: "
+                                            + String.join(", ", result.getStillShort()) + "."));
         } catch (Exception e) {
             redirectAttributes.addFlashAttribute("error", "Lỗi: " + e.getMessage());
         }

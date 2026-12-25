@@ -186,6 +186,8 @@
                     <li>Mỗi khung (tuyến × ngày × giờ) được giao xe và kíp <strong>đang đứng ở bến xuất phát</strong>,
                         khung sớm xếp trước, nên xe chạy theo vòng đi–về. Chuyến qua đủ cổng kiểm tra và
                         <strong>mở bán ngay</strong>.</li>
+                    <li>Mỗi người nghỉ <strong>ít nhất 2 ngày một tháng</strong>; bằng giờ lái thì người đã làm ít ngày hơn
+                        được chọn trước, nên ngày nghỉ được chia xoay vòng.</li>
                     <li>Khung đã có chuyến chính (kể cả chuyến tạo tay hay đã hủy) được bỏ qua — bấm lại không tạo
                         trùng.</li>
                     <li>Không có xe hay kíp ở bến xuất phát thì chuyến được tạo ở trạng thái <strong>chờ duyệt, chưa
@@ -260,6 +262,33 @@
             </div>
         </div>
 
+        <!-- ── Ngày nghỉ của kíp (LD-13) ───────────────────────────────────── -->
+        <div class="card shadow-sm border-0 mb-4" id="rest-days" th:with="rest=${view.restDays}">
+            <div class="card-header bg-white py-3">
+                <h5 class="mb-0"><i class="bi bi-person-check"></i> Ngày nghỉ của kíp</h5>
+            </div>
+            <div class="card-body">
+                <p class="mb-2">
+                    <span th:each="m, st : ${rest.months}" class="badge me-1"
+                        th:classappend="${rest.shortCount(st.index) == 0} ? 'bg-success' : 'bg-danger'"
+                        th:text="${#temporals.format(m, 'MM/yyyy') + (rest.shortCount(st.index) == 0 ? ': đủ cả ' + #lists.size(rest.rows) + ' người'
+                                : ': ' + rest.shortCount(st.index) + ' người chưa đủ')}"></span>
+                    <a class="small ms-2" th:href="@{/admin/analytics}">Xem từng người ở Thống kê, tab Tài xế</a>
+                </p>
+                <form id="restForm" th:action="@{/admin/timetable/share-rest-days}" method="post" class="mb-2">
+                    <button type="submit" id="restButton" class="btn btn-outline-dark btn-sm"><i
+                            class="bi bi-people"></i> Chia lại ngày nghỉ</button>
+                    <span class="small text-muted ms-2">Người thiếu ngày nghỉ nhường vài lượt đi–về cho người còn dư. Xe, giờ và vé giữ nguyên.</span>
+                </form>
+                <p class="small text-muted mb-0">
+                    <span th:text="${'Mỗi tài xế, phụ xe nghỉ ít nhất ' + rest.minimum + ' ngày một tháng.'}"></span>
+                    Máy xếp lịch tự giữ luật này, và cổng lưu từ chối chuyến làm ai đó thiếu ngày nghỉ. Nút này dành cho lịch
+                    đã xếp từ trước khi có luật. Chuyến khởi hành trong 72 giờ tới, chuyến tăng cường và chuyến chờ duyệt giữ
+                    nguyên người.
+                </p>
+            </div>
+        </div>
+
         <!-- ── Đã có lịch ──────────────────────────────────────────────────── -->
         <div class="card shadow-sm border-0">
             <div class="card-header bg-white py-3">
@@ -297,19 +326,23 @@
     <script>
         // Lỗi #42, lớp giao diện: một lần bấm gửi đúng một yêu cầu, và trang nói đang xếp trong lúc chờ.
         // Lớp chặn thật nằm ở máy chủ (RegularTimetableService): nó chặn cả nút lẫn job đêm chạy chồng.
-        const generateButton = document.getElementById('generateButton');
-        const generateLabel = generateButton.innerHTML;
-        document.getElementById('generateForm').addEventListener('submit', function () {
-            generateButton.disabled = true;
-            generateButton.textContent = 'Đang xếp lịch…';
-        });
-        // Quay lại trang bằng nút Back (trình duyệt dựng lại trang từ bộ nhớ): mở lại nút.
-        window.addEventListener('pageshow', function (event) {
-            if (event.persisted) {
-                generateButton.disabled = false;
-                generateButton.innerHTML = generateLabel;
-            }
-        });
+        function submitOnce(formId, buttonId, waitingText) {
+            const button = document.getElementById(buttonId);
+            const label = button.innerHTML;
+            document.getElementById(formId).addEventListener('submit', function () {
+                button.disabled = true;
+                button.textContent = waitingText;
+            });
+            // Quay lại trang bằng nút Back (trình duyệt dựng lại trang từ bộ nhớ): mở lại nút.
+            window.addEventListener('pageshow', function (event) {
+                if (event.persisted) {
+                    button.disabled = false;
+                    button.innerHTML = label;
+                }
+            });
+        }
+        submitOnce('generateForm', 'generateButton', 'Đang xếp lịch…');
+        submitOnce('restForm', 'restButton', 'Đang chia lại…');
     </script>
 </body>
 

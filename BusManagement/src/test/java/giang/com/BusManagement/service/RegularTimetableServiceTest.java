@@ -14,6 +14,7 @@ import giang.com.BusManagement.domain.TripStatus;
 import giang.com.BusManagement.domain.User;
 import giang.com.BusManagement.dto.RegularTimetableRunDto;
 import giang.com.BusManagement.dto.RegularTimetableViewDto;
+import giang.com.BusManagement.dto.RestDayViewDto;
 import giang.com.BusManagement.repository.BusRepository;
 import giang.com.BusManagement.repository.BusTypeRepository;
 import giang.com.BusManagement.repository.RouteRepository;
@@ -334,6 +335,43 @@ class RegularTimetableServiceTest {
         target().routeIds = List.of(back.getId());
         String problem = service.overview().getProblems().get(0);
         assertTrue(problem.contains("không có lịch"), problem);
+    }
+
+    // =====================================================================
+    // Ngày nghỉ của kíp (LD-13)
+    // =====================================================================
+
+    /**
+     * Mỗi ngày một vòng xe cần hai người (lái + phụ), trong 45 ngày. Có ba người thì lịch vẫn đủ kíp mọi ngày và ai cũng
+     * nghỉ ít nhất 2 ngày mỗi tháng. Chỉ chặn mà không xoay vòng thì hai người đứng đầu danh sách làm liền tới hết hạn mức,
+     * và mấy ngày cuối tháng không còn đủ kíp.
+     */
+    @Test
+    void aWholeMonthIsStaffed_andTheRestDaysRotate() {
+        Station x = station("Bến X TT");
+        Route outX = route(home, x);
+        Route backX = route(x, home);
+        price(outX, 6, 90000);
+        price(backX, 12, 90000);
+        target().routeIds = List.of(outX.getId(), backX.getId());
+        bus("TT-A", 100, BusStatus.READY);
+        bus("TT-B", 200, BusStatus.READY);
+        people(3);
+        flushAndClear();
+
+        RegularTimetableRunDto run = service.generate(TOMORROW, RegularTimetableService.MAX_DAYS);
+        flushAndClear();
+
+        assertEquals(2 * RegularTimetableService.MAX_DAYS, run.getCreated());
+        assertEquals(0, run.getPending());
+        assertTrue(tripRepository.findAll().stream().filter(t -> t.getStatus() == TripStatus.ACTIVE)
+                .allMatch(t -> t.getDriver() != null && t.getAssistant() != null), "ngày nào cũng đủ kíp");
+        RestDayViewDto rest = service.overview().getRestDays();
+        assertEquals(3, rest.getRows().size());
+        for (int month = 0; month < rest.getMonths().size(); month++) {
+            assertEquals(0, rest.shortCount(month), rest.getMonths().get(month) + " " + rest.getRows());
+        }
+        assertEquals(0, service.shareRestDays().getShortBefore(), "nút \"Chia lại ngày nghỉ\" không còn việc gì để làm");
     }
 
     // =====================================================================

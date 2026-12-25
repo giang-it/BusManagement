@@ -21,4 +21,6 @@ public class DriverStatsDto {
     private List<DriverWorkloadDto> topLoadedDrivers;
     /** Doughnut: active vs inactive. */
     private ChartSeriesDto activeInactiveChart;
+    /** Ai đã đủ, chưa đủ ngày nghỉ, tháng này và tháng sau (LD-13, đề cương I.3.b). */
+    private RestDayViewDto restDays;
 }

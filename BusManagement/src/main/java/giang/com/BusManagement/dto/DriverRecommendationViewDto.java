@@ -33,4 +33,7 @@ public class DriverRecommendationViewDto {
 
     /** Bị loại vì bằng lái đã hết hạn (theo Driver.isLicenseValid()). */
     private long licenseBlockedCount;
+
+    /** Bị loại vì nhận thêm một ngày làm thì không còn đủ ngày nghỉ trong tháng (LD-13). */
+    private long restBlockedCount;
 }

@@ -32,6 +32,8 @@ public class RegularTimetableViewDto {
     private List<DayRow> coverage;
     /** Mọi ngày bảo trì dự kiến đang ghi trên xe, sớm trước — kể cả ngày đã qua mà chưa ghi nhận (CT7d). */
     private List<MaintenancePlanDto> maintenance;
+    /** Ngày nghỉ của kíp trong mọi tháng mà tầm lên lịch chạm tới (LD-13). */
+    private RestDayViewDto restDays;
 
     /** Một cặp tuyến: chiều đi và chiều về, cùng km, thời lượng, loại xe gợi ý. */
     @Data

@@ -34,7 +34,10 @@ public class DriverRecommendationDto {
     private LocalDate licenseExpiryDate;
     private Integer experienceYears;
 
-    /** Nhãn ngắn cho cột "Tình trạng" — suy ra từ drivingHours, không phải field trong DB. */
+    /** Số ngày nghỉ còn lại trong tháng của ngày đã chọn, theo lịch đã xếp (LD-13). */
+    private int restDaysInMonth;
+
+    /** Nhãn ngắn cho cột "Tình trạng" — suy ra từ giờ lái và lịch ngày đó, không phải field trong DB. */
     private String statusLabel;
 
     /** Vì sao tài xế này xuất hiện trong danh sách — hiển thị nguyên văn cho Admin. */

@@ -7,6 +7,7 @@ import giang.com.BusManagement.domain.Trip;
 import giang.com.BusManagement.dto.MaintenancePlanDto;
 import giang.com.BusManagement.dto.RegularTimetableRunDto;
 import giang.com.BusManagement.dto.RegularTimetableViewDto;
+import giang.com.BusManagement.dto.RestDayShareDto;
 import giang.com.BusManagement.repository.BusRepository;
 import giang.com.BusManagement.repository.RouteRepository;
 import giang.com.BusManagement.repository.TripRepository;
@@ -86,6 +87,7 @@ public class RegularTimetableService {
     private final TripRepository tripRepository;
     private final BusRepository busRepository;
     private final PlatformTransactionManager transactionManager;
+    private final RestDayService restDayService;
 
     /**
      * Một lần xếp lịch một lúc (lỗi #42). Mỗi lần xếp đọc MỘT lần, ở đầu, những khung đã có chuyến chính và những xe,
@@ -148,7 +150,8 @@ public class RegularTimetableService {
                             .toList()));
         }
         return new RegularTimetableViewDto(hours, today, DEFAULT_DAYS, MAX_DAYS, slotsPerDay, pairs,
-                plan.problems(), coverage, maintenance);
+                plan.problems(), coverage, maintenance,
+                restDayService.overview(today, today.plusDays(DEFAULT_DAYS)));
     }
 
     // =========================================================================
@@ -342,6 +345,29 @@ public class RegularTimetableService {
         tripService.createManualTrip(trip);
         tripService.reserveRegularTrip(trip, ctx);
         return null;
+    }
+
+    // =========================================================================
+    // CHIA LẠI NGÀY NGHỈ — LD-13
+    // =========================================================================
+
+    /**
+     * Nút "Chia lại ngày nghỉ" ({@link RestDayService#shareRestDays}), dưới cùng khoá với việc xếp lịch: cả hai đọc một lần,
+     * ở đầu, ai đang rảnh.
+     *
+     * @throws IllegalStateException khi một lần xếp lịch khác đang chạy
+     */
+    public RestDayShareDto shareRestDays() {
+        if (!generating.tryLock()) {
+            throw new IllegalStateException(
+                    "Đang có một lần xếp lịch khác (nút Tạo lịch hay job đêm). Hãy thử lại sau ít phút.");
+        }
+        try {
+            return new TransactionTemplate(transactionManager).execute(status -> restDayService
+                    .shareRestDays(LocalDateTime.now(), LocalDate.now().plusDays(DEFAULT_DAYS)));
+        } finally {
+            generating.unlock();
+        }
     }
 
     // =========================================================================

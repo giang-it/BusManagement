@@ -60,7 +60,7 @@
 
         <!-- ============ TÓM TẮT ============ -->
         <div class="row g-3 mb-4">
-            <div class="col-6 col-md-3">
+            <div class="col-6 col-md">
                 <div class="card border-0 bg-success bg-opacity-10 h-100 shadow-sm">
                     <div class="card-body">
                         <div class="small text-muted">Đề xuất được</div>
@@ -68,7 +68,7 @@
                     </div>
                 </div>
             </div>
-            <div class="col-6 col-md-3">
+            <div class="col-6 col-md">
                 <div class="card border-0 bg-white h-100 shadow-sm">
                     <div class="card-body">
                         <div class="small text-muted">Tài xế đang hoạt động</div>
@@ -76,7 +76,7 @@
                     </div>
                 </div>
             </div>
-            <div class="col-6 col-md-3">
+            <div class="col-6 col-md">
                 <div class="card border-0 bg-warning bg-opacity-10 h-100 shadow-sm">
                     <div class="card-body">
                         <div class="small text-muted">Đã hết hạn mức giờ</div>
@@ -84,11 +84,19 @@
                     </div>
                 </div>
             </div>
-            <div class="col-6 col-md-3">
+            <div class="col-6 col-md">
                 <div class="card border-0 bg-danger bg-opacity-10 h-100 shadow-sm">
                     <div class="card-body">
                         <div class="small text-muted">Bằng lái hết hạn</div>
                         <div class="fs-3 fw-bold" th:text="${view.licenseBlockedCount}">0</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md">
+                <div class="card border-0 bg-info bg-opacity-10 h-100 shadow-sm">
+                    <div class="card-body">
+                        <div class="small text-muted">Cần giữ ngày nghỉ</div>
+                        <div class="fs-3 fw-bold" th:text="${view.restBlockedCount}">0</div>
                     </div>
                 </div>
             </div>
@@ -112,6 +120,7 @@
                                 <th>Tài Xế</th>
                                 <th class="text-end">Giờ Đã Phân Công</th>
                                 <th class="text-end">Hạn Mức Còn Lại</th>
+                                <th class="text-end">Ngày Nghỉ Trong Tháng</th>
                                 <th>Tình Trạng</th>
                                 <th>Bằng Lái</th>
                                 <th class="text-end">Kinh Nghiệm</th>
@@ -125,9 +134,10 @@
                                 <td class="text-end" th:text="${#numbers.formatDecimal(d.drivingHours, 1, 1)} + 'h'">0h</td>
                                 <td class="text-end fw-bold text-success"
                                     th:text="${#numbers.formatDecimal(d.remainingHours, 1, 1)} + 'h'">0h</td>
+                                <td class="text-end" th:text="${d.restDaysInMonth}">0</td>
                                 <td>
                                     <span class="badge"
-                                        th:classappend="${d.drivingHours <= 0} ? 'bg-success' : 'bg-secondary'"
+                                        th:classappend="${d.statusLabel == 'Trống cả ngày'} ? 'bg-success' : 'bg-secondary'"
                                         th:text="${d.statusLabel}">Trống</span>
                                 </td>
                                 <td>
@@ -141,9 +151,9 @@
                                 <td class="small text-muted" th:text="${d.reason}"></td>
                             </tr>
                             <tr th:if="${#lists.isEmpty(view.recommendations)}">
-                                <td colspan="8" class="text-center text-muted py-4">
+                                <td colspan="9" class="text-center text-muted py-4">
                                     <i class="bi bi-inbox"></i>
-                                    Không có tài xế nào còn hạn mức giờ lái trong ngày này.
+                                    Không có tài xế nào nhận thêm chuyến được trong ngày này.
                                 </td>
                             </tr>
                         </tbody>

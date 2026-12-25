@@ -156,7 +156,9 @@ class RecommendationLoopTest {
         Route back = route(far, home, 120, HolidayFlow.TOWARD_HUB);
         history(out, Map.of(6, 30, 12, 10, 18, 10));
         history(back, Map.of(6, 10, 12, 10, 18, 10));
+        // Hai xe: 6 chuyến thường lệ mỗi ngày dùng năng lực trước (LD-14), còn đủ cho 1 chuyến thêm.
         bus("VL-A", home);
+        bus("VL-B", home);
         driver("vl-1", home);
         driver("vl-2", home);
         flushAndClear();
@@ -301,6 +303,7 @@ class RecommendationLoopTest {
         history(back, Map.of(6, 10, 12, 30, 18, 10));
         bus("VL-A", home);
         driver("vl-1", home);
+        driver("vl-2", home); // thay ca, để ngày nào cũng có người (LD-13)
         flushAndClear();
 
         RecommendationViewDto view = recommendationService.buildRecommendations();

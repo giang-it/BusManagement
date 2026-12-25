@@ -109,6 +109,8 @@ class RecommendationHoldTest {
     void anOutboundAndALaterInboundExtra_becomeOneHeldLoop_onOneBusAndOneDriver() {
         bus("HL-A", home);
         driver("hl-1", home);
+        driver("hl-2", home);
+        driver("hl-3", home); // ba người: mỗi vòng giữ chạm hai ngày, hai người thay nhau thì vẫn làm kín cả tháng (LD-13)
         flushAndClear();
 
         RecommendationViewDto view = recommendationService.buildRecommendations();
@@ -188,8 +190,12 @@ class RecommendationHoldTest {
      */
     @Test
     void whatIf_pairsTheSameHolds_andCountsTheSameMoney_asTheCards() {
+        // Hai xe, ba người: 6 chuyến thường lệ mỗi ngày dùng năng lực trước (LD-14), còn đủ cho 2 chuyến thêm.
         bus("HL-A", home);
+        bus("HL-B", home);
         driver("hl-1", home);
+        driver("hl-2", home);
+        driver("hl-3", home);
         flushAndClear();
 
         RecommendationViewDto view = recommendationService.buildRecommendations();
