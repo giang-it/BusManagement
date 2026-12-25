@@ -31,7 +31,7 @@ public class AdminTripManagementController {
     // ==================== DANH SÁCH TRIPS ====================
 
     /**
-     * Cửa sổ (ngày) cho chuyến ĐÃ KẾT THÚC trên danh sách; chuyến chưa kết thúc luôn hiện
+     * Cửa sổ (ngày) cho chuyến ĐÃ KẾT THÚC trên danh sách; chuyến chưa kết thúc theo cửa sổ dưới
      * (QĐ-12, docs/development/forecast_decisions.md). Không có lựa chọn "tất cả": với lịch
      * sử mô phỏng từ 2023 (~21 nghìn chuyến) trang nạp toàn bộ sẽ nặng ~80 MB — lịch sử
      * đầy đủ được đọc qua các màn Thống kê / Dự báo, không qua bảng này.
@@ -40,37 +40,56 @@ public class AdminTripManagementController {
     static final int DEFAULT_FINISHED_WINDOW_DAYS = 30;
 
     /**
-     * Danh sách chuyến xe: mọi chuyến chưa kết thúc, cộng chuyến đã kết thúc trong
-     * DEFAULT_FINISHED_WINDOW_DAYS ngày gần nhất.
+     * Chuyến đang mở bán khởi hành trong từng này ngày tới (0 = mọi chuyến). Lịch thường lệ dài 45 ngày (LD-10): hiện
+     * hết thì hơn 800 chuyến sắp tới đẩy chuyến của hôm nay xuống cuối trang.
+     */
+    static final List<Integer> UPCOMING_WINDOW_DAYS_OPTIONS = List.of(7, 30, 0);
+    static final int DEFAULT_UPCOMING_WINDOW_DAYS = 7;
+
+    /**
+     * Danh sách chuyến xe: chuyến đang mở bán trong DEFAULT_UPCOMING_WINDOW_DAYS ngày tới, mọi chuyến chờ duyệt và
+     * đang chạy, cộng chuyến đã kết thúc trong DEFAULT_FINISHED_WINDOW_DAYS ngày gần nhất.
      */
     @GetMapping("/trips")
     public String listAllTrips(Model model) {
-        showTripList(model, null, DEFAULT_FINISHED_WINDOW_DAYS);
+        showTripList(model, null, DEFAULT_FINISHED_WINDOW_DAYS, DEFAULT_UPCOMING_WINDOW_DAYS);
         return "admin/trip-list";
     }
 
     /**
-     * Lọc trips theo trạng thái và cửa sổ ngày của chuyến đã kết thúc. Giá trị days không
-     * nằm trong danh sách lựa chọn thì dùng mặc định.
+     * Lọc trips theo trạng thái, cửa sổ ngày của chuyến đã kết thúc và của chuyến sắp chạy. Giá trị days, ahead
+     * không nằm trong danh sách lựa chọn thì dùng mặc định.
      */
     @GetMapping("/trips/filter")
     public String filterTrips(@RequestParam(required = false) String status,
-            @RequestParam(required = false) Integer days, Model model) {
+            @RequestParam(required = false) Integer days, @RequestParam(required = false) Integer ahead, Model model) {
         TripStatus tripStatus = (status != null && !status.isEmpty()) ? TripStatus.valueOf(status) : null;
         int windowDays = days != null && FINISHED_WINDOW_DAYS_OPTIONS.contains(days)
                 ? days
                 : DEFAULT_FINISHED_WINDOW_DAYS;
-        showTripList(model, tripStatus, windowDays);
+        showTripList(model, tripStatus, windowDays, ahead != null && UPCOMING_WINDOW_DAYS_OPTIONS.contains(ahead)
+                ? ahead
+                : DEFAULT_UPCOMING_WINDOW_DAYS);
         model.addAttribute("selectedStatus", status);
         return "admin/trip-list";
     }
 
-    /** Bảng chuyến, kèm nhãn "không ở bến đi" của các chuyến sắp chạy (TripFollowUpService.misplaced). */
-    private void showTripList(Model model, TripStatus status, int windowDays) {
+    /**
+     * Bảng chuyến, kèm nhãn "không ở bến đi" của các chuyến sắp chạy (TripFollowUpService.misplaced). Nhãn tính trên cả
+     * lịch, kể cả chuyến bị ẩn: vị trí của xe và người suy từ mọi chuyến trước đó.
+     */
+    private void showTripList(Model model, TripStatus status, int windowDays, int aheadDays) {
         LocalDateTime since = LocalDate.now().minusDays(windowDays).atStartOfDay();
-        List<Trip> trips = tripService.getTripsForList(status, since);
+        List<Trip> all = tripService.getTripsForList(status, since);
+        LocalDate lastShown = LocalDate.now().plusDays(aheadDays);
+        List<Trip> trips = aheadDays == 0 ? all : all.stream().filter(trip -> trip.getStatus() != TripStatus.ACTIVE
+                || !trip.getDepartureTime().toLocalDate().isAfter(lastShown)).toList();
         populateTripList(model, trips);
-        model.addAttribute("misplaced", tripFollowUpService.misplaced(trips, status == null));
+        model.addAttribute("misplaced", tripFollowUpService.misplaced(all, status == null));
+        model.addAttribute("hiddenCount", all.size() - trips.size());
+        model.addAttribute("lastShown", lastShown);
+        model.addAttribute("aheadDays", aheadDays);
+        model.addAttribute("aheadDaysOptions", UPCOMING_WINDOW_DAYS_OPTIONS);
         model.addAttribute("windowDays", windowDays);
         model.addAttribute("windowDaysOptions", FINISHED_WINDOW_DAYS_OPTIONS);
     }

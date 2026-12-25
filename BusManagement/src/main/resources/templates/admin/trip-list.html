@@ -379,6 +379,13 @@
                     <option th:each="st : ${statuses}" th:value="${st.name()}" th:text="${st.name()}"
                         th:selected="${st.name() == selectedStatus}"></option>
                 </select>
+                <select name="ahead" class="form-select form-select-premium" style="width: 220px;"
+                    title="Chuyến đang mở bán khởi hành trong bao nhiêu ngày tới"
+                    onchange="this.form.submit()">
+                    <option th:each="d : ${aheadDaysOptions}" th:value="${d}"
+                        th:text="${d == 0 ? 'Sắp chạy: tất cả' : 'Sắp chạy: ' + d + ' ngày tới'}"
+                        th:selected="${d == aheadDays}"></option>
+                </select>
                 <select name="days" class="form-select form-select-premium" style="width: 260px;"
                     title="Chuyến đã hoàn thành / đã hủy khởi hành trong bao nhiêu ngày gần nhất"
                     onchange="this.form.submit()">
@@ -405,7 +412,11 @@
             </div>
             <div class="px-4 pt-3 small text-muted">
                 <i class="bi bi-info-circle"></i>
-                Chuyến chưa kết thúc luôn hiện; chuyến đã hoàn thành / đã hủy chỉ hiện nếu khởi hành trong
+                <span th:if="${hiddenCount > 0}">Đang ẩn <span class="fw-semibold" th:text="${hiddenCount}">0</span>
+                    chuyến mở bán khởi hành sau <span th:text="${#temporals.format(lastShown, 'dd/MM/yyyy')}"></span> —
+                    <a th:href="@{/admin/trip-management/trips/filter(status=${selectedStatus},days=${windowDays},ahead=0)}">hiện
+                        tất cả</a>.</span>
+                Chuyến chờ duyệt và đang chạy luôn hiện; chuyến đã hoàn thành / đã hủy chỉ hiện nếu khởi hành trong
                 <span class="fw-semibold" th:text="${windowDays}">30</span> ngày gần nhất. Lịch sử đầy đủ xem ở
                 các màn Thống kê và Dự báo.
             </div>

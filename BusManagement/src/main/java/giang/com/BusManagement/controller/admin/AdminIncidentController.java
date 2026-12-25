@@ -35,7 +35,8 @@ public class AdminIncidentController {
      * mốc, cùng cách DispatchController.UPCOMING_WINDOW_HOURS ↔
      * TripService.getDispatchBoardTrips(until) — không phải luật nghiệp vụ:
      * IncidentService không kiểm chuyến thuộc cửa sổ nào. Form sửa luôn hiện thêm
-     * chuyến đang gắn dù đã ra khỏi cửa sổ (xem addFormOptions).
+     * chuyến đang gắn dù đã ra khỏi cửa sổ (xem addFormOptions). Từ lịch 45 ngày (LD-10), chuyến đang mở bán cũng
+     * chỉ mời tới từng này ngày sau hôm nay: trước đó lịch chỉ dài 7 ngày nên danh sách tự dừng ở đó.
      */
     private static final int RECENT_TRIP_DAYS = 7;
 
@@ -115,8 +116,9 @@ public class AdminIncidentController {
         model.addAttribute("buses", busService.findAllWithBusType());
         model.addAttribute("drivers", driverService.findAllWithUser());
 
-        List<Trip> trips = new ArrayList<>(
-                tripService.getRunningAndRecentTrips(LocalDateTime.now().minusDays(RECENT_TRIP_DAYS)));
+        LocalDateTime now = LocalDateTime.now();
+        List<Trip> trips = new ArrayList<>(tripService.getRunningAndRecentTrips(now.minusDays(RECENT_TRIP_DAYS)));
+        trips.removeIf(trip -> trip.getDepartureTime().isAfter(now.plusDays(RECENT_TRIP_DAYS)));
         // Form sửa: chuyến đang gắn có thể đã ra khỏi cửa sổ — vẫn phải hiện, nếu
         // không lựa chọn hiện tại "biến mất" khỏi chính form đang sửa nó (cùng lý do
         // showEditTripForm force-add xe hiện tại). contains() so theo id (Trip
