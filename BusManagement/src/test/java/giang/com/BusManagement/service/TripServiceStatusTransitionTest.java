@@ -431,7 +431,7 @@ class TripServiceStatusTransitionTest {
      */
     @Test
     void departingWhileTheBusIsStillOnAnEarlierTrip_isRefusedAndChangesNothing() {
-        Trip later = tripOnSameBus(LocalDateTime.now().plusHours(1), TripStatus.ACTIVE);
+        Trip later = tripOnSameBus(LocalDateTime.now().plusMinutes(20), TripStatus.ACTIVE);
         Trip sameTime = tripOnSameBus(trip.getDepartureTime(), TripStatus.ACTIVE);
 
         IllegalStateException e = assertThrows(IllegalStateException.class,
@@ -449,7 +449,7 @@ class TripServiceStatusTransitionTest {
     /** ĐỐI TRỌNG của A: hoàn thành chuyến trước rồi thì chuyến sau xuất phát được. */
     @Test
     void afterTheEarlierTripIsCompleted_theLaterTripDeparts() {
-        Trip later = tripOnSameBus(LocalDateTime.now().plusHours(1), TripStatus.ACTIVE);
+        Trip later = tripOnSameBus(LocalDateTime.now().plusMinutes(20), TripStatus.ACTIVE);
         tripService.updateTripStatus(trip.getId(), TripStatus.COMPLETED);
         assertEquals(BusStatus.READY, busStatus());
 
@@ -486,7 +486,7 @@ class TripServiceStatusTransitionTest {
      */
     @Test
     void departRefusalReasons_marksOnlyTripsWhoseBusIsStillOnAnEarlierTrip() {
-        Trip later = tripOnSameBus(LocalDateTime.now().plusHours(1), TripStatus.ACTIVE);
+        Trip later = tripOnSameBus(LocalDateTime.now().plusMinutes(20), TripStatus.ACTIVE);
         Trip earlier = tripOnSameBus(trip.getDepartureTime().minusHours(4), TripStatus.ACTIVE);
         Bus otherBus = new Bus();
         otherBus.setLicensePlate("FSM-ODO-02");
@@ -496,14 +496,88 @@ class TripServiceStatusTransitionTest {
         otherBus.setMaintenanceThreshold(10000.0);
         otherBus.setStatus(BusStatus.READY);
         otherBus = busRepository.save(otherBus);
-        Trip elsewhere = tripOnSameBus(LocalDateTime.now().plusHours(1), TripStatus.ACTIVE);
+        Trip elsewhere = tripOnSameBus(LocalDateTime.now().plusMinutes(20), TripStatus.ACTIVE);
         elsewhere.setBus(otherBus);
         tripRepository.save(elsewhere);
 
-        java.util.Map<Long, String> refusals = tripService.departRefusalReasons(List.of(later, earlier, elsewhere));
+        java.util.Map<Long, String> refusals = tripService.departRefusalReasons(List.of(later, earlier, elsewhere),
+                LocalDateTime.now());
 
         assertEquals(java.util.Set.of(later.getId()), refusals.keySet());
         assertEquals(tripService.departRefusalReason(later.getId(), bus.getId(), later.getDepartureTime()),
                 refusals.get(later.getId()));
+    }
+
+    // =========================================================================
+    // Lỗi #51 — Xuất phát, Hoàn thành sớm nhất 30 phút
+    // =========================================================================
+
+    /** Một chuyến của xe khác, đi lúc {@code departure}, tới lúc {@code arrival}. */
+    private Trip tripOfAnotherBus(LocalDateTime departure, LocalDateTime arrival, TripStatus status) {
+        Bus other = new Bus();
+        other.setLicensePlate("FSM-TIME-" + System.nanoTime());
+        other.setBrand("TestBrand");
+        other.setOdometer(START_ODOMETER);
+        other.setLastMaintenanceOdometer(START_ODOMETER);
+        other.setMaintenanceThreshold(10000.0);
+        other.setStatus(status == TripStatus.DEPARTED ? BusStatus.TRAVELING : BusStatus.READY);
+        Trip t = tripOnSameBus(departure, status);
+        t.setBus(busRepository.save(other));
+        t.setArrivalTimeExpected(arrival);
+        return tripRepository.save(t);
+    }
+
+    /** Chuyến đi sau 31 phút: từ chối, không đổi chuyến lẫn xe. Sau 29 phút thì được. */
+    @Test
+    void departing_isRefusedUntilThirtyMinutesBeforeDeparture() {
+        LocalDateTime now = LocalDateTime.now();
+        Trip early = tripOfAnotherBus(now.plusMinutes(31), now.plusHours(3), TripStatus.ACTIVE);
+        Trip soon = tripOfAnotherBus(now.plusMinutes(29), now.plusHours(3), TripStatus.ACTIVE);
+
+        assertThrows(IllegalStateException.class,
+                () -> tripService.updateTripStatus(early.getId(), TripStatus.DEPARTED));
+        assertEquals(TripStatus.ACTIVE, tripRepository.findById(early.getId()).orElseThrow().getStatus());
+        assertEquals(BusStatus.READY, busRepository.findById(early.getBus().getId()).orElseThrow().getStatus());
+
+        assertDoesNotThrow(() -> tripService.updateTripStatus(soon.getId(), TripStatus.DEPARTED));
+        assertEquals(TripStatus.DEPARTED, tripRepository.findById(soon.getId()).orElseThrow().getStatus());
+    }
+
+    /** Chuyến còn 31 phút mới tới: từ chối, km không cộng, xe vẫn TRAVELING. Còn 29 phút thì được, km cộng một lần. */
+    @Test
+    void completing_isRefusedUntilThirtyMinutesBeforeTheExpectedArrival() {
+        LocalDateTime now = LocalDateTime.now();
+        Trip far = tripOfAnotherBus(now.minusHours(1), now.plusMinutes(31), TripStatus.DEPARTED);
+        Trip near = tripOfAnotherBus(now.minusHours(1), now.plusMinutes(29), TripStatus.DEPARTED);
+
+        assertThrows(IllegalStateException.class,
+                () -> tripService.updateTripStatus(far.getId(), TripStatus.COMPLETED));
+        Bus farBus = busRepository.findById(far.getBus().getId()).orElseThrow();
+        assertEquals(TripStatus.DEPARTED, tripRepository.findById(far.getId()).orElseThrow().getStatus());
+        assertEquals(BusStatus.TRAVELING, farBus.getStatus());
+        assertEquals(START_ODOMETER, farBus.getOdometer(), 0.0001, "xe chưa tới nơi thì chưa cộng km");
+
+        assertDoesNotThrow(() -> tripService.updateTripStatus(near.getId(), TripStatus.COMPLETED));
+        assertEquals(START_ODOMETER + DISTANCE_KM,
+                busRepository.findById(near.getBus().getId()).orElseThrow().getOdometer(), 0.0001);
+    }
+
+    /** Luật giờ có cả khi chuyến chưa gán xe, và Bảng điều hành hỏi cả trang ra cùng câu với lời hỏi từng chuyến. */
+    @Test
+    void theBoardAsksTheSameTimingRule_evenForATripWithoutABus() {
+        LocalDateTime now = LocalDateTime.now();
+        Trip tomorrow = tripOfAnotherBus(now.plusDays(1), now.plusDays(1).plusHours(2), TripStatus.ACTIVE);
+        Trip noBus = tripOnSameBus(now.plusDays(1), TripStatus.ACTIVE);
+        noBus.setBus(null);
+        tripRepository.save(noBus);
+        Trip soon = tripOfAnotherBus(now.plusMinutes(10), now.plusHours(2), TripStatus.ACTIVE);
+
+        java.util.Map<Long, String> refusals = tripService.departRefusalReasons(List.of(tomorrow, noBus, soon), now);
+
+        assertEquals(java.util.Set.of(tomorrow.getId(), noBus.getId()), refusals.keySet());
+        assertEquals(tripService.departRefusalReason(noBus.getId(), null, noBus.getDepartureTime()),
+                refusals.get(noBus.getId()));
+        assertThrows(IllegalStateException.class,
+                () -> tripService.updateTripStatus(noBus.getId(), TripStatus.DEPARTED));
     }
 }

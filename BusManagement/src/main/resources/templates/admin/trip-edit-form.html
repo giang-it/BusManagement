@@ -228,6 +228,8 @@
                                     th:text="${status.name()}" th:selected="${status == trip.status}">
                                 </option>
                             </select>
+                            <!-- Lỗi #51: vì sao chưa chọn được DEPARTED, và chọn được từ lúc nào. -->
+                            <div class="form-text" th:if="${departNote != null}" th:text="${departNote}"></div>
                         </div>
 
                         <div class="col-md-6 mb-3">

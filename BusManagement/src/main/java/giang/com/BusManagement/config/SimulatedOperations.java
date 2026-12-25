@@ -5,6 +5,7 @@ import giang.com.BusManagement.domain.HolidayCalendar;
 import giang.com.BusManagement.domain.Route;
 import giang.com.BusManagement.domain.Trip;
 import giang.com.BusManagement.domain.TripStatus;
+import giang.com.BusManagement.domain.TripTimingRule;
 import giang.com.BusManagement.repository.BusRepository;
 import giang.com.BusManagement.repository.RouteRepository;
 import giang.com.BusManagement.repository.TripRepository;
@@ -133,7 +134,7 @@ public class SimulatedOperations {
         List<Step> steps = new ArrayList<>();
         int waiting = 0;
         for (List<Trip> slot : slots.values()) {
-            if (slot.stream().allMatch(trip -> !arrival(trip).isAfter(now))) {
+            if (slot.stream().allMatch(trip -> !TripTimingRule.expectedArrival(trip).isAfter(now))) {
                 steps.add(new Step(slotStart(slot.get(0)), slot, null));
             } else {
                 waiting++;
@@ -158,12 +159,12 @@ public class SimulatedOperations {
                 busService.recordPlannedService(step.serviced(), step.at().toLocalDate());
                 continue;
             }
-            String blocked = departRefusal(step.slot());
+            String blocked = departRefusal(step.slot(), now);
             if (blocked != null) {
                 blockedSlots.add(blocked);
                 continue;
             }
-            tickets += close(step.slot());
+            tickets += close(step.slot(), now);
             closedTrips += step.slot().size();
             closedSlots++;
         }
@@ -177,9 +178,9 @@ public class SimulatedOperations {
 
     /**
      * Đóng một khung: từng chuyến đi hết FSM với đúng số vé nó đang có (P9-4 — không rót thêm). Trả tổng vé của các
-     * chuyến vừa đóng.
+     * chuyến vừa đóng. Truyền giờ của lần chạy: luật giờ (#51) so với đúng mốc đã dùng để biết khung nào tới nơi.
      */
-    private int close(List<Trip> slot) {
+    private int close(List<Trip> slot, LocalDateTime now) {
         int tickets = 0;
         List<Trip> ordered = slot.stream()
                 .sorted(Comparator.comparing(Trip::getDepartureTime).thenComparing(Trip::getId))
@@ -187,28 +188,20 @@ public class SimulatedOperations {
         for (Trip trip : ordered) {
             tickets += trip.getTicketsSold();
             if (trip.getStatus() == TripStatus.ACTIVE) {
-                tripService.updateTripStatus(trip.getId(), TripStatus.DEPARTED);
+                tripService.updateTripStatus(trip.getId(), TripStatus.DEPARTED, now);
             }
-            tripService.updateTripStatus(trip.getId(), TripStatus.COMPLETED);
+            tripService.updateTripStatus(trip.getId(), TripStatus.COMPLETED, now);
         }
         return tickets;
-    }
-
-    private static LocalDateTime arrival(Trip trip) {
-        if (trip.getArrivalTimeExpected() != null) {
-            return trip.getArrivalTimeExpected();
-        }
-        Integer minutes = trip.getRoute().getEstimatedDuration();
-        return trip.getDepartureTime().plusMinutes(minutes != null ? minutes : 0);
     }
 
     /**
      * Lỗi #29: khung có chuyến chưa xuất phát mà xe chưa về từ chuyến trước → "khung HH:mm dd/MM, tuyến #id: lý do";
      * không thì null. Hỏi đúng luật của {@link TripService#departRefusalReasons}, một câu truy vấn cho cả khung.
      */
-    private String departRefusal(List<Trip> slot) {
+    private String departRefusal(List<Trip> slot, LocalDateTime now) {
         List<Trip> notDeparted = slot.stream().filter(trip -> trip.getStatus() == TripStatus.ACTIVE).toList();
-        java.util.Map<Long, String> refusals = tripService.departRefusalReasons(notDeparted);
+        java.util.Map<Long, String> refusals = tripService.departRefusalReasons(notDeparted, now);
         if (refusals.isEmpty()) {
             return null;
         }

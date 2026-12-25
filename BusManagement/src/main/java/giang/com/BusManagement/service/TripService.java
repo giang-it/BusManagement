@@ -662,6 +662,7 @@ public class TripService {
      * Lỗi #29 (ruling V3, 2026-12-18) — chính sách XUẤT PHÁT, phát biểu thành dữ liệu như {@link #cancelRefusalReason}:
      * câu từ chối, hoặc {@code null} nếu chuyến xuất phát được với xe và giờ đi cho trước. Từ chối khi xe còn một chuyến
      * DEPARTED khác khởi hành TRƯỚC hoặc CÙNG GIỜ chuyến này: xe chưa về từ chuyến trước thì chưa lăn bánh chuyến sau.
+     * Từ lỗi #51 còn từ chối khi chưa tới 30 phút trước giờ đi ({@link TripTimingRule}); lý do này được nêu trước.
      *
      * Chỉ xét chuyến khởi hành trước, không xét mọi chuyến DEPARTED của xe: job đêm ghi bù quá khứ — đêm mới đưa chuyến
      * 12:00 qua DEPARTED → COMPLETED, trong khi chuyến 18:00 của cùng xe có thể đã được Admin bấm Xuất phát. Ghi bù một
@@ -679,36 +680,28 @@ public class TripService {
      */
     @Transactional(readOnly = true)
     public String departRefusalReason(Long tripId, Long busId, LocalDateTime departure) {
-        if (busId == null) {
-            return null;
-        }
-        return departRefusal(tripId, departure,
-                tripRepository.findByBusIdInAndStatus(List.of(busId), TripStatus.DEPARTED));
+        return departRefusalReason(tripId, busId, departure, LocalDateTime.now());
     }
 
     /**
      * {@link #departRefusalReason} cho cả một danh sách chuyến, mỗi chuyến với xe và giờ đi của chính nó, bằng một câu
      * truy vấn — cho Bảng điều hành và job đêm. Trả id chuyến → câu từ chối; chuyến xuất phát được thì không có trong map.
+     *
+     * @param now đồng hồ của người hỏi: giờ máy với Bảng điều hành, giờ của lần chạy với job đêm (lỗi #51)
      */
     @Transactional(readOnly = true)
-    public java.util.Map<Long, String> departRefusalReasons(java.util.Collection<Trip> trips) {
+    public java.util.Map<Long, String> departRefusalReasons(java.util.Collection<Trip> trips, LocalDateTime now) {
         java.util.Set<Long> busIds = trips.stream()
                 .filter(trip -> trip.getBus() != null)
                 .map(trip -> trip.getBus().getId())
                 .collect(Collectors.toSet());
-        if (busIds.isEmpty()) {
-            return java.util.Map.of();
-        }
-        java.util.Map<Long, List<Trip>> departedByBus = tripRepository
+        java.util.Map<Long, List<Trip>> departedByBus = busIds.isEmpty() ? java.util.Map.of() : tripRepository
                 .findByBusIdInAndStatus(busIds, TripStatus.DEPARTED).stream()
                 .collect(Collectors.groupingBy(trip -> trip.getBus().getId()));
         java.util.Map<Long, String> reasons = new java.util.HashMap<>();
         for (Trip trip : trips) {
-            if (trip.getBus() == null) {
-                continue;
-            }
-            String refusal = departRefusal(trip.getId(), trip.getDepartureTime(),
-                    departedByBus.getOrDefault(trip.getBus().getId(), List.of()));
+            String refusal = departRefusal(trip.getId(), trip.getDepartureTime(), trip.getBus() == null ? List.of()
+                    : departedByBus.getOrDefault(trip.getBus().getId(), List.of()), now);
             if (refusal != null) {
                 reasons.put(trip.getId(), refusal);
             }
@@ -716,10 +709,15 @@ public class TripService {
         return reasons;
     }
 
-    /** Luật #29 trên danh sách chuyến DEPARTED của đúng xe đó — nơi DUY NHẤT phát biểu luật. */
-    private static String departRefusal(Long tripId, LocalDateTime departure, List<Trip> departedOfBus) {
+    /** Luật giờ (#51) rồi luật #29 trên danh sách chuyến DEPARTED của đúng xe đó — nơi DUY NHẤT phát biểu luật #29. */
+    private static String departRefusal(Long tripId, LocalDateTime departure, List<Trip> departedOfBus,
+            LocalDateTime now) {
         if (departure == null) {
             return null;
+        }
+        String tooEarly = TripTimingRule.departRefusal(departure, now);
+        if (tooEarly != null) {
+            return tooEarly;
         }
         return departedOfBus.stream()
                 .filter(other -> !other.getId().equals(tripId))
@@ -774,16 +772,26 @@ public class TripService {
      * DEPARTED, COMPLETED, CANCELLED — và cancelLoopPartners() — hằng số CANCELLED; cả
      * hai đều không truyền ACTIVE, nên kết luận "chỉ hai lối truyền tùy ý" vẫn đúng.)
      *
-     * Hai ràng buộc DUY NHẤT method này tự kiểm ngoài FSM: (1) Phase 9, ĐV-3: ACTIVE →
+     * Ba ràng buộc DUY NHẤT method này tự kiểm ngoài FSM: (1) Phase 9, ĐV-3: ACTIVE →
      * CANCELLED bị từ chối khi chuyến đã có vé, đếm dưới khoá — xem cancelRefusalReason();
      * (2) lỗi #29: vào DEPARTED bị từ chối khi xe chưa về từ chuyến trước — xem
      * departRefusalReason(). Cũng vì #29, COMPLETED chỉ trả xe về READY khi xe không còn
-     * chuyến DEPARTED nào khác.
+     * chuyến DEPARTED nào khác; (3) lỗi #51: DEPARTED, COMPLETED không sớm hơn 30 phút so với
+     * giờ đi, giờ đến — xem TripTimingRule.
      * Nếu bạn thêm lối gọi mới có thể truyền ACTIVE, PHẢI validate trước — đây
      * chính là lỗ hổng #10 trong docs/todo/current_bugs_found.md.
      */
     @Transactional
     public void updateTripStatus(Long tripId, TripStatus newStatus) {
+        updateTripStatus(tripId, newStatus, LocalDateTime.now());
+    }
+
+    /**
+     * {@link #updateTripStatus(Long, TripStatus)} theo đồng hồ của người gọi. Chỉ job đêm (SimulatedOperations) truyền
+     * giờ riêng — giờ của lần chạy — để luật giờ (#51) so với đúng mốc mà job dùng để biết chuyến nào đã tới nơi.
+     */
+    @Transactional
+    public void updateTripStatus(Long tripId, TripStatus newStatus, LocalDateTime now) {
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy chuyến đi với ID: " + tripId));
 
@@ -823,12 +831,14 @@ public class TripService {
             }
         }
 
-        // Lỗi #29 (ruling V3): xe chưa về từ chuyến trước thì chưa xuất phát chuyến này. Luật ở departRefusalReason().
-        if (newStatus == TripStatus.DEPARTED && trip.getBus() != null) {
-            String refusal = departRefusalReason(tripId, trip.getBus().getId(), trip.getDepartureTime());
-            if (refusal != null) {
-                throw new IllegalStateException(refusal);
-            }
+        // Lỗi #29 (ruling V3): xe chưa về từ chuyến trước thì chưa xuất phát chuyến này; lỗi #51: chưa tới 30 phút trước
+        // giờ đi (giờ đến) thì chưa Xuất phát (Hoàn thành). Luật ở departRefusalReason() và TripTimingRule.
+        String timingRefusal = newStatus == TripStatus.DEPARTED
+                ? departRefusalReason(tripId, trip.getBus() != null ? trip.getBus().getId() : null,
+                        trip.getDepartureTime(), now)
+                : newStatus == TripStatus.COMPLETED ? TripTimingRule.completeRefusal(trip, now) : null;
+        if (timingRefusal != null) {
+            throw new IllegalStateException(timingRefusal);
         }
 
         if (newStatus == TripStatus.ACTIVE) {
@@ -3697,5 +3707,11 @@ public class TripService {
             }
         }
         return personForBlock(outing, hours, blockLeg(first, last, start, end), start, end, ctx);
+    }
+
+    /** {@link #departRefusalReason(Long, Long, LocalDateTime)} theo đồng hồ của người gọi (lỗi #51). */
+    private String departRefusalReason(Long tripId, Long busId, LocalDateTime departure, LocalDateTime now) {
+        return departRefusal(tripId, departure, busId == null ? List.of()
+                : tripRepository.findByBusIdInAndStatus(List.of(busId), TripStatus.DEPARTED), now);
     }
 }

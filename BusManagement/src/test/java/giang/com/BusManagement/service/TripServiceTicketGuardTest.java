@@ -162,7 +162,7 @@ class TripServiceTicketGuardTest {
         inTransaction(status -> {
             Trip loaded = tripRepository.findById(id).orElseThrow();
             sellOneTicketFromAnotherCounter(); // 40/40 đã commit
-            tripService.updateTripStatus(id, TripStatus.DEPARTED); // bản đã nạp vẫn mang 39
+            tripService.updateTripStatus(id, TripStatus.DEPARTED, slot); // tới giờ đi; bản đã nạp vẫn mang 39
             assertEquals(39, loaded.getTicketsSold());
             return null;
         });

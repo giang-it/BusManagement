@@ -63,6 +63,9 @@ class TripServicePolicyExposureTest {
         for (TripStatus from : TripStatus.values()) {
             for (TripStatus to : TripStatus.values()) {
                 Trip t = saveTrip(from, 0);
+                // Bảng này chỉ hỏi whitelist: chuyến đã chạy xong giờ, để luật giờ (#51) không xen vào.
+                t.setDepartureTime(LocalDateTime.now().minusHours(3));
+                t.setArrivalTimeExpected(LocalDateTime.now().minusHours(1));
                 boolean offered = tripService.allowedTransitionsFrom(from).contains(to);
                 boolean accepted;
                 try {

@@ -343,6 +343,17 @@ public class AdminTripManagementController {
         if (trip.getStatus() != TripStatus.CANCELLED && tripService.cancelRefusalReason(trip) != null) {
             statuses.remove(TripStatus.CANCELLED);
         }
+        // Lỗi #51: chưa tới 30 phút trước giờ đi thì không mời DEPARTED, và ghi mốc chọn được. Xe chưa về từ chuyến trước
+        // (#29) thì vẫn mời, kèm lý do: đổi sang xe khác ngay ở form này là xuất phát được.
+        String departNote = null;
+        if (statuses.contains(TripStatus.DEPARTED)) {
+            departNote = tripService.departRefusalReason(id, currentBus != null ? currentBus.getId() : null,
+                    trip.getDepartureTime());
+            if (TripTimingRule.departRefusal(trip.getDepartureTime(), LocalDateTime.now()) != null) {
+                statuses.remove(TripStatus.DEPARTED);
+            }
+        }
+        model.addAttribute("departNote", departNote);
         // Lỗi #37, #38: lượt của vòng dự báo không đổi trạng thái từng lượt ở đây (duyệt / từ chối / hủy cả vòng ở chỗ
         // khác); chuyến bị ràng buộc giữ tuyến, giờ; vòng chờ duyệt giữ cả xe và kíp. Ô bị khoá hiện chỉ đọc, kèm lý do.
         String statusLock = null;
@@ -473,7 +484,7 @@ public class AdminTripManagementController {
                 redirectAttributes.addFlashAttribute("error", loopStatusRefusal + " Chưa có thay đổi nào được lưu.");
                 return "redirect:/admin/trip-management/trips/edit/" + trip.getId();
             }
-            // Lỗi #29: Xuất phát khi xe chưa về từ chuyến trước bị từ chối ở bước 2 — cùng lý do, chặn trước bước 1. Hỏi
+            // Lỗi #29, #51: Xuất phát khi xe chưa về, hay sớm hơn 30 phút, bị từ chối ở bước 2 — chặn trước bước 1. Hỏi
             // với xe và giờ đi của FORM, vì bước 1 sẽ lưu chúng; lớp chặn thật vẫn ở updateTripStatus().
             if (newStatus == TripStatus.DEPARTED) {
                 String departRefusal = tripService.departRefusalReason(existingTrip.getId(), busId,

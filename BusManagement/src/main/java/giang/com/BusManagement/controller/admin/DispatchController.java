@@ -2,6 +2,7 @@ package giang.com.BusManagement.controller.admin;
 
 import giang.com.BusManagement.domain.Trip;
 import giang.com.BusManagement.domain.TripStatus;
+import giang.com.BusManagement.domain.TripTimingRule;
 import giang.com.BusManagement.service.TripService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
@@ -96,13 +97,29 @@ public class DispatchController {
         // chuyến sau; thay nút bằng lý do. Lớp chặn thật ở updateTripStatus(); một câu truy vấn cho cả trang.
         List<Trip> waiting = new java.util.ArrayList<>(overdue);
         waiting.addAll(upcoming);
-        java.util.Map<Long, String> departRefusals = tripService.departRefusalReasons(waiting);
+        java.util.Map<Long, String> departRefusals = tripService.departRefusalReasons(waiting, now);
+
+        // Lỗi #51: chưa tới 30 phút trước giờ đi (giờ đến) thì thay nút bằng mốc bấm được. Chỉ chứa chuyến còn sớm.
+        java.util.Map<Long, LocalDateTime> departFrom = new java.util.HashMap<>();
+        for (Trip trip : waiting) {
+            if (TripTimingRule.departRefusal(trip.getDepartureTime(), now) != null) {
+                departFrom.put(trip.getId(), TripTimingRule.departFrom(trip.getDepartureTime()));
+            }
+        }
+        java.util.Map<Long, LocalDateTime> completeFrom = new java.util.HashMap<>();
+        for (Trip trip : inProgress) {
+            if (TripTimingRule.completeRefusal(trip, now) != null) {
+                completeFrom.put(trip.getId(), TripTimingRule.completeFrom(trip));
+            }
+        }
 
         model.addAttribute("inProgressTrips", inProgress);
         model.addAttribute("overdueTrips", overdue);
         model.addAttribute("upcomingTrips", upcoming);
         model.addAttribute("cancellableIds", cancellableIds);
         model.addAttribute("departRefusals", departRefusals);
+        model.addAttribute("departFrom", departFrom);
+        model.addAttribute("completeFrom", completeFrom);
         model.addAttribute("windowHours", UPCOMING_WINDOW_HOURS);
         model.addAttribute("now", now);
         return "admin/dispatch-board";

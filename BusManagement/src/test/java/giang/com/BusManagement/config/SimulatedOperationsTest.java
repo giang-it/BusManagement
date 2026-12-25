@@ -291,6 +291,32 @@ class SimulatedOperationsTest {
     }
 
     /**
+     * Lỗi #51: job đóng khung theo đồng hồ của LẦN CHẠY, không theo giờ máy. Chạy với giờ 01:00 ngày kia thì khung 06:00
+     * ngày mai (chưa tới, nếu tính theo giờ máy) vẫn đóng được, km vẫn cộng. Chuyến tới nơi đúng giờ chạy cũng đóng.
+     */
+    @Test
+    void theNightlyClosing_isNotHeldBackByTheTimingRule_becauseItUsesItsOwnClock() {
+        LocalDate tomorrow = LocalDate.now().plusDays(1);
+        LocalDateTime run = tomorrow.plusDays(1).atTime(1, 0);
+        Bus morning = bus("SO-T1");
+        Bus night = bus("SO-T2");
+        Trip early = tripRepository.save(trip(out, tomorrow.atTime(6, 0), TripStatus.ACTIVE, morning, false));
+        Trip justArrived = trip(back, tomorrow.atTime(18, 0), TripStatus.ACTIVE, night, false);
+        justArrived.setArrivalTimeExpected(run);
+        Trip late = tripRepository.save(justArrived);
+        flushAndClear();
+
+        SimulatedOperations.Result result = simulatedOperations.closeFinishedTrips(run, routeIds);
+        flushAndClear();
+
+        assertEquals(2, result.closedTrips());
+        assertTrue(result.blockedSlots().isEmpty(), result.blockedSlots().toString());
+        assertEquals(TripStatus.COMPLETED, tripRepository.findById(early.getId()).orElseThrow().getStatus());
+        assertEquals(TripStatus.COMPLETED, tripRepository.findById(late.getId()).orElseThrow().getStatus());
+        assertEquals(1100.0, busRepository.findById(morning.getId()).orElseThrow().getOdometer(), 1e-9);
+    }
+
+    /**
      * LD-12: vòng của job 10 giây không ai duyệt mà lượt đầu (hôm qua) đã qua giờ — hủy cả lượt về ngày mai: chiếc xe
      * không có mặt ở bến xa. Vòng dự báo thì bước này chỉ hủy lượt đã qua, phần còn lại do ForecastLoopService rút.
      */
