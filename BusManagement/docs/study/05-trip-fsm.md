@@ -63,10 +63,10 @@ hủy: Lỗi luồng vận hành: Không thể chuyển trạng thái chuyến x
 | Service — guard | `TS:1061-1069` `requirePendingApproval()` | Ba lối của màn Duyệt chỉ nhận chuyến `PENDING_APPROVAL`: hai lối duyệt (lỗi #20) và Từ chối (lỗi #41) |
 | Service | `TS:1633-1641` `rejectTrip()` | Từ chối chuyến đề xuất = kiểm `PENDING_APPROVAL` → `updateTripStatus(id, CANCELLED)` → hủy các lượt cùng vòng còn chờ duyệt |
 | Controller | `…/controller/admin/DispatchController.java` | Lối vào chính của `DEPARTED`/`COMPLETED`; allow-list `BOARD_ACTIONS` (`:59-60`) |
-| Controller | `…/controller/admin/AdminTripManagementController.java` | Hủy (`:520-532`), Sửa đổi trạng thái (`:385-510`), quyết định nút Hủy (`:96-117`) |
+| Controller | `…/controller/admin/AdminTripManagementController.java` | Hủy (`:539-551`), Sửa đổi trạng thái (`:404-529`), quyết định nút Hủy (`:115-136`) |
 | Controller | `…/controller/admin/AdminTripController.java:215-225` | Từ chối chuyến đề xuất |
 | Template | `tpl/admin/dispatch-board.html` | Nút Xuất phát (`:79-88`, `:206-215`), Hủy (`:89-97`, `:216-224`), Hoàn thành (`:151-156`) |
-| Template | `tpl/admin/trip-list.html:519-531`; `trip-edit-form.html:226-229` | Nút Hủy; select trạng thái |
+| Template | `tpl/admin/trip-list.html:530-542`; `trip-edit-form.html:226-229` | Nút Hủy; select trạng thái |
 | Template | `tpl/admin/pending-trips.html:144-147`; `approve-form.html:199-204`, `:336-337` | Nút Từ chối |
 | Test | `test/service/TripServiceStatusTransitionTest.java` (10 test); `TripServicePolicyExposureTest.java` (5 test, 3 về FSM) | §9.4 |
 | Tài liệu | `docs/architecture/trip_lifecycle_fsm.md` | Đặc tả FSM — đọc kèm |
@@ -82,14 +82,14 @@ nào trong luồng. `DC` = `DispatchController.java`, `ATM` = `AdminTripManageme
 |---|---|---|---|---|---|
 | GET | `/admin/dispatch` | `DC.viewBoard()` `:62-92` | menu; mọi redirect của `changeStatus()` | `getDispatchBoardTrips(now + 48h)` (`TS:1858-1861`) | view `admin/dispatch-board` — quyết định chuyến nào có nút gì (chi tiết: Bài 10) |
 | POST | `/admin/dispatch/status` | `DC.changeStatus()` `:111-132` | 3 nút trên `dispatch-board.html` (hidden `newStatus` = `DEPARTED` / `CANCELLED` / `COMPLETED`) | `updateTripStatus(tripId, newStatus)` | redirect `/admin/dispatch` + `success`/`error` |
-| POST | `/admin/trip-management/trips/cancel/{id}` | `ATM.cancelTrip()` `:581-595` | nút Hủy + `confirm()` `trip-list.html:519-531` | `updateTripStatus(id, CANCELLED)` | redirect `/admin/trip-management/trips` |
-| POST | `/admin/trip-management/trips/update` | `ATM.updateTrip()` `:400-537` | select `status` `trip-edit-form.html:226` (chi tiết: Bài 07) | pre-check `allowedTransitionsFrom` → `updateManualTrip` → `updateTripStatus` nếu trạng thái đổi | redirect danh sách / form sửa |
+| POST | `/admin/trip-management/trips/cancel/{id}` | `ATM.cancelTrip()` `:600-614` | nút Hủy + `confirm()` `trip-list.html:530-542` | `updateTripStatus(id, CANCELLED)` | redirect `/admin/trip-management/trips` |
+| POST | `/admin/trip-management/trips/update` | `ATM.updateTrip()` `:419-556` | select `status` `trip-edit-form.html:226` (chi tiết: Bài 07) | pre-check `allowedTransitionsFrom` → `updateManualTrip` → `updateTripStatus` nếu trạng thái đổi | redirect danh sách / form sửa |
 | POST | `/admin/trips/reject/{id}` | `ATC.rejectTrip()` `:210-220` | "Từ chối" `pending-trips.html:144`, `approve-form.html:199`, `:336` | `TripService.rejectTrip()` → `requirePendingApproval` → `updateTripStatus(id, CANCELLED)` | redirect `/admin/trips/pending` |
-| GET | `/admin/trip-management/trips`, `/trips/filter` | `ATM.listAllTrips()` `:46`, `filterTrips()` `:54` → `populateTripList()` `:96-117` | menu, mọi redirect về danh sách | `allowedTransitionsFrom(status)` | `cancellableIds` quyết định nút Hủy |
-| GET | `/admin/trip-management/trips/edit/{id}` | `ATM.showEditTripForm()` `:277-345` | nút Sửa | `allowedTransitionsFrom(trip.status)` (`:313`) | `statuses` = option của select |
+| GET | `/admin/trip-management/trips`, `/trips/filter` | `ATM.listAllTrips()` `:53`, `filterTrips()` `:63` → `populateTripList()` `:115-136` | menu, mọi redirect về danh sách | `allowedTransitionsFrom(status)` | `cancellableIds` quyết định nút Hủy |
+| GET | `/admin/trip-management/trips/edit/{id}` | `ATM.showEditTripForm()` `:296-364` | nút Sửa | `allowedTransitionsFrom(trip.status)` (`:332`) | `statuses` = option của select |
 | POST | `/admin/trips/confirm` | `ATC.confirmAutoAssigned()` `:135` | màn Duyệt (Bài 09) | `confirmAutoAssignedTrip()` → `requirePendingApproval` (`TS:1007`) → `changeStatusToActive` (`TS:1021`) | **vào `ACTIVE` không qua `canTransition`** |
 | POST | `/admin/trips/approve` | `ATC.processManualApproval()` `:166` | màn Duyệt (Bài 09) | `approveTrip()` → `requirePendingApproval` (`TS:1050`) → `changeStatusToActive` (`TS:1099`) | như trên |
-| POST | `/admin/trip-management/trips/create` | `ATM.createTrip()` `:141-205` | form Tạo (Bài 07) | controller đặt `ACTIVE` (`:176`) → `createTripFromForm()` (chặn giờ đi đã qua, lỗi #28) → `createManualTrip()` → `changeStatusToActive` (`TS:1219`) | chuyến **sinh ra** ở `ACTIVE` |
+| POST | `/admin/trip-management/trips/create` | `ATM.createTrip()` `:160-224` | form Tạo (Bài 07) | controller đặt `ACTIVE` (`:195`) → `createTripFromForm()` (chặn giờ đi đã qua, lỗi #28) → `createManualTrip()` → `changeStatusToActive` (`TS:1219`) | chuyến **sinh ra** ở `ACTIVE` |
 | `@Scheduled` mỗi 10 s | — | `TS.scanAndSuggestExtraTrips()` `:76-78` | job nền (Bài 08) | `createExtraTrip()` đặt `PENDING_APPROVAL` (`TS:166`) | chuyến **sinh ra** ở `PENDING_APPROVAL` |
 | `CommandLineRunner` | profile `demo` / `backfill` | `DataInitializer` `:349`, `HistoricalDataBackfill` `:593` | lúc khởi động (Bài 13) | `setStatus()` thẳng — **cố ý đi vòng FSM** khi dựng dữ liệu | dữ liệu seed / lịch sử |
 
@@ -408,22 +408,22 @@ sequenceDiagram
 
 | # | Tầng | Vị trí | Method / thành phần | Nhận vào | Làm gì | Trả về / gọi tiếp | Nhãn |
 |---|---|---|---|---|---|---|---|
-| 1 | Controller | `ATM:46-50` | `listAllTrips()` | — | `showTripList(model, null, 30)` (`:66-71`) tính `since` = 0 giờ của 30 ngày trước rồi gọi `tripService.getTripsForList(null, since)` (`TS:1899-1905`) → `TripRepository.findForTripList()`: mọi chuyến chưa kết thúc, cộng chuyến đã kết thúc khởi hành từ `since` (QĐ-12, từ GĐ2 2026-10-21). Controller vẫn **inject thẳng repository** (`:23`) cho form tạo/sửa — anti-pattern đã biết của roadmap §3; phần FSM thì vẫn đi qua service | `List<Trip>` | [CODE] |
-| 2 | Controller | `ATM:101-116` | `populateTripList()` | danh sách | vòng `for` trên danh sách đã nạp, **không** truy vấn thêm; với mỗi chuyến: `status != CANCELLED` **và** `allowedTransitionsFrom(status).contains(CANCELLED)` ⇒ thêm id vào `cancellableIds` (`:104-107`) | 3 tập id | [CODE] |
+| 1 | Controller | `ATM:53-57` | `listAllTrips()` | — | `showTripList(model, null, 30, 7)` (`:81-95`) tính `since` = 0 giờ của 30 ngày trước rồi gọi `tripService.getTripsForList(null, since)` (`TS:1899-1905`) → `TripRepository.findForTripList()`: mọi chuyến chưa kết thúc, cộng chuyến đã kết thúc khởi hành từ `since` (QĐ-12, từ GĐ2 2026-10-21). Từ lịch 45 ngày (LD-10, 2026-12-25), chuyến `ACTIVE` khởi hành sau 7 ngày tới bị ẩn khỏi bảng, chọn "30 ngày" hay "tất cả" để hiện; chuyến chờ duyệt và đang chạy luôn hiện. Controller vẫn **inject thẳng repository** (`:23`) cho form tạo/sửa — anti-pattern đã biết của roadmap §3; phần FSM thì vẫn đi qua service | `List<Trip>` | [CODE] |
+| 2 | Controller | `ATM:120-135` | `populateTripList()` | danh sách | vòng `for` trên danh sách đã nạp, **không** truy vấn thêm; với mỗi chuyến: `status != CANCELLED` **và** `allowedTransitionsFrom(status).contains(CANCELLED)` ⇒ thêm id vào `cancellableIds` (`:123-126`) | 3 tập id | [CODE] |
 | 3 | Service | `TS:602-606` | `allowedTransitionsFrom(ACTIVE)` | `ACTIVE` | duyệt `TripStatus.values()` theo thứ tự khai báo, giữ `to` nào `canTransition(ACTIVE, to)` đúng ⇒ `[ACTIVE, DEPARTED, CANCELLED]` (§8.2). Không có `@Transactional`, không chạm DB | `List<TripStatus>` | [CODE] |
-| 4 | Controller | `ATM:117-121` | Model | — | key `trips`, `statuses`, `editableIds`, `cancellableIds`, `deletableIds` | `admin/trip-list` | [CODE] |
-| 5 | View | `trip-list.html:519-531` | `th:if="${cancellableIds.contains(trip.id)}"` | — | chuyến #8 có nút Hủy: form POST tới `/admin/trip-management/trips/cancel/8`, `onsubmit="return confirm('Bạn có chắc chắn muốn hủy chuyến xe này?')"`. Chuyến `DEPARTED`/`COMPLETED`/`CANCELLED` **không** có nút | HTML | [CODE] |
-| 6 | JavaScript | `trip-list.html:523-527` | `confirm()` | — | Admin bấm **Cancel** ⇒ `onsubmit` trả `false`, không gửi gì; bấm **OK** ⇒ gửi POST | POST | [CODE] |
-| 7 | Spring | `ATM:581` | `@PathVariable Long id` | `/cancel/8` | đọc `8` từ URL | `cancelTrip(8, …)` | [SPRING] |
-| 8 | Controller | `ATM:584` | `tripService.updateTripStatus(8, CANCELLED)` | — | **hằng số** `CANCELLED` — lối này không bao giờ truyền được `ACTIVE` (javadoc `TS:625-626`) | → proxy | [CODE] |
+| 4 | Controller | `ATM:136-140` | Model | — | key `trips`, `statuses`, `editableIds`, `cancellableIds`, `deletableIds` | `admin/trip-list` | [CODE] |
+| 5 | View | `trip-list.html:530-542` | `th:if="${cancellableIds.contains(trip.id)}"` | — | chuyến #8 có nút Hủy: form POST tới `/admin/trip-management/trips/cancel/8`, `onsubmit="return confirm('Bạn có chắc chắn muốn hủy chuyến xe này?')"`. Chuyến `DEPARTED`/`COMPLETED`/`CANCELLED` **không** có nút | HTML | [CODE] |
+| 6 | JavaScript | `trip-list.html:534-538` | `confirm()` | — | Admin bấm **Cancel** ⇒ `onsubmit` trả `false`, không gửi gì; bấm **OK** ⇒ gửi POST | POST | [CODE] |
+| 7 | Spring | `ATM:600` | `@PathVariable Long id` | `/cancel/8` | đọc `8` từ URL | `cancelTrip(8, …)` | [SPRING] |
+| 8 | Controller | `ATM:603` | `tripService.updateTripStatus(8, CANCELLED)` | — | **hằng số** `CANCELLED` — lối này không bao giờ truyền được `ACTIVE` (javadoc `TS:625-626`) | → proxy | [CODE] |
 | 9 | Proxy | `TS:636` | `@Transactional` | — | mở transaction | — | [SPRING] |
 | 10 | Service → DB | `TS:638-639` | `findById(8)` | — | như Luồng A bước 7 | `trip` `ACTIVE` | [SPRING] |
 | 11 | Service | `TS:642`, `:581` | `canTransition(ACTIVE, CANCELLED)` | — | nhánh `ACTIVE -> to == DEPARTED \|\| to == CANCELLED` ⇒ `true` | — | [CODE] |
 | 12 | Service | `TS:736-744` | guard + đổi | — | khác trạng thái ⇒ `trip.setStatus(CANCELLED)` | — | [CODE] |
 | 13 | Service | `TS:749-766` | khối đồng bộ | `newStatus = CANCELLED` | không phải `DEPARTED` cũng không phải `COMPLETED` ⇒ **không làm gì với xe**. Xe #5 vẫn `READY` (nó chưa từng bị đánh `TRAVELING`, vì chuyến chưa xuất phát). Vì `getBus()` có được gọi ở `:749` nhưng chỉ so với `null`, [SUY LUẬN] Hibernate không cần nạp xe (chưa kiểm chứng) | — | [CODE] |
 | 14 | Proxy | — | commit | — | [SUY LUẬN — SQL tương đương] `UPDATE trips SET status = 'CANCELLED', … WHERE id = 8`. `tickets_sold` **giữ nguyên 12** — không có hoàn vé | — | [SPRING] |
-| 15 | Controller | `ATM:585`, `:531` | flash + redirect | — | `success` = "Hủy chuyến thành công!" → `redirect:/admin/trip-management/trips` | 302 | [CODE] |
-| 16 | View | `trip-list.html` | danh sách | — | chuyến #8 hiện nhãn `CANCELLED` (`:440-441`), **mất** nút Hủy (bước 2: `status == CANCELLED` bị loại). Nút Sửa và Xóa vẫn còn — sửa được (`editRefusalReason` cho `CANCELLED`, `ATM:273`), xóa được dù có vé (`deleteRefusalReason`, `TS:1987`) | HTML | [CODE] |
+| 15 | Controller | `ATM:604`, `:550` | flash + redirect | — | `success` = "Hủy chuyến thành công!" → `redirect:/admin/trip-management/trips` | 302 | [CODE] |
+| 16 | View | `trip-list.html` | danh sách | — | chuyến #8 hiện nhãn `CANCELLED` (`:451-452`), **mất** nút Hủy (bước 2: `status == CANCELLED` bị loại). Nút Sửa và Xóa vẫn còn — sửa được (`editRefusalReason` cho `CANCELLED`, `ATM:292`), xóa được dù có vé (`deleteRefusalReason`, `TS:1987`) | HTML | [CODE] |
 
 **Ranh giới transaction:** bước 1–4 là request GET (đọc). Bước 9–14 là **một** transaction; không có
 gì khác được ghi.
@@ -443,7 +443,7 @@ gì khác được ghi.
 
 **(c) Code then chốt**
 
-`ATM:105-116` — UI hỏi luật, không chép luật:
+`ATM:124-135` — UI hỏi luật, không chép luật:
 
 ```java
 for (Trip trip : trips) {
@@ -493,13 +493,13 @@ sao DB thật (`cancel/3`, chuyến 3 `DEPARTED`) — kết quả dưới đây 
 
 | Bước | Chuyện gì xảy ra | Vị trí | Nhãn |
 |---|---|---|---|
-| 1 | `POST /admin/trip-management/trips/cancel/3` → `cancelTrip(3)` gọi `updateTripStatus(3, CANCELLED)` trong `try` | `ATM:583-584` | [CODE] |
+| 1 | `POST /admin/trip-management/trips/cancel/3` → `cancelTrip(3)` gọi `updateTripStatus(3, CANCELLED)` trong `try` | `ATM:602-603` | [CODE] |
 | 2 | Proxy mở transaction; `findById(3)` ⇒ `status = DEPARTED` | `TS:636-639` | [SPRING] |
 | 3 | `canTransition(DEPARTED, CANCELLED)`: nhánh `DEPARTED -> to == COMPLETED` ⇒ `false` | `TS:582` | [CODE] |
 | 4 | Ném `IllegalStateException("Lỗi luồng vận hành: Không thể chuyển trạng thái chuyến xe từ [DEPARTED] sang [CANCELLED].")` — **trước** mọi lệnh ghi | `TS:643-645` | [CODE] |
 | 5 | Exception là *unchecked* (kế thừa `RuntimeException`) ⇒ proxy **rollback**. Không có gì để hoàn tác vì chưa đổi gì | — | [SPRING] |
-| 6 | `catch (IllegalStateException e)` ⇒ flash `error` = "Không thể hủy: " + câu ở bước 4 | `ATM:588-590` | [CODE] |
-| 7 | `redirect:/admin/trip-management/trips` → khung đỏ trên danh sách; chuyến 3 vẫn `DEPARTED`, xe vẫn `TRAVELING` | `ATM:594` | [CODE] |
+| 6 | `catch (IllegalStateException e)` ⇒ flash `error` = "Không thể hủy: " + câu ở bước 4 | `ATM:607-609` | [CODE] |
+| 7 | `redirect:/admin/trip-management/trips` → khung đỏ trên danh sách; chuyến 3 vẫn `DEPARTED`, xe vẫn `TRAVELING` | `ATM:613` | [CODE] |
 
 Đo thật (`current_bugs_found.md` #23, phần kiểm chứng lại): *flash "Không thể hủy: Lỗi luồng vận hành:
 … từ [DEPARTED] sang [CANCELLED]", DB không đổi.*
@@ -515,12 +515,12 @@ mới**, không phải sửa lỗi.
 |---|---|---|---|
 | Dispatch gửi `newStatus=ACTIVE` hoặc `PENDING_APPROVAL` (tự chế) | `DC:115-121` — **không** ném, chặn trước service | — | flash *"Bảng điều hành không hỗ trợ chuyển chuyến #… sang trạng thái ACTIVE. Việc kích hoạt chuyến phải thực hiện ở màn Phê Duyệt…"* → `/admin/dispatch` |
 | Dispatch: bước sai bảng luật (vd `ACTIVE → COMPLETED` tự chế) | `TS:643` | `IllegalStateException` | `DC:126-127` "Không thể đổi trạng thái: …" → `/admin/dispatch` |
-| Xuất phát khi xe chưa về từ chuyến trước (lỗi #29; nút đã bị thay bằng nhãn "Xe chưa về", nên chỉ tới đây bằng request tự chế hoặc trang cũ) | `TS:817-823` (số dòng 2026-12-18) | `IllegalStateException` *"Xe … vẫn đang chạy chuyến #… (xuất phát …): hãy Hoàn thành chuyến đó trước rồi mới cho xe chạy chuyến này."* | Dispatch: "Không thể đổi trạng thái: …"; form Sửa: hỏi trước bước 1 (`ATM:457-466`), "… Chưa có thay đổi nào được lưu." |
+| Xuất phát khi xe chưa về từ chuyến trước (lỗi #29; nút đã bị thay bằng nhãn "Xe chưa về", nên chỉ tới đây bằng request tự chế hoặc trang cũ) | `TS:817-823` (số dòng 2026-12-18) | `IllegalStateException` *"Xe … vẫn đang chạy chuyến #… (xuất phát …): hãy Hoàn thành chuyến đó trước rồi mới cho xe chạy chuyến này."* | Dispatch: "Không thể đổi trạng thái: …"; form Sửa: hỏi trước bước 1 (`ATM:476-485`), "… Chưa có thay đổi nào được lưu." |
 | `newStatus` không phải tên enum (`newStatus=XYZ`) | Spring, trước khi vào method | lỗi chuyển kiểu | [SPRING] HTTP 400, **không** có flash — controller không bao giờ chạy |
-| Chuyến không tồn tại / đã xóa mềm | `TS:639` | `EntityNotFoundException` (unchecked) | Dispatch: `catch (Exception)` `DC:128-129` "Lỗi: Không tìm thấy chuyến đi với ID: …"; Hủy: `ATM:591-592` "Lỗi: …" |
+| Chuyến không tồn tại / đã xóa mềm | `TS:639` | `EntityNotFoundException` (unchecked) | Dispatch: `catch (Exception)` `DC:128-129` "Lỗi: Không tìm thấy chuyến đi với ID: …"; Hủy: `ATM:610-611` "Lỗi: …" |
 | Từ chối (tab cũ, nút Back, request tự chế) một chuyến không còn `PENDING_APPROVAL` — `ACTIVE`, `DEPARTED`, `COMPLETED`, `CANCELLED` | `TS:1061-1069` `requirePendingApproval()`, gọi ở `TS:1637` (lỗi #41, sửa 2026-12-22) | `IllegalStateException` *"Chuyến #… đang ở trạng thái …, không phải PENDING_APPROVAL nên không thể từ chối…"* | `ATC:221-222` gộp chung `catch (Exception)` ⇒ "Lỗi: …" → `/admin/trips/pending`; DB không đổi. *(Trước bản sửa, chuyến `ACTIVE` **không** lỗi: FSM cho `ACTIVE → CANCELLED`, nên "từ chối" hủy nó — với một lượt của vòng dự báo đã duyệt thì lượt kia vẫn bán.)* |
 | Duyệt chuyến không còn `PENDING_APPROVAL` | `TS:981-988` `requirePendingApproval()` | `IllegalStateException` | Bài 09 — "Chuyến #… đang ở trạng thái …, không phải PENDING_APPROVAL nên không thể phê duyệt…" |
-| Sửa chuyến, chọn đích không hợp lệ | `ATM:434-441` — kiểm **trước** khi ghi | — | flash "… chưa có thay đổi nào được lưu. Các đích hợp lệ: […]" → form sửa (Bài 07) |
+| Sửa chuyến, chọn đích không hợp lệ | `ATM:453-460` — kiểm **trước** khi ghi | — | flash "… chưa có thay đổi nào được lưu. Các đích hợp lệ: […]" → form sửa (Bài 07) |
 
 ---
 
@@ -546,20 +546,20 @@ mới**, không phải sửa lỗi.
   và trỏ tới form riêng `rejectTripForm` qua thuộc tính `form=` — trước đây nó nằm trong form duyệt và
   bấm "Từ chối" lại **kích hoạt** chuyến (lỗi #27, comment `:327-330`).
 - **Sửa chuyến kèm đổi trạng thái** — `[select status trip-edit-form.html:226-229]` → `ATM.updateTrip()`:
-  pre-check `allowedTransitionsFrom(existing.status).contains(newStatus)` (`:434`) → chép field →
+  pre-check `allowedTransitionsFrom(existing.status).contains(newStatus)` (`:453`) → chép field →
   `updateManualTrip()` (**transaction 1**, validate xe + người) → nếu trạng thái đổi:
-  `updateTripStatus()` (**transaction 2**, `:513-515`). Đây là lối thứ hai truyền được `ACTIVE` vào
+  `updateTripStatus()` (**transaction 2**, `:532-534`). Đây là lối thứ hai truyền được `ACTIVE` vào
   `updateTripStatus` (chuyến `PENDING_APPROVAL` → `ACTIVE`), và nó an toàn vì transaction 1 đã chạy đủ
   validator. Chi tiết hai transaction: Bài 00b §4.4 và Bài 07.
-- **Mở form Sửa** — `showEditTripForm()` đưa `statuses = allowedTransitionsFrom(trip.status)` (`ATM:323`):
+- **Mở form Sửa** — `showEditTripForm()` đưa `statuses = allowedTransitionsFrom(trip.status)` (`ATM:342`):
   chuyến `ACTIVE` chỉ thấy `ACTIVE / DEPARTED / CANCELLED`, chuyến `CANCELLED` chỉ thấy `CANCELLED`.
-  Chuyến `DEPARTED`/`COMPLETED` không mở được form (`editRefusalReason`, `ATM:285-289`).
+  Chuyến `DEPARTED`/`COMPLETED` không mở được form (`editRefusalReason`, `ATM:304-308`).
 - **Vào `ACTIVE` qua duyệt** — `ATC.confirmAutoAssigned()` / `processManualApproval()` →
   `confirmAutoAssignedTrip()` / `approveTrip()` → `requirePendingApproval(trip)` **ngay đầu**
   (`TS:1007`, `:1050`) → … validate (Bài 06) … → `changeStatusToActive(trip)` (`TS:1021`, `:1099`) →
   `save`. Không đi qua `canTransition()`. Không đổi trạng thái xe: `PENDING_APPROVAL → ACTIVE` không
   có dòng nào trong khối đồng bộ (xe vẫn `READY` tới lúc xuất phát).
-- **Sinh ra ở `ACTIVE`** — `ATM.createTrip()` đặt `trip.setStatus(ACTIVE)` (`:176`), ghim `ticketsSold = 0`,
+- **Sinh ra ở `ACTIVE`** — `ATM.createTrip()` đặt `trip.setStatus(ACTIVE)` (`:195`), ghim `ticketsSold = 0`,
   `saleOpenedAt = null` (lỗi #28) rồi `createTripFromForm()` → `createManualTrip()`: tripwire `id != null ⇒ ném`
   (`TS:1205-1209`, lỗi #21) → validate → `changeStatusToActive()` (`:1219`). Chuyến còn *transient* (*"chưa có dòng nào trong DB"*) nên không
   có trạng thái nguồn để kiểm.
@@ -582,13 +582,13 @@ Hai lớp đã học ở Bài 00b §5.2. Ở chức năng này, lớp chặn th�
 
 | Luật | Lớp không-mời (UI) | Lớp chặn thật (server) | POST tự chế vượt lớp đầu thì sao |
 |---|---|---|---|
-| Chỉ 5 bước trong bảng luật | nút Hủy theo `cancellableIds` (`trip-list.html:520`); select Sửa theo `allowedTransitionsFrom` (`ATM:323`); bảng điều hành chỉ render đúng nút hợp lệ cho từng nhóm | `canTransition()` trong `updateTripStatus()` (`TS:642-646`) | `IllegalStateException` → flash lỗi (§4) |
-| Sửa không được để lại "lưu nửa chừng" khi đích sai | select chỉ mời đích hợp lệ | pre-check `ATM:434-441` trước bước ghi đầu tiên (lỗi #24) | "chưa có thay đổi nào được lưu" |
+| Chỉ 5 bước trong bảng luật | nút Hủy theo `cancellableIds` (`trip-list.html:531`); select Sửa theo `allowedTransitionsFrom` (`ATM:342`); bảng điều hành chỉ render đúng nút hợp lệ cho từng nhóm | `canTransition()` trong `updateTripStatus()` (`TS:642-646`) | `IllegalStateException` → flash lỗi (§4) |
+| Sửa không được để lại "lưu nửa chừng" khi đích sai | select chỉ mời đích hợp lệ | pre-check `ATM:453-460` trước bước ghi đầu tiên (lỗi #24) | "chưa có thay đổi nào được lưu" |
 | Bảng điều hành không kích hoạt chuyến | không có nút gửi `ACTIVE` | allow-list `BOARD_ACTIONS` `DC:59-60`, `:115-121` (lỗi #10) | Bị chặn trước khi gọi service |
 | Chỉ chuyến `PENDING_APPROVAL` được duyệt | màn Duyệt chỉ mở cho chuyến chờ duyệt (Bài 09) | `requirePendingApproval()` `TS:981-988`, gọi **trước** `setBus()` (lỗi #20) | Bị chặn, xe của chuyến không bị dời (test §9.4) |
 | "Tạo" không được ghi đè chuyến có sẵn | form tạo không có ô id | tripwire `createManualTrip()` `TS:1129-1133` (lỗi #21) | Bị chặn |
 | Set lại cùng trạng thái không chạy lại tác dụng phụ | **Không có** — nút Hoàn thành không bị vô hiệu sau khi bấm, không `confirm()` | guard `TS:736-738` (lỗi #6) | No-op, vẫn báo thành công |
-| Chuyến đang chạy không đổi xe / tuyến | nút Sửa ẩn với `DEPARTED` | `editRefusalReason()` ở cả GET và POST sửa (`ATM:284`, `:424`) (lỗi #14/#18) | Bị chặn — đây là thứ giữ cặp `TRAVELING`↔`READY` |
+| Chuyến đang chạy không đổi xe / tuyến | nút Sửa ẩn với `DEPARTED` | `editRefusalReason()` ở cả GET và POST sửa (`ATM:303`, `:443`) (lỗi #14/#18) | Bị chặn — đây là thứ giữ cặp `TRAVELING`↔`READY` |
 | Xe có chuyến chưa kết thúc không đặt `REPAIRING` | — | `BusService.updateBus()` (Bài 01; lỗi #15) | Bị chặn — để FSM không xoá âm thầm dấu sửa chữa |
 | Xuất phát đúng giờ | **Không có** | **Không có** | Xuất phát được một chuyến của tuần sau |
 | Xe chưa về từ chuyến trước thì chưa xuất phát chuyến sau (lỗi #29, ruling V3) | Bảng điều hành thay nút "Xuất phát" bằng nhãn "Xe chưa về" (`departRefusalReasons`); form Sửa hỏi trước bước 1 | `departRefusalReason()` trong `updateTripStatus()` | `IllegalStateException` nêu chuyến đang chạy; form Sửa: "… Chưa có thay đổi nào được lưu." Chuyến khởi hành **sớm hơn** chuyến đang chạy vẫn xuất phát được — job đêm ghi bù như vậy |
@@ -620,13 +620,13 @@ chỉ nhắc khi có điểm **mới** ở đây.
 | `default -> false` trong switch | "Trạng thái nào không được nêu tên thì không đi đâu được" | `TS:583` — gom `COMPLETED`, `CANCELLED` | Bỏ `default`: switch trên enum không phủ đủ ⇒ lỗi biên dịch. Đây là lựa chọn *fail-closed* ("khi không chắc thì chặn") — §9.1 |
 | Guard "cùng trạng thái" | "Set lại ≠ bước vào" | `TS:736-738` | Lỗi #6: cộng odometer mỗi lần bấm |
 | `@Enumerated(EnumType.STRING)` | "Lưu tên enum dạng chữ" (Bài 00b §1.2) | `Trip.java:82`, `Bus.java:39` — cột chứa `'DEPARTED'`, `'TRAVELING'` | Lưu số thứ tự — đổi thứ tự enum là hỏng dữ liệu. Thứ tự enum **có** ý nghĩa ở chỗ khác: thứ tự option của select (`TS:600`) |
-| Chuyển chuỗi → enum cho `@RequestParam TripStatus` | "Spring tự đổi chữ `COMPLETED` thành giá trị enum" | `DC:113` | Phải nhận `String` rồi tự `TripStatus.valueOf()` như `filterTrips()` `ATM:59` |
+| Chuyển chuỗi → enum cho `@RequestParam TripStatus` | "Spring tự đổi chữ `COMPLETED` thành giá trị enum" | `DC:113` | Phải nhận `String` rồi tự `TripStatus.valueOf()` như `filterTrips()` `ATM:66` |
 | `EnumSet.of(...)` | "Một tập hợp các giá trị enum, tra cứu rất nhanh" | `BOARD_ACTIONS` `DC:59-60` | Dùng `List` cũng được; `EnumSet` nói rõ đây là **tập** |
 | Allow-list ở controller | "Màn hình chỉ nhận những đích nó thật sự hiển thị" | `DC:115-121` | Lỗi #10: kích hoạt chuyến qua bảng điều hành mà không validate |
 | `@Transactional` bao cả trip lẫn bus | "Trạng thái chuyến và trạng thái xe cùng thành hoặc cùng hỏng" | `TS:636` | [SUY LUẬN] Mỗi `save()` tự là một transaction riêng (Bài 00b §4.1): có thể chuyến `COMPLETED` mà xe vẫn `TRAVELING` nếu lỗi giữa chừng |
 | LAZY + truy cập trong transaction | "Chưa cần thì chưa nạp; chạm tới thì nạp, miễn transaction còn mở" | `trip.getBus()`, `trip.getRoute()` `TS:749-761` | Ngoài transaction sẽ gặp `LazyInitializationException` (Bài 00b §2.4) |
 | Self-invocation | "Gọi nội bộ thì không qua proxy" (Bài 00b §4.2) | `rejectTrip()` → `updateTripStatus()` `TS:1546` | Bỏ `@Transactional` ở `rejectTrip`: [SUY LUẬN] lời gọi nội bộ chạy **không có** transaction — LAZY `bus` sẽ lỗi nếu nhánh đồng bộ cần nó (nhánh `CANCELLED` thì không) |
-| `IllegalStateException` | "Thao tác sai thời điểm / sai trạng thái" — quy ước của dự án (Bài 00b §5.1) | `TS:643`, `:985` | Controller có `catch` riêng cho nó (`DC:126`, `ATM:588`) để in câu nghiệp vụ khác với lỗi hệ thống |
+| `IllegalStateException` | "Thao tác sai thời điểm / sai trạng thái" — quy ước của dự án (Bài 00b §5.1) | `TS:643`, `:985` | Controller có `catch` riêng cho nó (`DC:126`, `ATM:607`) để in câu nghiệp vụ khác với lỗi hệ thống |
 
 ---
 
@@ -788,7 +788,7 @@ trong `updateTripStatus()` là bản sửa của lỗi đó; Bug #3 *"`cancelTri
    - Nhiều **số dòng** trong comment đã lệch: javadoc `changeStatusToActive()` ghi `canTransition:541`,
      `requirePendingApproval()` ghi `canTransition:536-546` — thật ra `TS:575-585`; javadoc
      `TS:2008-2009` và `trip_lifecycle_fsm.md` §5.1 ghi `createTrip():117` — dòng `setStatus(ACTIVE)`
-     thật ở `ATM:182`; javadoc `editRefusalReason()` ghi `TripService:621-627` (đoạn cộng odometer) —
+     thật ở `ATM:201`; javadoc `editRefusalReason()` ghi `TripService:621-627` (đoạn cộng odometer) —
      thật ở `TS:757-762`. Bảng §5.1 của `trip_lifecycle_fsm.md` (`updateTripStatus():579/:605`,
      `:958`, `:1020`, `:1042`) cũng lệch. Logic mô tả vẫn đúng.
    - `Proj_functions_summary.md:51` viết *"Mọi thay đổi status hợp lệ **phải** đi qua
@@ -843,10 +843,10 @@ repository, `@Transactional` để rollback).
     (`BusService.java:39-40`).
   - Quét chuyến đông (Bài 08): `isHotTrip()` đọc `getHoursOnSale()` = từ `saleOpenedAt` tới giờ
     (`Trip.java:149-153`, `TS:128`) — mốc do `changeStatusToActive()` đóng dấu.
-  - Dashboard (Bài 12): đếm xe `READY`/`TRAVELING` (`DashboardService.java:156-157`).
+  - Dashboard (Bài 12): đếm xe `READY`/`TRAVELING` (`DashboardService.java:152-153`).
   - Đề Xuất Thay Xe (Bài 16): xếp hạng 70% theo odometer.
   - Dự báo, Recommendation (Bài 14, 17): chỉ đọc chuyến `COMPLETED` (`ForecastService.java:228`,
-    `RecommendationService.java:594`).
+    `RecommendationService.java:604`).
 - **FSM bị ảnh hưởng bởi:** km của tuyến (Bài 03 — sửa km khi có chuyến `DEPARTED` thì **cảnh báo**,
   vì FSM đọc km lúc hoàn thành); chính sách sửa chuyến (Bài 07); màn Duyệt (Bài 09).
 
@@ -897,7 +897,7 @@ cộng km. Trước bản sửa 2026-07-30, lần hai cộng thêm 120 km (tái 
 
 **6. (Thế nào) Làm sao nút Hủy không hiện trên chuyến đang chạy?**
 Controller hỏi `allowedTransitionsFrom(status)` cho từng chuyến và chỉ thêm id vào `cancellableIds` khi
-danh sách chứa `CANCELLED` (`ATM:109-112`); template chỉ đọc `contains(trip.id)`. Trước lỗi #23 template
+danh sách chứa `CANCELLED` (`ATM:128-131`); template chỉ đọc `contains(trip.id)`. Trước lỗi #23 template
 tự viết điều kiện và hiện nút trên `DEPARTED`. Lớp chặn thật vẫn là `canTransition()` — gửi tay vẫn bị
 từ chối (§4). Test so 25 cặp để bảo đảm UI mời đúng bằng FSM nhận.
 
@@ -913,7 +913,7 @@ backfill dữ liệu lịch sử cộng cả hai cột để tổng km tăng mà
 sẽ bị coi là quá hạn bảo trì vì những chuyến mô phỏng (§8.3, roadmap §8 2026-07-20).
 
 **9. (Nếu… thì sao) Đổi xe của một chuyến đang chạy thì sao?**
-Không đổi được: chuyến `DEPARTED` không sửa được trường nào (`editRefusalReason`, `ATM:261-275`). Lý do
+Không đổi được: chuyến `DEPARTED` không sửa được trường nào (`editRefusalReason`, `ATM:280-294`). Lý do
 nằm ở FSM: nó không nhớ đã đánh `TRAVELING` cho xe nào, lúc hoàn thành nó đọc lại `trip.getBus()`. Nếu
 cho đổi, xe cũ kẹt `TRAVELING` mãi (lỗi #14). Em giữ bất biến này bằng cách khoá chuyến, không sửa FSM.
 
@@ -993,7 +993,7 @@ if (newStatus == TripStatus.ACTIVE) {
    (Sổ lỗi #10 đã đo đúng ca này trên chuyến 7.)
 2. `buses.status`: vào `DEPARTED` (→ `TRAVELING`) và vào `COMPLETED` (→ `READY`). `buses.odometer`: chỉ
    vào `COMPLETED`, và chỉ khi tuyến có `distanceKm` (`TS:749-764`).
-3. Vì `populateTripList()` loại thêm điều kiện `status != CANCELLED` (`ATM:109`): "hủy" một chuyến đã hủy
+3. Vì `populateTripList()` loại thêm điều kiện `status != CANCELLED` (`ATM:128`): "hủy" một chuyến đã hủy
    là no-op, không phải thao tác đáng mời. Test `cancelButtonRule_…` (`:106`) ghi rõ hai lớp cố ý khác
    nhau đúng một điều kiện này.
 4. `canTransition` có `default -> false`: trạng thái mới tự động bị chặn (fail-closed) — câu hỏi chỉ có

@@ -28,7 +28,7 @@ những ngày trước Tết có thể 45–55 người muốn đi. Nếu tới 
 xếp hết, khách bị bỏ lại. Nhà xe cần biết **trước** — khung giờ nào sẽ đông, đông tới mức cần mấy xe.
 
 Chức năng này **dự báo số khách muốn đi** của từng **khung**: một tuyến, một giờ khởi hành, một ngày.
-Nó nhìn lại lịch sử (thứ trong tuần, dịp lễ, xu hướng), dự báo 7 ngày tới cho các thẻ đề xuất và tới 35
+Nó nhìn lại lịch sử (thứ trong tuần, dịp lễ, xu hướng), dự báo 45 ngày tới cho lịch và các thẻ đề xuất, và tới 90
 ngày để xem trước. Ô nào nhu cầu vượt 90% số ghế của một xe chuẩn thì tô đỏ và ghi "cần N chuyến".
 
 Nó **chỉ dự báo**. Nó không tạo chuyến, không phân công ai: quyết định là của Admin. Đây là module
@@ -38,12 +38,12 @@ Nó **chỉ dự báo**. Nó không tạo chuyến, không phân công ai: quy�
 GĐ5) dự báo **tỉ lệ lấp đầy**, bị kẹp ở 100%: Tết làm nhu cầu gấp đôi cũng chỉ hiện "100%", nên không
 trả lời được câu "cần mấy chuyến" (QĐ-2).
 
-**Một kịch bản cụ thể** (minh hoạ). Ngày 23/10, anh admin mở *Analytics → tab Lấp đầy → Dự báo nhu
+**Một kịch bản cụ thể** (minh hoạ). Ngày 23/10, anh admin mở *Analytics → tab Nhu cầu → Dự báo nhu
 cầu*. Trang đứng 4–5 giây (lần mở đầu tiên sau khi app khởi động) rồi hiện:
 
-- bảng 7 ngày: dòng "Hà Nội → Hải Phòng — 06:00" có ô thứ Sáu ghi **20**, "91%", nền đỏ, "cần 2
+- bảng 45 ngày, mỗi lúc hiện một tuần: dòng "Hà Nội → Hải Phòng — 06:00" có ô thứ Sáu ghi **20**, "91%", nền đỏ, "cần 2
   chuyến";
-- biểu đồ 35 ngày của từng chuỗi;
+- biểu đồ 90 ngày của từng chuỗi;
 - bảng hệ số lễ: Tết, chiều "Rời TP lớn", đỉnh ×2,9 ở D−3;
 - khối tự chấm điểm: "Sai số số vé 16,1% — SN4 sạch 17,5%".
 
@@ -58,8 +58,8 @@ không đổi"*. Anh chuyển sang màn Đề xuất tăng cường: thẻ của
 
 | Loại | File | Trách nhiệm (1 dòng) |
 |---|---|---|
-| Template | `tpl/admin/demand-forecast.html` | Bảng 7 ngày, biểu đồ 35 ngày, khối tự chấm điểm, khối Tết, bảng hệ số lễ, thông tin lần khớp; hai khối `<script>` vẽ Chart.js |
-| JavaScript | `tpl/admin/demand-forecast.html:450-500`, `:502-541` | Dựng biểu đồ từ số liệu Thymeleaf đổ vào; đổi chuỗi khi chọn trong ô `select` (chỉ phía trình duyệt) |
+| Template | `tpl/admin/demand-forecast.html` | Bảng 45 ngày xem từng tuần, biểu đồ 90 ngày, khối tự chấm điểm, khối Tết, bảng hệ số lễ, thông tin lần khớp; hai khối `<script>` vẽ Chart.js |
+| JavaScript | `tpl/admin/demand-forecast.html:462-529`, `:531-570` | Dựng biểu đồ từ số liệu Thymeleaf đổ vào; đổi chuỗi khi chọn trong ô `select` (chỉ phía trình duyệt) |
 | Controller | `…/controller/admin/ForecastController.java:48-55` | Một `GET`, không tham số, gọi `buildForecastPage()`, đưa vào Model key `view`; từ CT7 của đợt cặp tuyến thêm key `pairGroups` (cùng các chuỗi đó, gom theo cặp tuyến — `PairPlanService.forecastByPair`) |
 | Service | `FS:212-366` | Hai cửa `buildForecast()` / `buildForecastPage()`; gom khung, chọn chuỗi, gọi mô hình, nhớ kết quả, dựng DTO |
 | Service — luật dùng chung | `FS:482-514` | `isHot()`, `tripsNeeded()`, `extraTripPassengers()` — Bài 17, 18 gọi |
@@ -77,7 +77,7 @@ không đổi"*. Anh chuyển sang màn Đề xuất tăng cường: thẻ của
 
 | HTTP / trigger | URL | Controller method | Được gọi từ đâu | Service chính | Kết quả |
 |---|---|---|---|---|---|
-| GET | `/admin/analytics/forecast` | `ForecastController.viewForecast()` `:46-49` | nút "Dự báo nhu cầu" ở tab Lấp đầy (`tpl/admin/dashboard-analytics.html:409`); ô "Dự Báo Nhu Cầu" ở trang chủ admin (`tpl/admin/dashboard.html:139`) | `buildForecastPage()` `FS:218-221` | view `admin/demand-forecast` |
+| GET | `/admin/analytics/forecast` | `ForecastController.viewForecast()` `:46-49` | nút "Dự báo nhu cầu" ở tab Nhu cầu (`tpl/admin/dashboard-analytics.html:403`); ô "Dự Báo Nhu Cầu" ở trang chủ admin (`tpl/admin/dashboard.html:139`) | `buildForecastPage()` `FS:218-221` | view `admin/demand-forecast` |
 | (gọi trong Java) | — | — | `RecommendationService.buildRecommendations()` `:134` (Bài 17) | `buildForecast()` `FS:212-215` | `DemandForecastViewDto` không có phần tự chấm điểm |
 | (gọi trong Java) | — | — | `WhatIfSimulationService.simulate()` `:159` (Bài 18) | `buildForecast()` | như trên |
 | sự kiện `change` (JS) | — | — | ô chọn chuỗi `#previewSeries`, `#tetSeries` | không gọi server | biểu đồ vẽ lại chuỗi khác |
@@ -116,7 +116,7 @@ flowchart TD
     K -->|có| R["Dùng lại kết quả đã khớp"]
     K -->|không| FIT["SlotDemandModel.fit: IRLS + 5 vòng EM"]
     FIT --> R
-    R --> P["Dự báo từ ngày mai: 7 ngày thẻ, 35 ngày xem trước"]
+    R --> P["Dự báo từ ngày mai: 45 ngày thẻ, 90 ngày xem trước"]
     P --> H["Mỗi ô: nhu cầu, tỉ số với xe chuẩn, cờ 90 phần trăm, số chuyến cần"]
     H --> V["Dựng DTO: chuỗi, hệ số lễ, biểu đồ"]
     V --> B{"Màn Dự báo?"}
@@ -201,7 +201,7 @@ sequenceDiagram
 
 | # | Tầng | Vị trí | Method / thành phần | Nhận vào | Làm gì | Trả về / gọi tiếp | Nhãn |
 |---|---|---|---|---|---|---|---|
-| 1 | Trình duyệt | `tpl/admin/dashboard-analytics.html:409` | link "Dự báo nhu cầu" | — | gửi `GET /admin/analytics/forecast` | request | [CODE] |
+| 1 | Trình duyệt | `tpl/admin/dashboard-analytics.html:403` | link "Dự báo nhu cầu" | — | gửi `GET /admin/analytics/forecast` | request | [CODE] |
 | 2 | Spring MVC | — | DispatcherServlet | URL | tìm handler theo `@RequestMapping("/admin/analytics/forecast")` + `@GetMapping` | `viewForecast(Model)` | [SPRING] |
 | 3 | Controller | `ForecastController.java:49-50` | `viewForecast` | `Model` | gọi `forecastService.buildForecastPage()` — bean được Spring tiêm qua constructor (`@RequiredArgsConstructor`) | proxy | [CODE] |
 | 4 | Proxy | `FS:218` | `@Transactional(readOnly = true)` | — | mở transaction **chỉ đọc**: Hibernate không theo dõi thay đổi để ghi | gọi `build(LocalDate.now(), true)` | [SPRING] |
@@ -223,9 +223,9 @@ sequenceDiagram
 | 20 | Service | `FS:346-364`, `:622-689` | tự chấm điểm | `input` | `cachedBacktest` trống ⇒ `runBacktest`: 8 lần khớp ở 8 ngày gốc + 1 lần cho khối Tết; chấm bằng `score()` (`:724-764`) | `ForecastAccuracyDto` | [CODE] |
 | 21 | Proxy | — | kết thúc `buildForecastPage()` | — | commit transaction chỉ đọc (không có gì để ghi) | DTO | [SPRING] |
 | 22 | Controller | `ForecastController.java:51-54` | `model.addAttribute("view", …)`, `model.addAttribute("pairGroups", …)` | DTO | trả tên view `admin/demand-forecast` | — | [CODE] |
-| 23 | View | `tpl/admin/demand-forecast.html:134-190` | bảng 7 ngày | `pairGroups` (từ CT7: cùng `view.series`, gom theo cặp tuyến, mỗi cặp một dòng tiêu đề) | mỗi ô in nhu cầu, %, ô đỏ khi `needsReinforcement` kèm "cần N chuyến" (`:176-187`) | HTML | [CODE] |
-| 24 | View | `:440-492` | `th:inline="javascript"` | `view.previewChart` | Thymeleaf in mảng số vào biến JS; trình duyệt tải Chart.js 4.4.1 và vẽ ba đường: nhu cầu, ghế một xe, 90% xe | biểu đồ | [CODE]/[SPRING] |
-| 25 | JS | `:484-490` | sự kiện `change` của `#previewSeries` | chỉ số chuỗi | thay dữ liệu ba đường, `chart.update()` — không gọi server | — | [CODE] |
+| 23 | View | `tpl/admin/demand-forecast.html:135-202` | bảng 45 ngày, từng tuần | `pairGroups` (từ CT7: cùng `view.series`, gom theo cặp tuyến, mỗi cặp một dòng tiêu đề) | mỗi ô in nhu cầu, %, ô đỏ khi `needsReinforcement` kèm "cần N chuyến" (`:187-199`) | HTML | [CODE] |
+| 24 | View | `:452-521` | `th:inline="javascript"` | `view.previewChart` | Thymeleaf in mảng số vào biến JS; trình duyệt tải Chart.js 4.4.1 và vẽ ba đường: nhu cầu, ghế một xe, 90% xe | biểu đồ | [CODE]/[SPRING] |
+| 25 | JS | `:513-519` | sự kiện `change` của `#previewSeries` | chỉ số chuỗi | thay dữ liệu ba đường, `chart.update()` — không gọi server | — | [CODE] |
 
 **Ranh giới transaction.** Một transaction chỉ đọc, mở ở bước 4, đóng ở bước 21. `build()` được gọi
 từ bên trong `buildForecastPage()` nên không qua proxy lần nữa — đó là gọi nội bộ, không mở thêm
@@ -360,7 +360,7 @@ sequenceDiagram
 | 4–5 | Service, Repository | `FS:227-260` | đọc lại 4 cột và dựng lại ma trận — rẻ hơn nhiều so với một lần khớp: cả trang Dự báo khi dùng lại kết quả chỉ mất 0,16–0,6 giây trên DB thật | [CODE] |
 | 6 | Service | `FS:264-275` | ma trận giống hệt ⇒ `reused = true`, dùng `cachedRun` | [CODE] |
 | 7 | Service | `FS:346` | `withAccuracy = false` ⇒ bỏ qua 9 lần khớp của phần tự chấm điểm | [CODE] |
-| 8 | Service | `RecommendationService.java:228-244` | ô có `needsReinforcement` ⇒ `tripsNeeded − 1` chuyến thêm (từ CT7 của đợt cặp tuyến: `tripsNeeded` − số chuyến đã có trong khung), hỏi `ForecastService.extraTripPassengers` mỗi chuyến chở bao nhiêu khách (Bài 17) | [CODE] |
+| 8 | Service | `RecommendationService.java:237-254` | ô có `needsReinforcement` ⇒ `tripsNeeded − 1` chuyến thêm (từ CT7 của đợt cặp tuyến: `tripsNeeded` − số chuyến đã có trong khung), hỏi `ForecastService.extraTripPassengers` mỗi chuyến chở bao nhiêu khách (Bài 17) | [CODE] |
 
 **Vì sao tách hai cửa.** Phần tự chấm điểm cần 9 lần khớp thêm (2–3 giây). Chỉ màn Dự báo hiện nó;
 Đề xuất và What-if chỉ cần dự báo. Tách ra thì hai màn đó không bao giờ trả chi phí này (QĐ-16, G5-4).
@@ -377,10 +377,10 @@ liệu để học**, ví dụ ngay sau khi chạy profile `demo` mà chưa ch�
 2. `aggregateSlots` cho ra vài khung; không chuỗi nào đủ 28 ngày ⇒ `keys` rỗng (`FS:229-232`).
 3. `FS:253-255`: `if (keys.isEmpty()) return view;` — trả DTO với `series` rỗng, `model = null`,
    `accuracy = null`. **Không ném exception nào**, transaction chỉ đọc kết thúc bình thường.
-4. Template `tpl/admin/demand-forecast.html:191-200` hiện *"Chưa đủ dữ liệu lịch sử để dự báo. Mỗi nhóm
+4. Template `tpl/admin/demand-forecast.html:203-212` hiện *"Chưa đủ dữ liệu lịch sử để dự báo. Mỗi nhóm
    (tuyến × khung giờ) cần ít nhất 28 ngày có chuyến đã hoàn thành"* kèm đúng lệnh
    `mvnw spring-boot:run -Dspring-boot.run.profiles=backfill`. Khối tự chấm điểm, biểu đồ, bảng hệ số lễ
-   tự ẩn nhờ các `th:if` (`:214`, `:232`, `:363`, `:422`).
+   tự ẩn nhờ các `th:if` (`:226`, `:244`, `:375`, `:434`).
 5. Màn Đề xuất nhận cùng DTO rỗng ⇒ 0 thẻ; What-if ghi "chưa có dữ liệu" (`dataAvailable = false`).
 
 Test giữ luồng này: `ForecastServiceTest.noHistory_givesAnEmptyForecast_notAnError` (`:206`); case thủ
@@ -392,7 +392,7 @@ công TC_FC_008.
 method `@Transactional` (chỉ đọc, không có gì để hoàn tác) → không có `@ControllerAdvice` nào trong
 project bắt nó → Spring Boot trả trang lỗi 500 mặc định [SPRING]. Dòng `FS:398-400` bỏ những ngày đó
 trước, nên trang không bao giờ sập vì lý do này. Dự báo cũng không vượt 31/12/2032 (`FS:280-281`), và
-màn hình báo khi 35 ngày xem trước chạm mốc ấy (`tpl/admin/demand-forecast.html:53-60`).
+màn hình báo khi 90 ngày xem trước chạm mốc ấy (`tpl/admin/demand-forecast.html:53-61`).
 
 ---
 
@@ -402,7 +402,7 @@ màn hình báo khi 35 ngày xem trước chạm mốc ấy (`tpl/admin/demand-f
   (`:159`) → nhân hệ số kịch bản vào nhu cầu → `ForecastService.tripsNeeded(nhu cầu × hệ số, ghế)`
   (`:254`). Ở 100% nhu cầu, số chuyến thêm bằng số thẻ Đề xuất vì cùng một hàm.
 - **Trang chủ admin:** `tpl/admin/dashboard.html:139` chỉ là một link tới cùng `GET`.
-- **Ô chọn chuỗi của khối Tết** `#tetSeries` (`tpl/admin/demand-forecast.html:532-539`): JS đổi dữ liệu
+- **Ô chọn chuỗi của khối Tết** `#tetSeries` (`tpl/admin/demand-forecast.html:561-568`): JS đổi dữ liệu
   bốn đường của biểu đồ Tết (vé thật, ghế đã chạy, mô hình, SN4), không gọi server.
 
 ---
@@ -617,7 +617,7 @@ Phần này thuộc Bài 17; ở đây chỉ cần nhớ: **con số khách củ
 - **Bộ nhớ đệm sống trong một tiến trình.** Chạy hai bản app thì mỗi bản khớp riêng — không sai, chỉ tốn.
 - **Dịp lễ chưa gặp khi học thì không có hệ số.** Ví dụ một ngày lệch mới của Tết nằm ngoài lịch sử ⇒ ô
   đó được dự báo như ngày thường (8.2).
-- **Lịch lễ dừng ở 31/12/2032.** Màn hình chỉ cảnh báo khi 35 ngày xem trước chạm mốc này; phải bổ
+- **Lịch lễ dừng ở 31/12/2032.** Màn hình chỉ cảnh báo khi 90 ngày xem trước chạm mốc này; phải bổ
   sung bảng âm lịch trước đó (roadmap Hidden Cost #10).
 - **Dữ liệu cũ dần.** Lịch sử kết thúc ở ngày cuối được sinh; xu hướng vẫn đóng băng ở ngày gốc, nên
   ngày gốc càng xa thì dự báo càng kém tin. Trang ghi "dữ liệu kết thúc cách đây N ngày".
@@ -660,7 +660,7 @@ Mỗi test được thử "làm hỏng code cho nó đỏ" khi viết (GĐ4: 5 l
 ### 10.1. Tóm tắt 1 phút
 
 > Màn Dự báo nhu cầu dự báo số khách muốn đi của từng khung — một tuyến, một giờ khởi hành, một ngày —
-> cho 7 ngày tới và xem trước 35 ngày. Em không dự báo tỉ lệ lấp đầy như bản đầu, vì tỉ lệ bị kẹp ở 100%
+> cho 45 ngày tới và xem trước 90 ngày. Em không dự báo tỉ lệ lấp đầy như bản đầu, vì tỉ lệ bị kẹp ở 100%
 > nên không thấy được nhu cầu vượt một xe. Mô hình là hồi quy Poisson theo lịch viết tay bằng Java: mức,
 > thứ trong tuần, xu hướng, và hệ số lễ học chung theo chiều tuyến, kéo về một khi ít dữ liệu. Khung bán
 > hết vé chỉ cho biết nhu cầu lớn hơn số ghế, nên em dùng EM để đoán lại. Ô nào nhu cầu vượt 90% xe chuẩn
@@ -671,8 +671,8 @@ Mỗi test được thử "làm hỏng code cho nó đỏ" khi viết (GĐ4: 5 l
 
 **1. (Cái gì) Màn này dự báo cái gì, đơn vị là gì?**
 Số khách **muốn** đi của một khung: tuyến × giờ khởi hành × ngày, cộng mọi chuyến hoàn thành của khung kể
-cả chuyến tăng cường (`FS:385-407`). Không kẹp ở số ghế. Dự báo 7 ngày từ ngày mai cho thẻ đề xuất và tới
-35 ngày để xem trước (`FS:121`, `:124`). Mỗi ô kèm tỉ số với xe chuẩn và "cần N chuyến".
+cả chuyến tăng cường (`FS:385-407`). Không kẹp ở số ghế. Dự báo 45 ngày từ ngày mai cho lịch, thẻ đề xuất và tới
+90 ngày để xem trước (`FS:121`, `:124`). Mỗi ô kèm tỉ số với xe chuẩn và "cần N chuyến".
 
 **2. (Thế nào) Một ô được tính ra sao?**
 Nhân các hệ số: mức của chuỗi, hệ số thứ trong tuần, xu hướng đóng băng tại ngày gốc, hệ số lễ của cặp

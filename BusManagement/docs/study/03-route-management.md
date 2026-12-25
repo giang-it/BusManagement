@@ -779,11 +779,11 @@ was blocked"*).
   - Xếp xe và kiểm tài xế (Bài 06): `distanceKm` trong kiểm tra bảo trì; giờ đến (từ
     `estimatedDuration`) quyết định số tài xế; `suitableBusType` xếp thứ tự xe.
   - Tạo chuyến thủ công (Bài 07): dropdown tuyến đọc `routeRepository.findAllWithStations()` **thẳng
-    từ controller** (`AdminTripManagementController.java:127`, `:298`) — anti-pattern đã biết
+    từ controller** (`AdminTripManagementController.java:146`, `:317`) — anti-pattern đã biết
     (roadmap §9, `project_report.md` Warn #4), không đi qua `RouteService`.
   - Chuyến tăng cường (Bài 08): giờ đến = khởi hành + `estimatedDuration` (`TripService.java:157-160`).
   - Dashboard, Dự báo, Đề xuất, What-if (Bài 12, 14, 17, 18): đều đọc `findAllWithStations()`
-    (`DashboardService.java:201`, `ForecastService.java:257`, `RecommendationService.java:179`,
+    (`DashboardService.java:197`, `ForecastService.java:257`, `RecommendationService.java:179`,
     `WhatIfSimulationService.java:211`); chi phí nhiên liệu = đơn giá × `distanceKm`.
 - **Màn này bị ảnh hưởng bởi:** bến xe (Bài 02 — nguồn của dropdown, và guard xoá bến đọc
   `route_stations`); loại xe (Bài 01 — `BusService.findAllBusTypes()`); chuyến (quyết định tuyến có

@@ -672,7 +672,7 @@ hết hạn là sự kiện thật phải ghi được. Nếu làm, hình dạng
     tài xế chính / phụ / phụ xe), `:1620-1621`, `:1649-1650`, `:1721-1722`, `:1769-1770` (các dropdown).
   - Giờ lái trong ngày: `totalDrivingHours24h` cộng vào khi xét **hôm nay** (`TripService.java:916-920`).
   - Gợi ý tài xế (Bài 15): `DriverRecommendationService.java:85-93`.
-  - Dashboard (Bài 12): `DashboardService.java:239`, `DriverRepository.java:20-34`.
+  - Dashboard (Bài 12): `DashboardService.java:235`, `DriverRepository.java:20-34`.
   - Lịch sử mô phỏng (Bài 13): backfill chỉ dùng tài xế đang hoạt động (`HistoricalDataBackfill.java:289`).
 - **Màn này bị ảnh hưởng bởi:** chuyến (quyết định có khoá / xoá được không); sự cố (Bài 11 — chặn xoá).
 

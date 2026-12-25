@@ -59,7 +59,7 @@ buộc: Xe … sẽ SẮP/QUÁ ngưỡng bảo trì (5000km) sau chuyến này�
 | Entity | `…/domain/Bus.java:42-76`; `…/domain/Driver.java:47-61` | `getKmSinceLastMaintenance()`, `needsMaintenance()`, `isNearMaintenance(km)`; `isLicenseValid(LocalDate)` |
 | Lớp "không-mời" | `TS:1576-1778` (dropdown), `:308-332` + `:472-523` (AI), `TripRestController.java:47-88` (API form Tạo) | Lọc trước những gì validator sẽ từ chối |
 | Người gọi (throw) | `TS:1018-1019`, `:1096-1097`, `:1140-1141`, `:1165-1166` | `confirmAutoAssignedTrip`, `approveTrip`, `createManualTrip`, `updateManualTrip` |
-| Người gọi (dry-run) | `…/service/RecommendationService.java:510-520` (gọi ở `:366` cho từng lượt của vòng — CT7c) | Cổng xác nhận cuối của thẻ gợi ý |
+| Người gọi (dry-run) | `…/service/RecommendationService.java:520-530` (gọi ở `:376` cho từng lượt của vòng — CT7c) | Cổng xác nhận cuối của thẻ gợi ý |
 | Test | `test/service/TripServiceValidationDryRunTest.java` (12), `TripServiceSeatCapacityTest` (9), `TripServiceDriverShareTest` (9), `TripServiceAssistantAvailabilityTest` (4), `TripServiceAvailabilityContextTest` (4) | §9.4 |
 
 ### 2.2. Bảng endpoint — đủ mọi điểm bắt đầu
@@ -69,11 +69,11 @@ Validator không có endpoint riêng. Đây là mọi lối **dẫn tới** nó.
 
 | HTTP / trigger | URL | Controller method | Được gọi từ đâu | Service chính | Kết quả |
 |---|---|---|---|---|---|
-| POST | `/admin/trip-management/trips/create` | `ATM.createTrip()` `:141-206` | nút Lưu ở `trip-create-form.html` (Bài 07) | `createManualTrip()` → cả hai validator, `excludeTripId = null` (`TS:1140-1141`) | thành công: redirect danh sách + `success`; lỗi: redirect `/trips/create` + `error` "Lỗi: …" |
-| POST | `/admin/trip-management/trips/update` | `ATM.updateTrip()` `:400-537` | nút Lưu ở `trip-edit-form.html` (Bài 07) | `updateManualTrip()` → cả hai, `excludeTripId = id chuyến` (`TS:1165-1166`) | lỗi: redirect form sửa + "Lỗi: …" |
+| POST | `/admin/trip-management/trips/create` | `ATM.createTrip()` `:160-225` | nút Lưu ở `trip-create-form.html` (Bài 07) | `createManualTrip()` → cả hai validator, `excludeTripId = null` (`TS:1140-1141`) | thành công: redirect danh sách + `success`; lỗi: redirect `/trips/create` + `error` "Lỗi: …" |
+| POST | `/admin/trip-management/trips/update` | `ATM.updateTrip()` `:419-556` | nút Lưu ở `trip-edit-form.html` (Bài 07) | `updateManualTrip()` → cả hai, `excludeTripId = id chuyến` (`TS:1165-1166`) | lỗi: redirect form sửa + "Lỗi: …" |
 | POST | `/admin/trips/approve` | `ATC.processManualApproval()` `:166-201` | MANUAL MODE ở `approve-form.html` (Bài 09) | `approveTrip()` → cả hai, `excludeTripId = tripId` (`TS:1096-1097`) | lỗi: `catch (IllegalArgumentException)` → "⛔ Vi phạm ràng buộc: …" → `/admin/trips/approve/{id}` |
 | POST | `/admin/trips/confirm` | `ATC.confirmAutoAssigned()` `:135-156` | nút Xác nhận AUTO MODE (Bài 09) | `confirmAutoAssignedTrip()` → cả hai (`TS:1018-1019`) | lỗi validator: `catch (Exception)` → "Lỗi xác nhận: …" → `/admin/trips/approve/{id}` |
-| GET | `/admin/analytics/recommendation` | `RecommendationController` `:35-38` | menu Analytics (Bài 17) | `buildRecommendations()` → `buildCard()` → **hai bản dry-run** (`RecommendationService.java:514`, `:518`) | thẻ `RECOMMENDED` (màn ghi "Đủ điều kiện") hoặc `STALE` kèm lý do (`recommendation.html:218`, `:283`) |
+| GET | `/admin/analytics/recommendation` | `RecommendationController` `:35-38` | menu Analytics (Bài 17) | `buildRecommendations()` → `buildCard()` → **hai bản dry-run** (`RecommendationService.java:524`, `:528`) | thẻ `RECOMMENDED` (màn ghi "Đủ điều kiện") hoặc `STALE` kèm lý do (`recommendation.html:218`, `:283`) |
 | GET (`fetch`) | `/api/admin/trips/available-resources` | `TripRestController.getAvailableResources()` `:47-86` | JS form Tạo (`trip-create-form.html:482-484`) | 3 bộ lọc `…ForTimeRange` — **lớp không-mời**, không gọi validator | JSON `buses`, `drivers`, `assistants` |
 | `@Scheduled` | — | `TS.scanAndSuggestExtraTrips()` `:76-78` | job 10 giây (Bài 08) | AI chọn bằng `findBestAvailableBus/Driver` — **không** gọi validator; validator chạy lại lúc Admin xác nhận | chuyến `PENDING_APPROVAL` |
 
@@ -206,10 +206,10 @@ sequenceDiagram
 
 | # | Tầng | Vị trí | Method / thành phần | Nhận vào | Làm gì | Trả về / gọi tiếp | Nhãn |
 |---|---|---|---|---|---|---|---|
-| 1 | Controller | `ATM:141-179` | `createTrip()` | `@ModelAttribute Trip` + `routeId`, `busId`, `driverId`, `assistantId`, `coDriverIds` | nạp từng entity bằng `findById` của **repository** (controller inject thẳng repository — anti-pattern đã biết, roadmap §3); gắn vào `trip`; `coDrivers = [Bình]` | `trip` chưa có id | [CODE] |
-| 2 | Controller | `ATM:181-193` | đặt trạng thái, ghim trường của chuyến mới + gọi service | — | `setStatus(ACTIVE)`, `setExtraTrip(false)`; ghim `ticketsSold = 0`, `saleOpenedAt`, `forecastLoopId`, `forecastLoopHold`, `originalTrip` = `null` (lỗi #28 — `@ModelAttribute` bind mọi setter); rồi `tripService.createTripFromForm(trip)` trong `try` | → proxy | [CODE] |
-| 3 | Proxy → Service | `TS:3214-3223` | `@Transactional` của `createTripFromForm` | — | mở transaction; giờ khởi hành 06:00 ngày mai **sau** lúc này ⇒ qua (giờ đã qua ⇒ ném — ruling 2026-12-18, chỉ ở lối Tạo); rồi gọi `createManualTrip(trip)` — tự gọi trong lớp nên không qua proxy lần nữa, cùng transaction | — | [SPRING]+[CODE] |
-| 4 | Service | `TS:1205-1213` | tripwire + `validateTripInput` | — | `id != null` ⇒ ném (lỗi #21); `validateTripInput` (`TS:3231`, lỗi #28, sửa 2026-12-18): giờ đi, giờ đến bắt buộc, giờ đến **sau hẳn** giờ đi, ghế ≥ 1 và ≥ vé, giá có và ≥ 0. 16:00 sau 06:00, 40 ghế, 0 vé ⇒ qua | — | [CODE] |
+| 1 | Controller | `ATM:160-198` | `createTrip()` | `@ModelAttribute Trip` + `routeId`, `busId`, `driverId`, `assistantId`, `coDriverIds` | nạp từng entity bằng `findById` của **repository** (controller inject thẳng repository — anti-pattern đã biết, roadmap §3); gắn vào `trip`; `coDrivers = [Bình]` | `trip` chưa có id | [CODE] |
+| 2 | Controller | `ATM:200-212` | đặt trạng thái, ghim trường của chuyến mới + gọi service | — | `setStatus(ACTIVE)`, `setExtraTrip(false)`; ghim `ticketsSold = 0`, `saleOpenedAt`, `forecastLoopId`, `forecastLoopHold`, `originalTrip` = `null` (lỗi #28 — `@ModelAttribute` bind mọi setter); rồi `tripService.createTripFromForm(trip)` trong `try` | → proxy | [CODE] |
+| 3 | Proxy → Service | `TS:3224-3233` | `@Transactional` của `createTripFromForm` | — | mở transaction; giờ khởi hành 06:00 ngày mai **sau** lúc này ⇒ qua (giờ đã qua ⇒ ném — ruling 2026-12-18, chỉ ở lối Tạo); rồi gọi `createManualTrip(trip)` — tự gọi trong lớp nên không qua proxy lần nữa, cùng transaction | — | [SPRING]+[CODE] |
+| 4 | Service | `TS:1205-1213` | tripwire + `validateTripInput` | — | `id != null` ⇒ ném (lỗi #21); `validateTripInput` (`TS:3241`, lỗi #28, sửa 2026-12-18): giờ đi, giờ đến bắt buộc, giờ đến **sau hẳn** giờ đi, ghế ≥ 1 và ≥ vé, giá có và ≥ 0. 16:00 sau 06:00, 40 ghế, 0 vé ⇒ qua | — | [CODE] |
 | 5 | Service | `TS:1140` → `:1195-1199` | `validateBusForTrip(bus, trip, null)` — luật 1 | `status = READY` | không phải `REPAIRING` | — | [CODE] |
 | 6 | Service | `TS:1316-1325` | luật 2 — cờ `TRAVELING` | `READY` | không phải `TRAVELING` ⇒ **bỏ qua cả nhánh**, không truy vấn | — | [CODE] |
 | 7 | Service | `TS:1246-1252` | cửa sổ xe | 06:00, 16:00 | giờ đến `null` thì lấy `departure + 5h`; `windowStart = 05:00`, `windowEnd = 17:00` (`BUS_PREP_BUFFER_HOURS = 1`, `TS:39`) | — | [CODE] |
@@ -232,7 +232,7 @@ sequenceDiagram
 | 24 | Service | `TS:1143` → `:2022-2027` | `changeStatusToActive()` | — | `ACTIVE` + `saleOpenedAt = now()` (Bài 05) | — | [CODE] |
 | 25 | Service → DB | `TS:1144` | `tripRepository.save(trip)` | `id = null` | `persist`; `IDENTITY` ⇒ `INSERT INTO trips …` chạy **ngay**; dòng `trip_co_drivers (trip_id, user_id = Bình)` ghi khi flush/commit | — | [SPRING] |
 | 26 | Proxy | — | commit | — | đóng transaction | `warning = null` | [SPRING] |
-| 27 | Controller | `ATM:196-200` | flash + redirect | — | `success` = "Tạo chuyến xe thành công!"; `warning` chỉ thêm khi khác `null` (không bao giờ, §9.3) → `redirect:/admin/trip-management/trips` | 302 | [CODE] |
+| 27 | Controller | `ATM:215-219` | flash + redirect | — | `success` = "Tạo chuyến xe thành công!"; `warning` chỉ thêm khi khác `null` (không bao giờ, §9.3) → `redirect:/admin/trip-management/trips` | 302 | [CODE] |
 
 **Ranh giới transaction:** một transaction (bước 3 → 26). Toàn bộ validator **chỉ đọc**: không
 setter, không `save()` trên entity nào, chỉ ghi vào một `HashSet` cục bộ (roadmap §9 "dry-run
@@ -241,7 +241,7 @@ wrappers are genuinely side-effect free", đã kiểm). Số truy vấn của lu
 
 **Nếu chuyến tối của Bình là 17:00–21:00** (4h): bước 22 thành 4.0 + 5.0 = 9.0 > 8.0 ⇒ ném
 *"Tài xế phụ Bình đã được phân công lái 4.0h trong ngày …, thêm chuyến này (5.0h) sẽ vượt 8h/ngày!"*
-(`TS:1433-1438`) → rollback (chưa ghi gì) → `catch (Exception)` `ATM:202-204` → flash "Lỗi: …" →
+(`TS:1433-1438`) → rollback (chưa ghi gì) → `catch (Exception)` `ATM:221-223` → flash "Lỗi: …" →
 `redirect:/admin/trip-management/trips/create` → khung đỏ `trip-create-form.html:93-94`. Form trở về
 **trống** — dữ liệu vừa gõ mất (cùng hạn chế Bài 03, 04). Để ý: 17:00 vẫn **không** đụng cửa sổ bận
 (`17:00 < 16:30` sai) — Bình không bận, chỉ quá giờ.
@@ -361,10 +361,10 @@ sequenceDiagram
 |---|---|---|---|---|---|---|---|
 | 1 | Controller | `RecommendationController.java:35-38` | GET | — | gọi `buildRecommendations()`, đưa kết quả vào Model key `view` | view `admin/recommendation` | [CODE] |
 | 2 | Proxy | `RecommendationService.java:172` | `@Transactional(readOnly = true)` | — | mở transaction **chỉ đọc** — bắt buộc, vì validator đọc quan hệ LAZY (javadoc `TS:1490-1491`) | — | [SPRING] |
-| 3 | Service | `RecommendationService.java:328-329`, `:523-528` | dựng `candidate` | một chuyến thêm của khung dự báo đông | `new Trip()`: route, giờ đi, giờ đến = giờ đi + `estimatedDuration`. **Không lưu** | Trip tạm, `id = null` | [CODE] |
-| 4 | Service | `:278-291`, `:303-314` | chọn tài nguyên | — | `selectBestAvailableBus/Driver` (lớp không-mời, dùng `AvailabilityContext` nạp sẵn, kể cả các chuyến đã giữ chỗ). Không có ⇒ thẻ `NO_RESOURCE`, **không** tới cổng. Giữa hai bước, `:293-301` ước tính khách tràn, doanh thu, lợi nhuận (GĐ6) | `bus`, `driver` | [CODE] |
-| 5 | Service | `:317-319` | gắn tài nguyên | — | `setBus`, `setDriver`, `setTotalSeats(capacity)` — để luật #22 có số mà so | — | [CODE] |
-| 6 | Service | `:320` → `TS:1500-1506` | `validateBusForTripDryRun(bus, candidate, null)` | — | `try { return ValidationResult.pass(validateBusForTrip(...)); }` — gọi **đúng** validator gốc, **đi đường DB** (không dùng context nạp sẵn) | — | [CODE] |
+| 3 | Service | `RecommendationService.java:338-339`, `:533-538` | dựng `candidate` | một chuyến thêm của khung dự báo đông | `new Trip()`: route, giờ đi, giờ đến = giờ đi + `estimatedDuration`. **Không lưu** | Trip tạm, `id = null` | [CODE] |
+| 4 | Service | `:288-301`, `:313-324` | chọn tài nguyên | — | `selectBestAvailableBus/Driver` (lớp không-mời, dùng `AvailabilityContext` nạp sẵn, kể cả các chuyến đã giữ chỗ). Không có ⇒ thẻ `NO_RESOURCE`, **không** tới cổng. Giữa hai bước, `:303-311` ước tính khách tràn, doanh thu, lợi nhuận (GĐ6) | `bus`, `driver` | [CODE] |
+| 5 | Service | `:327-329` | gắn tài nguyên | — | `setBus`, `setDriver`, `setTotalSeats(capacity)` — để luật #22 có số mà so | — | [CODE] |
+| 6 | Service | `:330` → `TS:1500-1506` | `validateBusForTripDryRun(bus, candidate, null)` | — | `try { return ValidationResult.pass(validateBusForTrip(...)); }` — gọi **đúng** validator gốc, **đi đường DB** (không dùng context nạp sẵn) | — | [CODE] |
 | 7 | Service | `TS:1503-1504` | `catch (IllegalArgumentException e)` | — | vi phạm luật ⇒ `ValidationResult.fail(e.getMessage())` — **nguyên văn** câu của validator | `busGate` | [CODE] |
 | 8 | — | — | exception loại khác | vd `bus == null` | **không** bắt: `NullPointerException` bay ra ngoài, làm hỏng cả request — có chủ đích (§9.1) | ↑ | [CODE] |
 | 9 | Service | `:321` → `TS:1529-1536` | `validateStaffForTripDryRun(candidate, null)` | — | như trên; validator trả `void` nên hợp lệ là `pass()` rỗng | `staffGate` | [CODE] |
@@ -431,8 +431,8 @@ cho chuyến sau ngày bảo trì dự kiến), **không** phải đồng hồ t
 
 | Nguyên nhân | Ném ở | Loại | Quay về đâu |
 |---|---|---|---|
-| Bất kỳ luật nào khi **tạo** | `TS:1195-1459` | `IllegalArgumentException` | `ATM:202-204` "Lỗi: …" → form Tạo trống |
-| Bất kỳ luật nào khi **sửa** | như trên | như trên | `ATM:511-513` "Lỗi: …" → form Sửa nạp lại từ DB. Bước sửa là transaction 1; chưa chạm bước đổi trạng thái (Bài 05 §5) |
+| Bất kỳ luật nào khi **tạo** | `TS:1195-1459` | `IllegalArgumentException` | `ATM:221-223` "Lỗi: …" → form Tạo trống |
+| Bất kỳ luật nào khi **sửa** | như trên | như trên | `ATM:530-532` "Lỗi: …" → form Sửa nạp lại từ DB. Bước sửa là transaction 1; chưa chạm bước đổi trạng thái (Bài 05 §5) |
 | Bất kỳ luật nào khi **xác nhận AUTO** | như trên | như trên | `ATC:151-153` gộp chung `catch (Exception)`: "Lỗi xác nhận: …" → `/approve/{id}` |
 | Chuyến AUTO chưa có xe / tài xế | `TS:1009-1015` — kiểm **trước** validator | `IllegalStateException` | `ATC:145-150` "⛔ …" → `/admin/trips/pending` |
 | Dry-run được gọi với `bus = null` | `TS:1196` (`bus.getStatus()`) | `NullPointerException` | **không** bắt — lỗi kỹ thuật bay ra, có test chốt (§9.4) |
@@ -466,7 +466,7 @@ cho chuyến sau ngày bảo trì dự kiến), **không** phải đồng hồ t
   `isBusBusy`, `isDriverBusyInWindow`, `getDrivingHoursForDate`, `driverShareHours` (Bài 07).
 - **Dropdown màn Duyệt / Sửa** — `getAvailableBusesForTrip`, `…DriversForTrip`, `…AssistantsForTrip`
   (`TS:1576-1658`), có `excludeTripId = tripId`. Màn Sửa **cưỡng bức thêm** xe đang gán vào danh sách
-  dù nó không còn hợp lệ (`ATM:295-299`) — để Admin thấy mình đang dùng xe nào. Từ 🟣#3 (2026-12-18) ô người của màn Sửa cũng dùng hai danh sách này, cộng người đang giữ đúng vai đó (`withAssigned`, `ATM:308-312`); trước đó nó đổ mọi hồ sơ tài xế, kể cả người bị khoá. Từ lỗi #47 (2026-12-23) danh sách xe bỏ xe ít chỗ hơn số vé đã bán.
+  dù nó không còn hợp lệ (`ATM:314-318`) — để Admin thấy mình đang dùng xe nào. Từ 🟣#3 (2026-12-18) ô người của màn Sửa cũng dùng hai danh sách này, cộng người đang giữ đúng vai đó (`withAssigned`, `ATM:327-331`); trước đó nó đổ mọi hồ sơ tài xế, kể cả người bị khoá. Từ lỗi #47 (2026-12-23) danh sách xe bỏ xe ít chỗ hơn số vé đã bán.
 - **AI tự phân công** — `@Scheduled` → `createExtraTrip()` → `autoAssignResources()` →
   `findBestAvailableBus()` `TS:308-332` (xe `READY`, không bận, không chạm ngưỡng bảo dưỡng; đúng loại
   tuyến xếp trước, rồi ít km nhất) và `findBestAvailableDriver()` `:472-523` (ưu tiên bằng còn hạn
@@ -500,8 +500,8 @@ mời rồi bị từ chối lúc lưu.
 | Tài xế ≤ 8h/ngày | dropdown dùng `driverShareHours()` — phần chia ở **số người tối thiểu** (`TS:1811-1814`); AI chia cho số người nó định gán | `TS:1409-1414`, `:1433-1438` | Giữ — lỗi #12 đã sửa; test quét 9 thời lượng × 6 mức nhân sự |
 | Phụ xe **không** chịu luật 8h | danh sách phụ xe riêng, không lọc giờ (`TS:1642-1658`, `:1768-1778`) | validator không kiểm giờ phụ xe | Giữ — lỗi #13 đã sửa (trước đó mời **hẹp** hơn) |
 | Xe / người đang ở bến xuất phát, và chuyến kế tiếp đi từ bến tới (QĐ-23, CT5b) | AI **lọc cứng** (`TS:327`, `:499`; luật `LocationRule.fits`); dropdown Duyệt/Sửa/Tạo **mời tất cả**, đúng bến xếp đầu (`TS:1597`, `:1628`, `:1656`), người/xe khác kèm "⚠ đang ở …" | **Không có** — cố ý (CM-5 cách B) | Giữ — dropdown mời đúng bằng validator, AI hẹp hơn |
-| Giờ đến bắt buộc, ghế ≥ 1, giá ≥ 0 | `required`/`min` của HTML | `validateTripInput` (`TS:3231`), gọi ở cả Tạo lẫn Sửa | Lỗi #28 — đã sửa 2026-12-18 (§9.3) |
-| Giờ khởi hành không ở quá khứ (chỉ lối Tạo) | ô giờ có `min` = phút kế tiếp | `createTripFromForm` (`TS:3215`); form Sửa **không** chặn | Ruling 2026-12-18, đã làm cùng #28 |
+| Giờ đến bắt buộc, ghế ≥ 1, giá ≥ 0 | `required`/`min` của HTML | `validateTripInput` (`TS:3241`), gọi ở cả Tạo lẫn Sửa | Lỗi #28 — đã sửa 2026-12-18 (§9.3) |
+| Giờ khởi hành không ở quá khứ (chỉ lối Tạo) | ô giờ có `min` = phút kế tiếp | `createTripFromForm` (`TS:3225`); form Sửa **không** chặn | Ruling 2026-12-18, đã làm cùng #28 |
 
 ### 6.2. Bảng "thay đổi gì trong DB"
 
@@ -668,7 +668,7 @@ màn Duyệt đánh ★ cho xe mà #22 chắc chắn từ chối, vì số ghế
    validator của chính chuyến đó lấy `departure + 5h` nên nó lưu được. Sổ lỗi tái hiện bằng POST tự
    chế: hai chuyến cùng xe, cùng tài xế, cùng giờ, đều lưu được; thêm cả `totalSeats = -5`, giá `-1`,
    `ticketsSold = 999`. Bán kính trên DB thật hôm nay **0** — form thật không sinh ra được. Nay
-   `validateTripInput` (`TS:3231`) kiểm giờ, ghế, giá ở service cho cả Tạo lẫn Sửa, và controller ghim số vé, mốc
+   `validateTripInput` (`TS:3241`) kiểm giờ, ghế, giá ở service cho cả Tạo lẫn Sửa, và controller ghim số vé, mốc
    mở bán của chuyến mới; ba câu JPQL vẫn như cũ, nhưng không còn chuyến giờ đến `NULL` nào lọt vào.
 2. **Lỗi #30 (đã sửa 2026-12-18) — API form Tạo mời xe sẽ bị từ chối.** Lọc km tại giờ đi, không cộng
    km tuyến, với lý do "chưa biết tuyến" — sai, vì JS buộc chọn tuyến trước và gửi `routeId` (từ CT5b).
@@ -676,7 +676,7 @@ màn Duyệt đánh ★ cho xe mà #22 chắc chắn từ chối, vì số ghế
    của tuyến, đúng luật validator.
 3. **"Cần ruling": giờ khởi hành trong quá khứ vẫn tạo / duyệt được** — không lối nào kiểm
    `departureTime > now` (chỉ job AI có cổng này). **Ruling 2026-12-18:** chặn ở lối Tạo
-   (`createTripFromForm`, `TS:3215`), không chặn ở form Sửa — chuyến đang bán bị trễ vẫn phải đổi được xe. Luật
+   (`createTripFromForm`, `TS:3225`), không chặn ở form Sửa — chuyến đang bán bị trễ vẫn phải đổi được xe. Luật
    không nằm trong `createManualTrip` vì lịch thường lệ cũng lưu qua đó và đã tự bỏ khung đã qua theo giờ lúc bắt
    đầu chạy. Lối Duyệt vẫn như cũ.
 4. **Kênh cảnh báo luôn `null`.** `validateBusForTrip` trả `String` warning nhưng không nhánh nào trả
@@ -900,7 +900,7 @@ sửa được), pre-check trạng thái (không đổi) → chép giờ mới v
 `validateStaffForTrip(trip, 70)`: cửa sổ người = `[đi − 30', đến mới + 30']`. Chuyến #71 khởi hành **20
 phút** sau giờ đến mới ⇒ nằm trong 30 phút đệm ⇒ `existsOverlappingTripForDriver(Em, …, excludeTripId =
 70)` trả `true` (chuyến #71 khác 70 nên không bị loại) ⇒ ném *"Tài xế chính Em đang bận ở chuyến khác!"*
-→ rollback → `catch (Exception)` `ATM:511-513` → flash "Lỗi: Tài xế chính Em đang bận ở chuyến khác!" →
+→ rollback → `catch (Exception)` `ATM:530-532` → flash "Lỗi: Tài xế chính Em đang bận ở chuyến khác!" →
 `redirect:/admin/trip-management/trips/edit/70` → form sửa nạp lại **từ DB** với giờ đến cũ.
 
 **Câu đọc code**

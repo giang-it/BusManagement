@@ -71,7 +71,7 @@ COMPLETED, CANCELLED → (terminal, không chuyển đi đâu nữa)
 - `deleteBus()`: **chặn cứng** xóa nếu xe đã từng gắn với bất kỳ trip nào (`existsByBusId`) — gợi ý đổi sang `REPAIRING` thay vì xóa.
 - **Loại xe bắt buộc (lỗi #46, 2026-12-23):** `validate()` gọi `requireBusType()`, áp cho cả tạo lẫn sửa. Ô loại xe trên form không dùng `th:field` (nó làm trình duyệt chọn sẵn loại đầu danh sách), cùng khuôn ô Bến nhà.
 - **Bến nhà (QĐ-23, CT5a, 2026-11-17):** `Bus.homeStation` (cột `home_station_id`) bắt buộc. Form có ô `required`; `validate()` gọi `requireHomeStation()`, nên áp cho cả tạo lẫn sửa; `updateBus()` chép trường này như mọi trường khác. Danh sách bến cho form đến từ `@ModelAttribute("stations")` của `AdminBusController` (tiêm `StationService`). Vị trí của xe tính bằng `domain/LocationRule`. Từ CT5b (2026-11-17) gắn vào việc chọn xe — xem §7.6, §7.7. Tài xế có trường giống hệt (`Driver.homeStation`, `DriverService.requireHomeStation()`; lối tạo kiểm trước mọi lần ghi).
-- **Ngày bảo trì dự kiến (route pairs CT7d, CM-25 cách M1, 2026-11-23):** `Bus.plannedMaintenanceDate` (cột `planned_maintenance_date`, cho phép null). Chỉ Lịch thường lệ đặt (§20.4b); danh sách xe và form sửa chỉ hiển thị. `updateBus()` thấy km lần bảo trì cuối **tăng** (Admin ghi nhận bảo trì) thì tự xoá (`recordMaintenance`, cuối lớp); giữ nguyên hay giảm (sửa lỗi gõ) thì giữ. `saveBus()` luôn để trống — POST tự chế không đặt được. Ngày đã qua mà chưa ghi nhận thì hết tác dụng (`Bus.hasPlannedMaintenance(today)`). Mốc 90% nay có một định nghĩa dùng chung: `Bus.reachesNearMaintenance(km)`; `isNearMaintenance` gọi nó với km thật.
+- **Ngày bảo trì dự kiến (route pairs CT7d, CM-25 cách M1, 2026-11-23):** `Bus.plannedMaintenanceDate` (cột `planned_maintenance_date`, cho phép null). Chỉ Lịch thường lệ đặt (§20.4b); danh sách xe và form sửa chỉ hiển thị. `updateBus()` thấy km lần bảo trì cuối **tăng** (Admin ghi nhận bảo trì) thì tự xoá (`recordMaintenance`, cuối lớp); giữ nguyên hay giảm (sửa lỗi gõ) thì giữ. `saveBus()` luôn để trống — POST tự chế không đặt được. Ngày đã qua mà chưa ghi nhận thì hết tác dụng (`Bus.hasPlannedMaintenance(today)`). **Nhiều ngày cho một xe (LD-5, 2026-12-25):** cột cũ giữ ngày **gần nhất**, các ngày sau ở bảng `bus_later_maintenance_dates` (`Bus.laterMaintenanceDates`); đọc, ghi qua `allPlannedMaintenanceDays()`, `activeMaintenanceDays(today)`, `addPlannedMaintenance`, `dropPlannedMaintenanceThrough`, `clearPlannedMaintenance`. Ghi nhận bảo trì bỏ các ngày đã qua; ngày sắp tới gần nhất chỉ bỏ khi km còn lại cộng các chuyến đã xếp tới ngày kế tiếp vẫn dưới 90%. Mốc 90% nay có một định nghĩa dùng chung: `Bus.reachesNearMaintenance(km)`; `isNearMaintenance` gọi nó với km thật.
 
 **Lưu ý kiến trúc:** `AdminController` (`/admin`) chỉ có `GET /users/new` + `POST /users/save` gọi `AdminService.createNewUser()`. **Không có route tạo xe song song** — `BusService` là lối ghi `buses` duy nhất từ giao diện (ngoài `DataInitializer`/`HistoricalDataBackfill` là seeder). *(Câu cũ ở đây mô tả `/buses/new`, `/buses/save` và `AdminService.createNewBus()` — không có thứ nào tồn tại trong mã nguồn; đã sửa 2026-08-05 khi rà lối ghi cho bản sửa #16.)*
 
@@ -334,15 +334,15 @@ Hai hàm `...Assistants...` áp **ba** điều kiện đầu trừ trần 8h —
 | `admin/incident/incident-list.html`, `admin/incident/incident-form.html` | Ghi nhận sự cố |
 | `admin/dispatch-board.html` | Bảng điều phối: quá giờ / đang chạy / sắp khởi hành 48h |
 | `admin/user-form.html` | Tạo user |
-| `admin/trip-list.html` | Danh sách + filter trip theo status, cửa sổ 7/30/90 ngày cho chuyến đã kết thúc (mục 6.1) |
+| `admin/trip-list.html` | Danh sách + filter trip theo status, cửa sổ 7/30/90 ngày cho chuyến đã kết thúc (mục 6.1); chuyến đang mở bán hiện 7 ngày tới, chọn được 30 ngày hay tất cả (LD-10) |
 | `admin/trip-create-form.html` | Form tạo trip thủ công (wizard, có gọi REST API `available-resources`) |
 | `admin/trip-edit-form.html` | Form sửa trip, hiển thị sẵn coDrivers đã lưu |
 | `admin/pending-trips.html` | Danh sách trip chờ duyệt, phân loại auto-assigned vs cần thủ công |
 | `admin/approve-form.html` | Form duyệt trip (2 mode: auto-confirm 1-click hoặc chọn thủ công) |
 | `admin/suggestions.html` | Tồn tại trong templates nhưng **không controller nào trả về nó** (grep `"suggestions"` trong `src/main/java` không có kết quả, kiểm 2026-10-23) — template chết |
-| `admin/dashboard-analytics.html` | Dashboard & Analytics (xem mục 14): dải KPI vận hành cố định + 6 tab Strategic Analytics (Fleet/Trips/Routes/Drivers/Occupancy/AI), 7 chart Chart.js; tab "Lấp đầy" có lối vào Dự báo, Đề xuất tăng cường, What-if |
+| `admin/dashboard-analytics.html` | Dashboard & Analytics (xem mục 14): dải KPI vận hành cố định + 6 tab Strategic Analytics (Fleet/Trips/Routes/Drivers/Demand/AI), 6 chart Chart.js; tab "Nhu cầu" (trước là "Lấp đầy", LD-8) có số chuyến đã bán quá 90% ghế và lối vào Dự báo, Đề xuất tăng cường, What-if |
 | `admin/driver-recommendation.html` | Đề xuất tài xế (mục 15) |
-| `admin/demand-forecast.html` | Dự báo nhu cầu (mục 16): bảng 7 ngày, biểu đồ 35 ngày, hệ số lễ, tự chấm điểm (Chart.js) |
+| `admin/demand-forecast.html` | Dự báo nhu cầu (mục 16): bảng 45 ngày xem từng tuần, biểu đồ 90 ngày, hệ số lễ, tự chấm điểm (Chart.js) |
 | `admin/vehicle-replacement.html` | Đề xuất thay xe (mục 17) |
 | `admin/recommendation.html` | Đề xuất tăng cường (mục 18): mỗi chuyến thêm một thẻ |
 | `admin/cost-parameters.html` | Tham số chi phí (nhiên liệu/km, lương/giờ) dùng cho mục 18, 19 |
@@ -386,7 +386,7 @@ Hai hàm `...Assistants...` áp **ba** điều kiện đầu trừ trần 8h —
 - Cơ chế phát hiện chuyến "hot" (occupancy >90%) với 3 cổng thời gian chống tạo trùng/tạo quá sớm/tạo theo spike ảo.
 - Soft-delete Trip với rule theo từng status.
 - REST API hỗ trợ form tạo trip lọc tài nguyên rảnh theo thời gian thực.
-- Dashboard & Analytics (đọc-only, xem mục 14): Operational KPIs (Pending Approvals, Upcoming Trips, Active Trips, Maintenance Alerts, AI Suggestions, Available Resources) + Strategic Analytics theo 6 tab (Fleet/Trips/Routes/Drivers/Occupancy/AI), biểu đồ Chart.js. Không thêm entity/cột DB nào; không đổi business rule nào ngoài 1 method public wrapper tái sử dụng `TripService.getDrivingHoursForDate()`.
+- Dashboard & Analytics (đọc-only, xem mục 14): Operational KPIs (Pending Approvals, Upcoming Trips, Active Trips, Maintenance Alerts, AI Suggestions, Available Resources) + Strategic Analytics theo 6 tab (Fleet/Trips/Routes/Drivers/Demand/AI — tab Demand trước 2026-12-25 là Occupancy, LD-8), biểu đồ Chart.js. Không thêm entity/cột DB nào; không đổi business rule nào ngoài 1 method public wrapper tái sử dụng `TripService.getDrivingHoursForDate()`.
 - **CRUD Tài xế** (Phase 1) — `DriverService`/`AdminDriverController`. Một form gộp tạo **cả `User` lẫn `Driver`** (role ép `ROLE_DRIVER`), vì `Driver` dùng `@MapsId` nên không thể tồn tại thiếu `User`. Guard: không cho vô hiệu hóa hoặc xóa tài xế đang còn chuyến chưa kết thúc. Hai trường `monthlyRestDays` và `totalDrivingHours24h` cố ý **không** đưa lên form: `monthlyRestDays` không được đọc ở bất kỳ đâu trong code (quy tắc "nghỉ đủ 2 ngày/tháng" của spec gốc chưa từng được cài), nên một ô nhập được sẽ ngụ ý một tác dụng không tồn tại; còn `totalDrivingHours24h` thì **có** tác dụng thật (`getDrivingHoursForDate()` cộng nó vào tổng giờ trong ngày) nhưng được ghi rõ trong `TripService` là dữ liệu mock seed, sau này sẽ do IoT/GPS bơm vào — nên cũng không phải trường cho Admin sửa.
 - **CRUD Tuyến đường** (Phase 1) — `RouteService`/`AdminRouteController`, có trình sửa nhiều điểm dừng động; `stopOrder` được đánh lại 1..n theo thứ tự gửi lên. Sửa điểm dừng là **xóa rồi dựng lại** chứ không update, vì PK của `RouteStation` là cặp `(routeId, stationId)` — đổi trạm nghĩa là đổi khóa chính. Chặn xóa tuyến đang có chuyến; chặn một tuyến đi qua cùng một trạm hai lần (giới hạn mô hình, không phải lựa chọn nghiệp vụ).
  *(2026-09-19, lỗi #21: `saveRoute()` — một upsert chọn nhánh theo `route.getId()` — được tách thành `createRoute(route, stationIds)` (từ chối entity đã có id, tripwire khuôn `saveBus()`) và `updateRoute(id, form, stationIds)` (nạp bản ghi theo id từ URL, chép `distanceKm`/`estimatedDuration`/`suitableBusType`, rồi xoá-dựng-lại lộ trình như trước). Merge nguyên object form không còn — nên cột form không gửi cũng không còn bị ghi đè thành NULL.)*
@@ -397,7 +397,7 @@ Hai hàm `...Assistants...` áp **ba** điều kiện đầu trừ trần 8h —
 - **API kiểm tra nghiệp vụ dạng dry-run** (Phase 3) — `ValidationResult` + `TripService.validateBusForTripDryRun()` / `validateStaffForTripDryRun()`: bọc `try`/`catch` quanh **chính hai validator sẵn có** (mục 6.7), trả về kết quả đạt/không đạt thay vì ném exception. Hai validator gốc và cả 4 nơi gọi kiểu ném exception **không bị sửa một dòng nào**. Chỉ bắt `IllegalArgumentException` — loại mà validator dùng để báo vi phạm nghiệp vụ; lỗi kỹ thuật (NPE, lỗi truy cập dữ liệu…) vẫn được ném lên chứ không bị biến thành "tài nguyên không hợp lệ". Giữ nguyên fail-fast nên mỗi kết quả chỉ mang **một** lý do — quy tắc đầu tiên bị vi phạm. Không có UI: đây là API để Decision Support (Phase 7) gọi.
 - **Bộ sinh dữ liệu lịch sử** (Phase 5; viết lại ở GĐ2 của đợt thiết kế lại dự báo, 2026-10-21) — `HistoricalDataBackfill` + `HistorySimulation`, `@Profile("backfill")`: mô phỏng **nhu cầu** của từng khung từ 01/01/2023 tới hôm qua rồi cắt theo số ghế mà một "nhà xe quá khứ" thật sự chạy (vé = min(nhu cầu, ghế)), làm đầu vào cho Dự báo nhu cầu, vì dữ liệu vận hành thật không tích lũy kịp trong thời gian làm đồ án. Tất định theo từng ngày (mốc cố định, không phụ thuộc ngày chạy); chạy lại bỏ qua cả ngày đã có, không nhân đôi, không cần cột đánh dấu nào vào `Trip`; từ chối chạy khi DB còn dữ liệu của bộ sinh cũ. Chuyến có sẵn trong DB chưa hủy giữ xe, tài xế, phụ xe và tài xế phụ của nó trong mọi ngày nó chạm tới (GĐ3, lỗi #33, `TripRepository.findResourceUseBetween`); bằng lái còn hạn vào ngày chạy (xem `setup_guide.md` §4.3). **Từ CT3 của đợt cặp tuyến (2026-11-17, QĐ-21; có trên DB thật từ CT4 cùng ngày: 26.670 chuyến tới 16/11/2026, còn lịch sử GĐ3 được lưu trữ dạng xoá mềm, mở lại được):** chỉ sinh các tuyến trong `backfill.route-ids` (3 cặp quanh Miền Đông), hai chiều một cặp chung mức khách, khách về sau lễ = r × khách đi; bỏ luật "mỗi xe, mỗi tài xế một chuyến/ngày" — xe và tài xế chạy vòng qua `HistoricalDataBackfill.Dispatcher`: chuyến sau đi từ bến chuyến trước tới (lúc đầu ở bến nhà), xe nghỉ ≥ 1 giờ, tài xế nghỉ ≥ 30 phút và lái ≤ 8 giờ mỗi ngày lịch (luật vị trí `LocationRule`); chuyến tăng cường "về ngay"; chạy bổ sung đọc lại vị trí từ DB. Km của chuyến hoàn thành được cộng vào **cả** `odometer` **lẫn** `lastMaintenanceOdometer`, nên `kmSinceLastMaintenance` — và do đó mọi quy tắc bảo dưỡng — không đổi.
 - **Đề xuất tài xế khả dụng** (Phase 4, đọc-only, xem mục 15) — deliverable trụ cột 2 đầu tiên: ai còn hạn mức giờ lái trong một ngày Admin chọn, lọc theo đúng ràng buộc mà `validateStaffForTrip()` sẽ áp.
-- **Dự báo nhu cầu** (Phase 6, đọc-only, xem mục 16; viết lại ở GĐ5 của đợt thiết kế lại dự báo) — module duy nhất có tính dự đoán: số khách muốn đi của từng tuyến × khung giờ, 7 ngày cho thẻ và 35 ngày xem trước, kèm tự chấm điểm trên số vé thật.
+- **Dự báo nhu cầu** (Phase 6, đọc-only, xem mục 16; viết lại ở GĐ5 của đợt thiết kế lại dự báo) — module duy nhất có tính dự đoán: số khách muốn đi của từng tuyến × khung giờ, 45 ngày cho thẻ và 90 ngày xem trước, kèm tự chấm điểm trên số vé thật.
 - **Đề xuất thay thế phương tiện** (Phase 7 bước 1, đọc-only, xem mục 17) — xếp hạng cả đội xe theo km trọn đời và tần suất sự cố. Đây cũng là **đường đọc đầu tiên** của dữ liệu sự cố: trước đó `incidents` chỉ được ghi vào chứ chưa nuôi quyết định nào.
 - **Đề xuất tăng cường** (Phase 7 bước 2–3, đọc-only, xem mục 18; chuyển sang đơn vị nhu cầu ở GĐ6) — người điều phối ghép Dự báo + Chọn tài nguyên + Cổng ràng buộc: mỗi chuyến thêm mà khung dự báo đông cần là một thẻ, kèm xe, tài xế, số khách tràn nó chở được, doanh thu, chi phí và lợi nhuận. Xe + tài xế được giữ chỗ giữa các thẻ. Tính lại mỗi lần xem, không tạo chuyến. Có `AvailabilityContext` nạp lịch một lần để chọn tài nguyên trên bộ nhớ (~19× nhanh hơn) mà luật vẫn nằm nguyên trong `TripService`.
 - **Mô phỏng kịch bản (What-if)** (Phase 8, đọc-only, xem mục 19) — thêm/bớt xe, tài xế, đổi nhu cầu hay chi phí thì phục vụ được bao nhiêu chuyến thêm cần thiết, với chi phí và lãi bao nhiêu. Số học tổng hợp, không chạy lại engine phân công.
@@ -424,7 +424,7 @@ Bổ sung sau khi hệ thống AI Scheduling đã ổn định. Toàn bộ modul
 ### 14.1. Cấu trúc
 - **Controller:** `DashboardController` (`/admin/analytics`) — duy nhất 1 `GET`, gọi `dashboardService.getOverview()`, render `admin/dashboard-analytics.html`. Tách riêng khỏi `AdminController` (vốn chỉ là trang chủ/shortcut đơn giản), theo đúng quy ước 1 controller/1 mối quan tâm đã có trong package `controller.admin`.
 - **Service:** `DashboardService` — `@Transactional(readOnly = true)`, constructor-inject `TripRepository`, `BusRepository`, `DriverRepository`, `RouteRepository`, và `TripService` (chỉ để tái sử dụng `getDrivingHoursForDate()`).
-- **DTO package mới:** `giang.com.BusManagement.dto` (14 class) — `DashboardOverviewDto` là view-model gốc, gồm `OperationalKpisDto` (dải KPI cố định) và `StrategicAnalyticsDto` (nội dung 6 tab: `FleetStatsDto`, `TripStatsDto`, `RouteStatsDto`, `DriverStatsDto`, `OccupancyStatsDto`, `AiStatsDto`), cộng các DTO phụ trợ (`TripPreviewDto`, `BusAlertDto`, `RoutePerformanceDto`, `DriverWorkloadDto`, `ChartSeriesDto` dùng chung cho mọi chart).
+- **DTO package mới:** `giang.com.BusManagement.dto` (14 class) — `DashboardOverviewDto` là view-model gốc, gồm `OperationalKpisDto` (dải KPI cố định) và `StrategicAnalyticsDto` (nội dung 6 tab: `FleetStatsDto`, `TripStatsDto`, `RouteStatsDto`, `DriverStatsDto`, `AiStatsDto`, và số `hotTripsCount`; `OccupancyStatsDto` đã xoá ở LD-8), cộng các DTO phụ trợ (`TripPreviewDto`, `BusAlertDto`, `RoutePerformanceDto`, `DriverWorkloadDto`, `ChartSeriesDto` dùng chung cho mọi chart).
 
 ### 14.2. Operational KPIs (luôn hiển thị, không nằm trong tab)
 - **Pending Approvals** (tổng + số AI đã auto-assign vs cần thủ công) — tái sử dụng `TripService.getPendingTrips()`.
@@ -497,7 +497,7 @@ Sắp xếp **tăng dần** theo số giờ đã phân công (rảnh nhất lên
 Thành phần **AI Prediction**, và là module **duy nhất có tính dự đoán** trong hệ thống — mọi module khác đều báo cáo chuyện đã xảy ra. Chỉ đọc. Viết lại ở GĐ5 của đợt thiết kế lại dự báo (2026-10-22, QĐ-16 trong `forecast_decisions.md`); mô hình cũ (tỉ lệ lấp đầy, hồi quy tuyến tính) không còn trong code.
 
 ### 16.1. Cấu trúc
-- **Controller:** `ForecastController` — 1 `GET`, không tham số, gọi `buildForecastPage()`. Chỉ inject Service. Từ CT7 (route pairs) inject thêm `PairPlanService` để đưa bảng 7 ngày **gom theo cặp tuyến** vào Model (`pairGroups`: hai chiều liền nhau, chiều rời bến nhà trước; cặp có đỉnh cao nhất lên trước; tuyến không có cặp ở cuối). Chỉ đổi thứ tự hiển thị.
+- **Controller:** `ForecastController` — 1 `GET`, không tham số, gọi `buildForecastPage()`. Chỉ inject Service. Từ CT7 (route pairs) inject thêm `PairPlanService` để đưa bảng 45 ngày **gom theo cặp tuyến** vào Model (`pairGroups`: hai chiều liền nhau, chiều rời bến nhà trước; cặp có đỉnh cao nhất lên trước; tuyến không có cặp ở cuối). Chỉ đổi thứ tự hiển thị.
 - **Service:** `ForecastService` — `@Transactional(readOnly = true)`, inject `TripRepository`, `RouteRepository`, `BusRepository`.
   - Hai cửa công khai: `buildForecast()` cho Recommendation, What-if và phần chính của màn; `buildForecastPage()` thêm phần tự chấm điểm, chỉ màn Dự báo dùng.
   - Hai hàm tĩnh package-private dùng chung cho hai màn kia: `tripsNeeded()` (số chuyến cần) và `extraTripPassengers()` (số khách một chuyến thêm chở được, mục 18.4).
@@ -530,14 +530,14 @@ Hồi quy Poisson theo lịch, khớp chung mọi chuỗi (QĐ-1, QĐ-3):
 - **EM 5 vòng:** khung bán hết chỉ cho biết "nhu cầu ≥ số ghế"; bước E thay số vé bằng E[nhu cầu | nhu cầu ≥ ghế] theo phân phối nhị thức âm;
 - nhân hệ số chỉnh mức = Σ thực tế / Σ mô hình trên 28 ngày không lễ gần nhất.
 
-Ngày gốc là ngày cuối có dữ liệu. Dự báo bắt đầu từ ngày mai: 7 ngày cho thẻ (QĐ-5) và 35 ngày xem trước. Dự báo không vượt quá lịch ngày lễ (31/12/2032); quá thì màn hình cảnh báo.
+Ngày gốc là ngày cuối có dữ liệu. Dự báo bắt đầu từ ngày mai: 45 ngày cho thẻ, What-if, Kế hoạch cặp tuyến và vòng dự báo (`FORECAST_HORIZON_DAYS`, LD-2), 90 ngày xem trước (`PREVIEW_DAYS`, LD-3); trước 2026-12-25 là 7 và 35 (QĐ-5). Bảng dựng đủ 45 cột, mỗi lúc hiện một tuần. Dự báo không vượt quá lịch ngày lễ (31/12/2032); quá thì màn hình cảnh báo.
 
 ### 16.5. Tự chấm điểm (chỉ màn Dự báo)
-- **Cách làm:** lùi về 8 ngày gốc, mỗi tuần một ngày, trong 8 tuần cuối. Ở mỗi ngày gốc, mô hình chỉ học dữ liệu **cắt tại** ngày đó, rồi dự báo 7 ngày sau.
+- **Cách làm:** lùi về 8 ngày gốc, mỗi tuần một ngày, trong 8 tuần cuối. Ở mỗi ngày gốc, mô hình chỉ học dữ liệu **cắt tại** ngày đó, rồi dự báo 7 ngày sau (`SCORING_DAYS`, giữ nguyên khi tầm lên lịch đổi — LD-4).
 - **Mốc đối chứng SN4 sạch:** trung bình 4 ngày cùng thứ gần nhất, bỏ ngày lễ.
 - **Chỉ chấm trên cái app thấy được:** WAPE của min(dự báo; số ghế đã chạy) so với số vé thật, vì khung bán hết chỉ cho biết "nhu cầu ≥ số ghế". So thẳng nhu cầu với số vé sẽ phạt mô hình đúng lúc nó đúng. Ví dụ Tết: dự báo 54 khách, xe 22 chỗ bán hết 22 vé.
 - **Kèm thước đo quyết định:** % khung bán hết được báo trước; cờ tăng cường bắt được và báo đúng, so với các khung có số vé > 90% ghế xe chuẩn.
-- **Khối "Tết vừa qua":** học tới Chủ nhật gần nhất cách Tết ít nhất 3 tuần, dự báo 35 ngày, chấm cùng cách; có biểu đồ theo từng chuỗi.
+- **Khối "Tết vừa qua":** học tới Chủ nhật gần nhất cách Tết ít nhất 3 tuần, dự báo 35 ngày (`TET_BLOCK_DAYS`), chấm cùng cách; có biểu đồ theo từng chuỗi.
 - **Kết quả trên DB thật ngày 2026-10-22:**
   - 8 tuần cuối: sai số số vé 16,06%, SN4 sạch 17,54%;
   - Tết 2026: 19,83%, SN4 sạch 35,92%.
@@ -553,7 +553,7 @@ Ngày gốc là ngày cuối có dữ liệu. Dự báo bắt đầu từ ngày 
 - Bộ dữ liệu **cũ dần** nếu không chạy bổ sung; trang hiển thị nó đã cũ bao nhiêu ngày.
 - Đây là **thống kê, không phải máy học**: hồi quy Poisson viết tay bằng Java, không thêm thư viện (Non-Goal §4).
 - Chỉ dự báo theo tuyến × khung giờ; không có chiều theo trạm, loại xe hay độ nhạy giá.
-- Lịch ngày lễ chỉ phủ tới **31/12/2032**; dự báo dừng ở đó và màn hình cảnh báo khi 35 ngày xem trước chạm mốc này.
+- Lịch ngày lễ chỉ phủ tới **31/12/2032**; dự báo dừng ở đó và màn hình cảnh báo khi 90 ngày xem trước chạm mốc này.
 - **So với LightGBM và Prophet** (chỉ bằng Python, ngoài app — `forecast_discussion.md` §17): trên dữ liệu của app mô hình tốt hơn cả hai ở mọi tầm và mọi dịp Tết, vì chỉ nó xử lý khung bán hết; trên dữ liệu thật Hồng Kông, LightGBM tốt hơn ở ngày thường và ở Tết thứ ba. Phải nói đủ cả hai vế.
 
 ---
@@ -738,7 +738,7 @@ Quyết định: QĐ-20, QĐ-22, CM-4, CM-6, CM-14, CM-17…CM-22 (`route_pairs_
 ### 20.1. Thành phần
 - `domain/RegularTimetable`: `DEPARTURE_HOURS = [6, 12, 18]`, `DEFAULT_ROUTE_IDS = "2,12,5,13,10,11"`, `ROUTE_IDS_PROPERTY` (khoá `backfill.route-ids`). Bộ sinh lịch sử dùng lại cả hai (`HistorySimulation.DEPARTURE_HOURS`, `HistoricalDataBackfill.routeIds`) — một nguồn cho lịch sử và lịch thật (CM-4).
 - `RouteService.reverseRoutesOf(route, routes)` (static, không đọc DB): tuyến đi từ bến đến của route về bến đi của nó, suy từ trạm dừng (CM-6).
-- `service/RegularTimetableService`: `overview()` (trang), `generate(from, days)` (nút "Tạo lịch") và `generateWaiting(from, days)` (bước lịch của job đêm) — một transaction mỗi lần, một lần một lúc (§20.3, lỗi #42).
+- `service/RegularTimetableService`: `overview()` (trang), `generate(from, days)` (nút "Tạo lịch") và `generateWaiting(from, days)` (bước lịch của job đêm) — một transaction mỗi lần, một lần một lúc (§20.3, lỗi #42); `unplannedDays(from, days)`: các ngày chưa có chuyến chính nào, để job đêm xếp bù từng ngày cùng `ForecastLoopService.addLoops(now, lastDay)` (LD-11).
 - `TripService`, mục "LỊCH THƯỜNG LỆ": `buildTimetableContext`, `assignRegularTrip` (= `autoAssignResources(trip, ctx)`), `reserveRegularTrip`, `travelingFlagExplained` (dùng chung với `validateBusForTrip`); mục cuối "BẢO TRÌ TRONG LỊCH" (CT7d): `planDueMaintenance`, luật R1–R5.
 - `dto/MaintenancePlanDto` (CT7d): một ngày bảo trì dự kiến của một xe, cho kết quả lần bấm và danh sách trên trang.
 - `TripRepository.findMainTripDeparturesBetween(routeIds, from, to)`: (tuyến, giờ đi) của mọi chuyến **không** tăng cường, mọi trạng thái.
@@ -751,7 +751,7 @@ Quyết định: QĐ-20, QĐ-22, CM-4, CM-6, CM-14, CM-17…CM-22 (`route_pairs_
 - Tuyến bị loại hiện trên trang kèm lý do.
 
 ### 20.3. `generate(from, days)`
-- Đầu vào: `from` ≥ hôm nay; `1 ≤ days ≤ MAX_DAYS (14)`; mặc định 7 (= `ForecastService.FORECAST_HORIZON_DAYS`). Sai → `IllegalArgumentException`, controller hiện flash "Lỗi: …".
+- Đầu vào: `from` ≥ hôm nay; `1 ≤ days ≤ MAX_DAYS (46 = hôm nay cộng 45 ngày)`; mặc định 45 (= `ForecastService.FORECAST_HORIZON_DAYS`); trước LD-1 là 14 và 7. Sai → `IllegalArgumentException`, controller hiện flash "Lỗi: …".
 - Mọi khung (tuyến × ngày × giờ) xếp theo giờ đi, cùng giờ thì theo id tuyến (CM-19). Mỗi khung:
   1. đã qua giờ → bỏ qua (`skippedPast`);
   2. đã có chuyến chính — không tăng cường, cùng tuyến, cùng ngày, cùng giờ (06:xx), mọi trạng thái kể cả `CANCELLED` → bỏ qua (`skippedExisting`, CM-18);
@@ -772,8 +772,8 @@ Quyết định: QĐ-20, QĐ-22, CM-4, CM-6, CM-14, CM-17…CM-22 (`route_pairs_
 - Km đã cam kết: tổng `route.distanceKm` của các chuyến `PENDING_APPROVAL`/`ACTIVE`/`DEPARTED` của xe, cộng thêm mỗi chuyến vừa xếp (`reserve`). `findBestAvailableBus` cộng nó vào luật bảo trì; từ CT7d tách trước / sau ngày bảo trì dự kiến, cộng quãng về bến nhà (§7.6).
 
 ### 20.4b. Ngày bảo trì (CT7d, CM-25 cách M1, 2026-11-23)
-- Trước mỗi khung, `TripService.planDueMaintenance(trip, ngày cuối, ctx)` đặt ngày bảo trì cho xe đủ cả năm điều kiện: đúng loại gợi ý của tuyến; đang ở bến nhà = bến đi của khung; chưa có ngày dự kiến còn hiệu lực (mỗi xe một ngày); km thật chưa vào vùng cảnh báo; mọi luật khác của máy cho chạy, chỉ luật km chặn.
-- Ngày = ngày đầu tiên từ ngày của khung tới hết lần bấm mà xe không chạy chuyến nào và nằm trọn ở bến nhà. Ghi vào xe trong cùng transaction. Ngày đó xe không chạy; từ hôm sau km tính từ 0 (máy, ô chọn, validator).
+- Trước mỗi khung, `TripService.planDueMaintenance(trip, ngày cuối, ctx)` đặt ngày bảo trì cho xe đủ cả năm điều kiện: đúng loại gợi ý của tuyến; đang ở bến nhà = bến đi của khung; chưa có ngày dự kiến nào từ ngày của khung trở đi (LD-5; trước là mỗi xe một ngày); km thật chưa vào vùng cảnh báo, trừ khi trước khung này xe đã có một ngày bảo trì dự kiến; mọi luật khác của máy cho chạy, chỉ luật km chặn.
+- Ngày = ngày đầu tiên từ ngày của khung tới hết lần bấm mà xe không chạy chuyến nào và nằm trọn ở bến nhà. Ghi vào xe trong cùng transaction. Ngày đó xe không chạy; từ hôm sau km tính từ 0 (máy, ô chọn, validator). Nhiều ngày M1 < M2 < M3 thì km tính lại sau **mỗi** ngày: km của một chuyến là km các chuyến nằm giữa hai ngày bảo trì quanh nó.
 - Xe đang sát / quá hạn theo km thật (xe mẫu 51B-SAT.BT, 51B-QUA.BT) không được đặt: Admin bảo trì và ghi nhận như cũ.
 - Trang: bảng "ngày bảo trì vừa xếp" (km tính cả lịch tới hôm đó) trong kết quả lần bấm; thẻ "Ngày bảo trì dự kiến" (mọi ngày đang ghi trên xe, ngày đã qua gắn nhãn); cột "🔧 bảo trì" ở bảng "Đã có lịch".
 
@@ -794,12 +794,12 @@ Quyết định: QĐ-22 (mức M2), CM-9 (trang mới trong nhóm phân tích) �
 
 ### 21.1. Thành phần
 - `PairPlanController` — 1 `GET`, tham số `date` (ISO, tùy chọn; ngoài chân trời thì về ngày đầu). Chỉ inject Service.
-- `PairPlanService` — `build(date)`: gọi `RecommendationService.buildRecommendations()` **một lần** (cùng thẻ, cùng xe, cùng lượt đi kèm đã giữ chỗ), `ForecastService.buildForecast()` (có cache) và `TripRepository.findPlanTrips(...)` (chuyến chưa hủy của các tuyến có lịch trong ngày, kèm xe). `forecastByPair(series)`: nhóm bảng 7 ngày của màn Dự báo.
+- `PairPlanService` — `build(date)`: gọi `RecommendationService.buildRecommendations()` **một lần** (cùng thẻ, cùng xe, cùng lượt đi kèm đã giữ chỗ), `ForecastService.buildForecast()` (có cache) và `TripRepository.findPlanTrips(...)` (chuyến chưa hủy của các tuyến có lịch trong ngày, kèm xe). `forecastByPair(series)`: nhóm bảng của màn Dự báo.
 - Cặp: các tuyến của `RegularTimetable` (cùng khoá cấu hình với lịch thường lệ và bộ sinh), ghép bằng đảo bến (CM-6); chiều "đi" là chiều rời bến nhà của đội xe.
 - `dto/PairPlanViewDto` (tổng quan, bảng từng cặp, khung, hàng xe, ô giờ, lượt), `dto/ForecastPairGroupDto`; `templates/admin/pair-plan.html`; nút ở màn Đề xuất (trước 2026-12-03 còn một ô trên `dashboard.html`), liên kết dưới bảng Dự báo.
 
 ### 21.2. Trang
-- **Tổng quan 7 ngày:** mỗi cặp, mỗi ngày — số chuyến thêm ★ đủ điều kiện, số chuyến thêm chưa xếp được, tổng lãi cả vòng; bấm ngày để xem chi tiết.
+- **Tổng quan 45 ngày, xem từng tuần:** mỗi cặp, mỗi ngày — số chuyến thêm ★ đủ điều kiện, số chuyến thêm chưa xếp được, tổng lãi cả vòng; bấm ngày để xem chi tiết.
 - **Bảng một cặp, một ngày:** hai dòng khung (chiều đi / chiều về) ở mỗi giờ 06/12/18 — dự báo, ghế đã có (hay xe chuẩn), "cần N" nếu nóng, số ★; rồi mỗi xe một hàng — các lượt xếp vào cột giờ ("→ đi" / "← về"; thường lệ, tăng cường đã có, ★ chuyến thêm, lượt về, đưa xe tới), "tối ngủ ở" (bến cuối của lượt cuối trong ngày của xe, xét mọi cặp); chuyến chưa có xe đứng riêng một hàng; hàng ★ có ghi chú (khung, dự báo so với ghế, lượt đi kèm, lãi cả vòng). Dưới bảng: chuyến thêm chưa xếp được, kèm lý do của màn Đề xuất. Dòng tóm tắt: số xe, số ★, km lượt đi kèm (gần như rỗng), lãi cả vòng.
 - Ngày cặp chưa có chuyến nào thì ghi "chưa có lịch", trỏ về trang Lịch thường lệ.
 - (CT7d) Xe nằm bảo trì ngày đang xem được liệt kê trên các bảng của ngày đó.

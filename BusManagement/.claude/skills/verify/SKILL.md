@@ -22,7 +22,7 @@ The historical dataset is the foundation of Phase 5-7. Always verify on the
 (`NightlyDispatchService`) then runs once on `ApplicationReadyEvent` (catch-up) and
 again at 01:00. It closes every trip that has run, with simulated tickets, through
 the FSM, so the odometers move. It also cancels past pending trips, extends the
-regular timetable to D+7, and creates or withdraws `PENDING_APPROVAL` forecast loops.
+regular timetable to D+45 (about two minutes when the range is empty), and creates or withdraws `PENDING_APPROVAL` forecast loops.
 So **merely booting the app writes**. Every read-only run on the real DB must pass
 `-Ddispatch.nightly.enabled=false`, as the launch command below does.
 - **On a clone**, leave the flag on only when the job itself is what you verify.

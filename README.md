@@ -23,7 +23,7 @@ The "AI" parts are **rule-based automation and statistics**, not machine learnin
 *   **Dispatch board, incident log, dashboard & analytics.**
 
 ### Decision support
-*   **Demand forecast** (`/admin/analytics/forecast`): passengers per route × departure hour for the next 7 days (35-day preview), holiday effects learned from data, and a self-check against a naive baseline.
+*   **Demand forecast** (`/admin/analytics/forecast`): passengers per route × departure hour for the next 45 days (90-day preview), holiday effects learned from data, and a self-check against a naive baseline.
 *   **Reinforcement recommendation** (`/admin/analytics/recommendation`): one card per extra trip a busy slot needs, with a bus and driver reserved across cards, the expected passengers it would carry, revenue, cost and profit.
 *   **What-if simulation** (`/admin/analytics/what-if`): add or remove buses and drivers, scale demand, override cost rates — and see how many needed extra trips the fleet can cover.
 *   **Driver recommendation, vehicle replacement ranking, cost parameters.**

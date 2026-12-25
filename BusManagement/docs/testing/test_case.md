@@ -295,6 +295,21 @@
 - **Đã chạy:** 2026-11-23 trên bản sao `busmanagement_cm25b`: xe 29A-001.14 (bảo trì 27/11) — bước 3 xoá ngày, xe 29A-001.03 giữ ngày 29/11
 - **Tự động hoá:** `TripServiceMaintenancePlanTest.aMaintenanceDayBlocksTheBusForEveryone_andRecordingTheMaintenanceClearsIt`, `…aMaintenanceDayInThePast_…`, `…creatingABus_neverTakesAMaintenanceDayFromTheForm`
 
+### TC_BUS_016 — Xe có nhiều ngày bảo trì dự kiến: hiển thị và ghi nhận từng lần (LD-5)
+
+- **Mã TC:** TC_BUS_016
+- **Tên Kịch Bản:** Happy path + edge — lịch 45 ngày đặt 2–4 ngày bảo trì cho một xe
+- **Điều kiện tiên quyết:** Trên **bản sao** DB: lịch đã đủ 45 ngày (TC_TRIP_061), một xe có ít nhất hai ngày bảo trì dự kiến
+- **Các bước thực hiện:**
+  1. Mở `/admin/buses` và form sửa xe đó
+  2. Ghi nhận bảo trì khi ngày dự kiến gần nhất còn ở phía trước và xe còn nhiều km đã xếp sau ngày đó
+  3. Ghi nhận bảo trì khi km còn lại cộng các chuyến đã xếp tới ngày dự kiến kế tiếp vẫn dưới 90% mốc
+- **Kết quả mong đợi:**
+  - Bước 1: danh sách và form ghi **mọi** ngày, sớm trước
+  - Bước 2: km kể từ bảo trì = 0, ngày dự kiến gần nhất **được giữ**, vì các chuyến sau đó được xếp dựa vào nó
+  - Bước 3: ngày gần nhất biến mất, các ngày sau còn nguyên
+- **Tự động hoá:** `BusMaintenanceDaysTest`, `TripServiceMaintenancePlanTest`, `SimulatedOperationsTest`
+
 ### TC_BUS_015 — Tạo / sửa xe: loại xe là bắt buộc, không chọn sẵn (lỗi #46)
 
 - **Mã TC:** TC_BUS_015
@@ -1162,6 +1177,7 @@
   - Bước 2: thêm chuyến 40 ngày trước; chuyến 100 ngày trước vẫn **không**.
   - Bước 3: chỉ chuyến `COMPLETED` trong 7 ngày gần nhất — lọc trạng thái **không** nạp lại lịch sử.
   - Bước 4: `days` lạ → dùng mặc định 30; mọi chuyến `DEPARTED` hiện bất kể ngày.
+- **Từ 2026-12-25 (LD-10):** chuyến **đang mở bán** mặc định chỉ hiện 7 ngày tới — xem TC_TRIP_060. Chuyến chờ duyệt và đang chạy vẫn luôn hiện.
 - **Tự động:** `TripServiceTripListTest` (5 test, đã thử làm hỏng biên `>=` và vế "chưa kết thúc" → đỏ).
 - **Đo trên bản sao sinh lại (2026-10-21):** mặc định 462 chuyến / 1,76 MB; COMPLETED 90 ngày 1.274
   chuyến / 4,7 MB (trang nạp toàn bộ sẽ khoảng 80 MB).
@@ -1305,6 +1321,22 @@
 
 ---
 
+### TC_TRIP_060 — Danh sách chuyến: chuyến đang mở bán hiện 7 ngày tới, chọn được 30 ngày hay tất cả (LD-10)
+
+- **Mã TC:** TC_TRIP_060
+- **Tên Kịch Bản:** Lịch 45 ngày có khoảng 800 chuyến sắp tới; danh sách không để chúng đẩy chuyến hôm nay xuống cuối
+- **Điều kiện tiên quyết:** Lịch thường lệ đã đủ 45 ngày; có ít nhất một chuyến chờ duyệt khởi hành sau hơn 7 ngày
+- **Các bước thực hiện:**
+  1. `GET /admin/trip-management/trips`
+  2. Chọn "Sắp chạy: 30 ngày tới", rồi "Sắp chạy: tất cả"; bấm liên kết "hiện tất cả" ở dòng ghi chú
+  3. `GET /admin/trip-management/trips/filter?status=&ahead=999`
+- **Kết quả mong đợi:**
+  - Bước 1: không có chuyến `ACTIVE` nào khởi hành sau hôm nay + 7 ngày; dòng ghi chú nêu số chuyến đang ẩn và ngày cuối được hiện; chuyến chờ duyệt xa hơn 7 ngày **vẫn có**
+  - Bước 2: số chuyến tăng dần; ở "tất cả" không còn dòng "Đang ẩn". Cửa sổ ngày của chuyến đã kết thúc giữ nguyên lựa chọn
+  - Bước 3: `ahead` lạ → dùng mặc định 7
+
+---
+
 ### TC_TRIP_044 — Giờ lái trong ngày của tài xế phụ trên chuyến có HAI tài xế phụ (lỗi #36)
 
 - **Mã TC:** TC_TRIP_044
@@ -1346,6 +1378,23 @@
   - Bước 3: mọi phép kiểm 0 vi phạm. Chuyến mở bán: `ACTIVE`, có `sale_opened_at`, số ghế = sức chứa xe. Mỗi cặp chạy đúng loại xe gợi ý: Vũng Tàu 2 Limousine/ngày, Cần Thơ 2 Ghế ngồi, Đà Lạt 4 Giường nằm
 - **Đã chạy:** 2026-11-19, trên bản sao `busmanagement_ct6` (cổng 8098) rồi trên DB thật (cổng 8099, có sao lưu `busmanagement_2026-11-19_truoc-CT6.sql`): đúng như trên ở cả hai, 19,6 s và 21,2 s. Ví dụ ngày 21/11: Vũng Tàu, 29A-001.10 và 11A-111.11 thay nhau chạy cả 6 chuyến; Đà Lạt, 29A-001.14 đi 06:00, về 18:00
 - **Tự động hoá:** `RegularTimetableServiceTest.aDayOfThePair_formsTheBusLoopsByItself_andTheFarEndStartsWithAPendingTrip`, `…maintenanceCountsTheKmAlreadyPlanned_notOnlyTheTripAtHand`, `…aBusOnTheRoadToday_isScheduledForTomorrow_butAnUnexplainedTravelingFlagIsNot`
+
+---
+
+### TC_TRIP_061 — Lịch thường lệ 45 ngày: job đêm lấp đủ, đêm sau chỉ thêm một ngày (LD-1, LD-5)
+
+- **Mã TC:** TC_TRIP_061
+- **Tên Kịch Bản:** Happy path — lên lịch và bán vé trước 45 ngày, mỗi xe có nhiều ngày bảo trì
+- **Điều kiện tiên quyết:** **Bản sao** DB thật, `dispatch.nightly.simulate-operations=true`, lịch đang có 7 ngày
+- **Các bước thực hiện:**
+  1. Bấm "Chạy ngay" ở `/admin/analytics/recommendation`; mở `/admin/timetable`
+  2. Đêm sau, chạy lại
+  3. Chạy phép kiểm SQL độc lập trên mọi chuyến sắp tới: trùng xe, trùng người, chuỗi vị trí, km giữa hai lần bảo trì, chuyến chạm ngày bảo trì, giờ lái trong ngày
+- **Kết quả mong đợi:**
+  - Bước 1: mọi ngày từ hôm nay tới D+45 đủ 18 / 18 khung; thẻ "Ngày bảo trì dự kiến" có nhiều dòng cho cùng một xe. Lần đầu mất vài phút, vì job xếp bù từng ngày và mở vòng tăng cường của ngày đó trước khi sang ngày kế (LD-11)
+  - Bước 2: chỉ thêm 18 chuyến của ngày D+45 mới
+  - Bước 3: 0 vi phạm
+- **Tự động hoá:** `RegularTimetableServiceTest`, `TripServiceMaintenancePlanTest` (ba test về nhiều ngày), `BusMaintenanceDaysTest`; xếp bù từng ngày: `NightlyDispatchServiceTest`, `ForecastLoopServiceTest`
 
 ---
 
@@ -2860,7 +2909,7 @@ Toàn bộ module chỉ đọc: không có case nào ghi dữ liệu. Trang là
   2. Với từng dòng, đối chiếu cột "Lịch sử" (số ngày, số ngày bị chặn — trước P9-4 trang ghi "bán hết") bằng truy vấn SQL độc lập gom `COMPLETED` theo (tuyến, ngày, giờ)
   3. Nếu DB vẫn đúng như lúc xuất `src/test/resources/forecast/slot_history.csv` (ngày cuối 21/10/2026), đối chiếu số khách dự báo với `reference_forecast.csv` (ngày gốc 2026-10-21)
 - **Kết quả mong đợi:**
-  - HTTP 200; tiêu đề ghi "7 ngày kể từ" ngày mai và "xem trước 35 ngày"
+  - HTTP 200; tiêu đề ghi "45 ngày kể từ" ngày mai và "xem trước 90 ngày" (trước 2026-12-25: 7 và 35; LD-2, LD-3)
   - Mỗi chuỗi đủ điều kiện là **một dòng**, xếp theo mức đỉnh (nhu cầu ÷ ghế xe chuẩn) giảm dần
   - Số ngày quan sát = số ngày có ít nhất một chuyến `COMPLETED` của khung; số ngày bị chặn = số ngày có tổng vé ≥ tổng ghế, hay có dòng đặt vé bị từ chối (D1, từ P9-4 — xem TC_BK_011)
   - Số khách khớp `reference_forecast.csv` tới đơn vị hiển thị (dữ liệu biểu đồ trong trang khớp tới 10⁻⁶)
@@ -2891,7 +2940,7 @@ Toàn bộ module chỉ đọc: không có case nào ghi dữ liệu. Trang là
 
 - **Mã TC:** TC_FC_004
 - **Tên Kịch Bản:** Kiểm chứng ngưỡng 90% trên nhu cầu dự báo (M-4)
-- **Các bước thực hiện:** Trên bảng 7 ngày, xem các ô tô đỏ và các ô ngay dưới ngưỡng
+- **Các bước thực hiện:** Trên bảng nhu cầu (45 ngày, xem từng tuần), xem các ô tô đỏ và các ô ngay dưới ngưỡng
 - **Kết quả mong đợi:**
   - Ô đỏ khi và chỉ khi nhu cầu ÷ ghế xe chuẩn **> 90%** — cùng ngưỡng `Trip.needsReinforcement()`; đúng 90% thì chưa đỏ
   - Ô đỏ ghi "cần N chuyến" với N = max(2, ⌈nhu cầu ÷ ghế xe chuẩn⌉) (QĐ-18); ô không đỏ không ghi
@@ -2951,16 +3000,16 @@ Toàn bộ module chỉ đọc: không có case nào ghi dữ liệu. Trang là
 - **Các bước thực hiện:** Mở `/admin/analytics/recommendation` và `/admin/analytics/what-if` cùng lúc với trang Dự báo
 - **Kết quả mong đợi:**
   - HTTP 200 cả hai
-  - Số khung đông của màn Đề xuất và của What-if ở hệ số nhu cầu 100% **đúng bằng** số ô đỏ của bảng 7 ngày
+  - Số khung đông của màn Đề xuất và của What-if ở hệ số nhu cầu 100% **đúng bằng** số ô đỏ của bảng nhu cầu (mọi tuần)
   - Số thẻ Đề xuất = số "Chuyến thêm cần" của What-if ở 100% = Σ(số chuyến cần − 1) của các ô đỏ (TC_RC_002, TC_WI_001)
   - Doanh thu theo khách tràn, không còn "đầy xe × giá vé" (TC_RC_001); What-if dưới 100% vẫn đếm đúng (TC_WI_002)
 
-### TC_FC_010 — Bảng 7 ngày gom theo cặp tuyến (route pairs CT7, phần M1)
+### TC_FC_010 — Bảng nhu cầu gom theo cặp tuyến (route pairs CT7, phần M1)
 
 - **Mã TC:** TC_FC_010
 - **Tên Kịch Bản:** Happy path — hai chiều của một cặp đặt liền nhau
 - **Điều kiện tiên quyết:** Như TC_FC_001; các tuyến có lịch ghép được thành cặp
-- **Các bước thực hiện:** Mở `/admin/analytics/forecast`, xem bảng 7 ngày
+- **Các bước thực hiện:** Mở `/admin/analytics/forecast`, xem bảng nhu cầu, bấm qua các tuần
 - **Kết quả mong đợi:**
   - Mỗi cặp một dòng tiêu đề "Bến xe Miền Đông ↔ …"; dưới đó 3 chuỗi chiều rời Miền Đông (06, 12, 18) rồi 3 chuỗi chiều về
   - Cặp có ô đỏ cao nhất lên trước; tuyến không có đúng một tuyến chiều ngược ở nhóm cuối
@@ -3204,7 +3253,7 @@ Toàn bộ module chỉ đọc. Trang là `GET /admin/analytics/recommendation`.
 
 - **Mã TC:** TC_RC_014
 - **Tên Kịch Bản:** Happy path — dự báo tự đề xuất bằng chuyến chờ duyệt thật
-- **Điều kiện tiên quyết:** Dự báo có chuỗi, lịch sử cũ không quá 7 ngày. Có thẻ "Đủ điều kiện", lãi cả vòng > 0, chuyến thêm còn ≥ 72 giờ (D+3…D+7)
+- **Điều kiện tiên quyết:** Dự báo có chuỗi, lịch sử cũ không quá 7 ngày. Có thẻ "Đủ điều kiện", lãi cả vòng > 0, chuyến thêm còn ≥ 72 giờ (D+3…D+45; trước 2026-12-25 là D+7)
 - **Các bước thực hiện:**
   1. Bấm "Chạy ngay" ở `/admin/analytics/recommendation`
   2. Mở `/admin/trips/pending`
@@ -3716,6 +3765,18 @@ Toàn bộ module chỉ đọc: ghi đè chi phí chỉ sống trong phiên mô 
 - **Đã chạy:** 2026-12-18 trên bản sao DB thật: #51823 (tuyến 10, 19/12 12:00) 2 vé; dời 12:00 → 13:00 và đổi tuyến 10 → 2 bị từ chối, giá 100.000 → 110.000 lưu được; #51825 dời 12:00 → 12:30 lưu được
 - **Tự động hoá:** `TripServiceTicketGuardTest.movingTheDeparture_isRefused_whenATicketWasSoldAfterTheTripWasLoaded` (vé bán SAU khi form nạp chuyến), `changingTheRoute_ofATripWithTickets_isRefused_andNothingIsSaved`
 
+### TC_BK_017 — Khách ảo đặt vé Tết sớm từ 30 ngày trước (LD-6)
+
+- **Mã TC:** TC_BK_017
+- **Tên Kịch Bản:** Happy path — đường đặt vé riêng cho khung trong cửa sổ Tết
+- **Điều kiện tiên quyết:** **Bản sao** DB, lịch 45 ngày; đồng hồ ở khoảng 30 ngày trước Tết
+- **Các bước thực hiện:** Bấm "Chạy ngay", đếm dòng `bookings` SIMULATED theo ngày khởi hành
+- **Kết quả mong đợi:**
+  - Khung Tết còn 7–30 ngày đã có vé: 60% khách của khung rải đều từ N-30 tới N-7, 40% còn lại theo đường 15/25/60. Ví dụ khung 100 khách: tới N-12 đã có 48 người đặt
+  - Khung ngày thường (và lễ khác) còn hơn 6 ngày: chưa có khách ảo nào
+  - Tới ngày xe chạy, tổng số khách của khung Tết bằng đúng số khi không có luật này
+- **Tự động hoá:** `SimulatedCustomersShareTest`
+
 ### TC_BK_016 — Bước đóng khung: chuyến tối đã Xuất phát không chặn khung trưa; xe chưa về chỉ giữ lại khung của nó (lỗi #29)
 
 - **Mã TC:** TC_BK_016
@@ -3789,14 +3850,14 @@ bảng trên, không thì không lượt nào bị xoá; lượt đã `CANCELLED
 
 | Module | Số TC | Happy Path | Error/Edge Case |
 |---|---|---|---|
-| Module 1 — Bus Management | 15 | 6 | 9 |
+| Module 1 — Bus Management | 16 | 7 | 9 |
 | Module 2 — Station Management | 6 | 3 | 3 |
-| Module 3 — Trip FSM & CRUD | 39 | 13 | 26 |
+| Module 3 — Trip FSM & CRUD | 41 | 15 | 26 |
 | Module 4 — AI Scheduler | 22 | 6 | 16 |
 | Module 5 — Admin Approval | 19 | 11 | 8 |
 | Module 6 — Security & Config | 6 | 2 | 4 |
 | Module 7 — Incident Management | 20 | 12 | 8 |
-| **TỔNG** | **127** | **53** | **74** |
+| **TỔNG** | **130** | **56** | **74** |
 
 > **⚠️ Bảng này đã lệch so với thực tế (phát hiện 2026-07-17, chưa đối soát):** đếm trực tiếp
 > số heading `### TC_*` trong file cho ra **108** case, không phải 94. Cụ thể: `TC_SEC` thực có
@@ -3805,7 +3866,7 @@ bảng trên, không thì không lượt nào bị xoá; lượt đã `CANCELLED
 > dòng TỔNG (tổng số học của các dòng trong bảng) là mới; các dòng cũ được giữ nguyên thay vì
 > đoán lại phần Happy/Error của chúng. Cần một lượt đối soát riêng. *(2026-09-21: Module 7 +2 —
 > `TC_INC_019`/`TC_INC_020`, phạm vi mời của dropdown chuyến — dòng Module 7 và TỔNG cộng thêm 2
-> theo đúng cách bảng này vẫn đang được duy trì; phần lệch cũ chưa đối soát vẫn nguyên.)* *(2026-09-23: Module 5 +1 — `TC_APR_014`, Group C(a) — cộng theo cùng cách. Group C(c) — cảnh báo khi sửa km của tuyến có chuyến `DEPARTED` — chưa có TC thủ công vì Quản lý Tuyến chưa có module (xem "Khoảng trống đã biết" ngay dưới); nó được khoá bằng `RouteServiceDistanceWarningTest` (4 test).)* *(2026-09-24: Module 5 +1 — `TC_APR_015`, lỗi #27 (nút Từ chối ở MANUAL MODE) — cộng theo cùng cách, tính vào Error/Edge Case.)* *(2026-09-24: Module 5 +1 — `TC_APR_016`, mục #26 (số ghế theo xe khi duyệt thủ công) — tính vào Happy Path. `TC_AI_010`/`TC_AI_011` được cập nhật tại chỗ, không đổi số lượng.)* *(2026-11-17: Module 1 +2 — `TC_BUS_012` (bến nhà bắt buộc, Error/Edge) và `TC_BUS_013` (đổi bến nhà, Happy Path), CT5a của đợt cặp tuyến — cộng theo cùng cách. Bến nhà của **tài xế** chưa có case thủ công vì Quản lý Tài xế chưa có module (xem "Khoảng trống đã biết"); nó được khoá bằng `DriverServiceHomeStationTest` (4 test) và đã chạy tay trên bản sao ngày 2026-11-17.)* *(2026-11-17, CT5b: Module 4 +2 — `TC_AI_019` (Happy Path), `TC_AI_020` (Error/Edge); Module 5 +1 — `TC_APR_017` (Happy Path) — cộng theo cùng cách. Màn Đề xuất tăng cường (Module 10) không thêm case: phép kiểm 25 thẻ / 0 vi phạm vị trí ghi ở `route_pairs_progress.md`, CT5b.)* *(2026-11-17, lỗi #35/#36: Module 3 +1 — `TC_TRIP_044` (Error/Edge) — cộng theo cùng cách. Phần hiệu năng của #35 đo bằng `performance_schema`, không thành test case.)* *(2026-11-19, CT6 lịch thường lệ: Module 3 +4 — `TC_TRIP_045` (Happy Path), `TC_TRIP_046`, `TC_TRIP_047`, `TC_TRIP_048` (Error/Edge) — cộng theo cùng cách. Lịch thường lệ đặt ở Module 3 vì nó tạo chuyến qua đúng lối của form Tạo.)* *(2026-11-22, CT7 lãi cả vòng và trang Kế hoạch cặp tuyến: Module 8 +1 — `TC_FC_010`; Module 10 +4 — `TC_RC_008` (Happy Path), `TC_RC_009`, `TC_RC_010` (Error/Edge), `TC_RC_011` (Happy Path); Module 11 +1 — `TC_WI_006` (Regression). Bảng trên chỉ có Module 1–7 như trước, nên các dòng của nó không đổi. `TC_RC_001`, `TC_RC_002` sửa tại chỗ theo cách 2a và lãi cả vòng.)* *(2026-11-23, CT7c + CT7d (CM-24, CM-25): Module 1 +1 — `TC_BUS_014` (Happy Path); Module 3 +2 — `TC_TRIP_049` (Happy Path), `TC_TRIP_050` (Error/Edge); Module 10 +2 — `TC_RC_012` (Happy Path), `TC_RC_013` (Error/Edge) — cộng theo cùng cách. `TC_RC_008` sửa tại chỗ: lượt về là cùng xe, cùng tài xế.)* *(2026-11-25, CT8 (QĐ-24): Module 3 +3 — `TC_TRIP_051`, `TC_TRIP_053` (Happy Path), `TC_TRIP_052` (Error/Edge); Module 4 +1 — `TC_AI_021` (Error/Edge); Module 5 +3 — `TC_APR_018`, `TC_APR_019` (Happy Path), `TC_APR_020` (Error/Edge); Module 10 +7 — `TC_RC_014`, `TC_RC_020` (Happy Path), `TC_RC_015`…`TC_RC_019` (Error/Edge/Regression) — cộng theo cùng cách. `TC_AI_007`–`TC_AI_009` viết lại tại chỗ theo khung (CT8c); nhóm 4.1 thêm một ghi chú.)* *(2026-11-25, CT9 (QĐ-25, QĐ-26): Module 4 +1 — `TC_AI_022` (Error/Edge); Module 5 +1 — `TC_APR_021` (Happy Path); Module 10 +6 — `TC_RC_021`, `TC_RC_023`, `TC_RC_025`, `TC_RC_026` (Happy Path), `TC_RC_022`, `TC_RC_024` (Error/Edge); Module 11 +1 — `TC_WI_007` (Regression) — cộng theo cùng cách.)* *(2026-12-23, lỗi #44, #46, #47: Module 1 +1 — `TC_BUS_015` (Error/Edge); Module 3 +1 — `TC_TRIP_056`, Module 5 +1 — `TC_APR_025` (Happy Path) — cộng theo cùng cách. Lỗi #45 chưa có case tay: khoá bằng `DashboardServiceAiStatsTest`.)*
+> theo đúng cách bảng này vẫn đang được duy trì; phần lệch cũ chưa đối soát vẫn nguyên.)* *(2026-09-23: Module 5 +1 — `TC_APR_014`, Group C(a) — cộng theo cùng cách. Group C(c) — cảnh báo khi sửa km của tuyến có chuyến `DEPARTED` — chưa có TC thủ công vì Quản lý Tuyến chưa có module (xem "Khoảng trống đã biết" ngay dưới); nó được khoá bằng `RouteServiceDistanceWarningTest` (4 test).)* *(2026-09-24: Module 5 +1 — `TC_APR_015`, lỗi #27 (nút Từ chối ở MANUAL MODE) — cộng theo cùng cách, tính vào Error/Edge Case.)* *(2026-09-24: Module 5 +1 — `TC_APR_016`, mục #26 (số ghế theo xe khi duyệt thủ công) — tính vào Happy Path. `TC_AI_010`/`TC_AI_011` được cập nhật tại chỗ, không đổi số lượng.)* *(2026-11-17: Module 1 +2 — `TC_BUS_012` (bến nhà bắt buộc, Error/Edge) và `TC_BUS_013` (đổi bến nhà, Happy Path), CT5a của đợt cặp tuyến — cộng theo cùng cách. Bến nhà của **tài xế** chưa có case thủ công vì Quản lý Tài xế chưa có module (xem "Khoảng trống đã biết"); nó được khoá bằng `DriverServiceHomeStationTest` (4 test) và đã chạy tay trên bản sao ngày 2026-11-17.)* *(2026-11-17, CT5b: Module 4 +2 — `TC_AI_019` (Happy Path), `TC_AI_020` (Error/Edge); Module 5 +1 — `TC_APR_017` (Happy Path) — cộng theo cùng cách. Màn Đề xuất tăng cường (Module 10) không thêm case: phép kiểm 25 thẻ / 0 vi phạm vị trí ghi ở `route_pairs_progress.md`, CT5b.)* *(2026-11-17, lỗi #35/#36: Module 3 +1 — `TC_TRIP_044` (Error/Edge) — cộng theo cùng cách. Phần hiệu năng của #35 đo bằng `performance_schema`, không thành test case.)* *(2026-11-19, CT6 lịch thường lệ: Module 3 +4 — `TC_TRIP_045` (Happy Path), `TC_TRIP_046`, `TC_TRIP_047`, `TC_TRIP_048` (Error/Edge) — cộng theo cùng cách. Lịch thường lệ đặt ở Module 3 vì nó tạo chuyến qua đúng lối của form Tạo.)* *(2026-11-22, CT7 lãi cả vòng và trang Kế hoạch cặp tuyến: Module 8 +1 — `TC_FC_010`; Module 10 +4 — `TC_RC_008` (Happy Path), `TC_RC_009`, `TC_RC_010` (Error/Edge), `TC_RC_011` (Happy Path); Module 11 +1 — `TC_WI_006` (Regression). Bảng trên chỉ có Module 1–7 như trước, nên các dòng của nó không đổi. `TC_RC_001`, `TC_RC_002` sửa tại chỗ theo cách 2a và lãi cả vòng.)* *(2026-11-23, CT7c + CT7d (CM-24, CM-25): Module 1 +1 — `TC_BUS_014` (Happy Path); Module 3 +2 — `TC_TRIP_049` (Happy Path), `TC_TRIP_050` (Error/Edge); Module 10 +2 — `TC_RC_012` (Happy Path), `TC_RC_013` (Error/Edge) — cộng theo cùng cách. `TC_RC_008` sửa tại chỗ: lượt về là cùng xe, cùng tài xế.)* *(2026-11-25, CT8 (QĐ-24): Module 3 +3 — `TC_TRIP_051`, `TC_TRIP_053` (Happy Path), `TC_TRIP_052` (Error/Edge); Module 4 +1 — `TC_AI_021` (Error/Edge); Module 5 +3 — `TC_APR_018`, `TC_APR_019` (Happy Path), `TC_APR_020` (Error/Edge); Module 10 +7 — `TC_RC_014`, `TC_RC_020` (Happy Path), `TC_RC_015`…`TC_RC_019` (Error/Edge/Regression) — cộng theo cùng cách. `TC_AI_007`–`TC_AI_009` viết lại tại chỗ theo khung (CT8c); nhóm 4.1 thêm một ghi chú.)* *(2026-11-25, CT9 (QĐ-25, QĐ-26): Module 4 +1 — `TC_AI_022` (Error/Edge); Module 5 +1 — `TC_APR_021` (Happy Path); Module 10 +6 — `TC_RC_021`, `TC_RC_023`, `TC_RC_025`, `TC_RC_026` (Happy Path), `TC_RC_022`, `TC_RC_024` (Error/Edge); Module 11 +1 — `TC_WI_007` (Regression) — cộng theo cùng cách.)* *(2026-12-23, lỗi #44, #46, #47: Module 1 +1 — `TC_BUS_015` (Error/Edge); Module 3 +1 — `TC_TRIP_056`, Module 5 +1 — `TC_APR_025` (Happy Path) — cộng theo cùng cách. Lỗi #45 chưa có case tay: khoá bằng `DashboardServiceAiStatsTest`.)* *(2026-12-25, lịch 45 ngày: Module 1 +1 — `TC_BUS_016` (Happy Path); Module 3 +2 — `TC_TRIP_060`, `TC_TRIP_061` (Happy Path); Module 12 +1 — `TC_BK_017` — cộng theo cùng cách.)*
 
 > **Khoảng trống đã biết:** Phase 1 (Quản lý Tài xế, Quản lý Tuyến đường, Bảng Điều hành)
 > chưa có module test case riêng — các chức năng đó hiện chỉ được chạm tới gián tiếp qua

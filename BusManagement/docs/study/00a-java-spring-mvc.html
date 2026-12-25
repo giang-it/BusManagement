@@ -432,7 +432,7 @@ for (Driver d : driverRepository.findAll()) {
                 &amp;&amp; d.getLicenseExpiryDate().isAfter(departure.toLocalDate().plusDays(7))) // bằng còn &gt; 7 ngày
         .min(Comparator.comparingDouble(d -&gt; getDrivingHoursForDate(d, departure, null, ctx))) // ít giờ nhất
         .orElse(null);                                                                        // không ai → null</code></pre></div>
-<p><strong>Ví dụ 3 — đếm và chia nhóm</strong> <span class="tag tag-code">CODE</span> <code>…/service/DashboardService.java:156</code> và <code>:166-169</code>:</p>
+<p><strong>Ví dụ 3 — đếm và chia nhóm</strong> <span class="tag tag-code">CODE</span> <code>…/service/DashboardService.java:152</code> và <code>:162-165</code>:</p>
 <div class="code-wrap"><pre class="code"><code class="language-java">long readyCount = allBuses.stream().filter(b -&gt; b.getStatus() == BusStatus.READY).count();
 
 Map&lt;String, Long&gt; busTypeCounts = allBuses.stream()
@@ -723,12 +723,12 @@ không nạp sẵn loại xe, mỗi dòng bảng sẽ phát sinh thêm một tru
 <tr>
 <td><code>@RequestParam Long routeId</code></td>
 <td>Lấy tham số <code>?routeId=...</code> hoặc ô form tên <code>routeId</code></td>
-<td><code>AdminTripManagementController.java:138</code></td>
+<td><code>AdminTripManagementController.java:157</code></td>
 </tr>
 <tr>
 <td><code>@RequestParam(required = false) List&lt;Long&gt; coDriverIds</code></td>
 <td>Tùy chọn; nhiều ô cùng tên gom thành List</td>
-<td><code>AdminTripManagementController.java:142</code></td>
+<td><code>AdminTripManagementController.java:161</code></td>
 </tr>
 <tr>
 <td><code>@ModelAttribute Bus bus</code></td>
@@ -758,7 +758,7 @@ bảo mật (POST tự chế gửi kèm <code>id</code>) là gốc của lỗi #
 <p><strong><code>DomainClassConverter</code> — id tự biến thành entity.</strong> Ô chọn loại xe gửi lên <strong>id</strong> của loại xe
 (<code>bus-form.html:40-43</code>: <code>&lt;select th:field=&quot;*{busType}&quot;&gt;</code> với <code>th:value=&quot;${type.id}&quot;</code>), nhưng field
 <code>Bus.busType</code> là object <code>BusType</code>. Spring Data có bộ chuyển đổi tự tra DB đổi id → entity
-<span class="tag tag-spring">SPRING</span>. Javadoc <code>AdminIncidentController.java:58-63</code> ghi rõ cơ chế này cho sự cố (<code>bus</code>, <code>trip</code>,
+<span class="tag tag-spring">SPRING</span>. Javadoc <code>AdminIncidentController.java:59-64</code> ghi rõ cơ chế này cho sự cố (<code>bus</code>, <code>trip</code>,
 <code>driver</code> gửi lên là id; chuỗi rỗng → <code>null</code> cho trường tùy chọn) <span class="tag tag-code">CODE</span>.</p>
 <p><strong>Ngày giờ trong form.</strong> Ô <code>&lt;input type=&quot;datetime-local&quot; name=&quot;departureTime&quot;&gt;</code>
 (<code>trip-create-form.html:162</code>) gửi chuỗi dạng <code>2026-10-01T07:30</code>, được bind vào
@@ -801,7 +801,7 @@ của dự án báo lỗi (không có <code>@ControllerAdvice</code> tập trung
 </thead><tbody><tr>
 <td>Xe, tài xế, bến, tuyến, sự cố</td>
 <td><strong>GET</strong> <code>/.../delete/{id}</code> qua thẻ <code>&lt;a href&gt;</code> + <code>confirm()</code> của JS</td>
-<td><code>AdminBusController.java:72</code> (<code>@GetMapping</code>), <code>bus-list.html:88-90</code></td>
+<td><code>AdminBusController.java:72</code> (<code>@GetMapping</code>), <code>bus-list.html:89-91</code></td>
 </tr>
 <tr>
 <td>Chuyến (xóa, hủy), duyệt/từ chối</td>
@@ -878,7 +878,7 @@ server</strong> trước khi gửi về trình duyệt. Các thuộc tính <code
 <p><span class="tag tag-code">CODE</span> grep toàn bộ <code>tpl/</code>: <strong>không có</strong> <code>th:fragment</code>, <code>th:replace</code>, <code>th:insert</code>. Mỗi template là
 một trang HTML đầy đủ (tự có <code>&lt;head&gt;</code>, tự nạp CSS/JS). Thư viện giao diện nạp qua <strong>CDN</strong> (tải từ
 internet, không lưu trong dự án — thư mục <code>src/main/resources/static</code> không tồn tại):
-Bootstrap 5.3.0, Bootstrap Icons, Chart.js 4.4.1 (<code>dashboard-analytics.html:463-464</code>).</p>
+Bootstrap 5.3.0, Bootstrap Icons, Chart.js 4.4.1 (<code>dashboard-analytics.html:455-456</code>).</p>
 <p>Hệ quả <span class="tag tag-guess">SUY LUẬN</span>: thanh điều hướng, khối flash message... được <strong>chép lại</strong> ở từng trang; sửa một
 chỗ phải sửa nhiều file. Máy demo phải có internet thì giao diện mới hiện đúng CSS.</p>
 <h3 id="6-2-cu-phap-du-an-that-su-dung">6.2. Cú pháp dự án thật sự dùng</h3>
@@ -911,13 +911,13 @@ chỗ phải sửa nhiều file. Máy demo phải có internet thì giao diện 
 <td><code>th:href=&quot;@{...}&quot;</code></td>
 <td>64</td>
 <td>Tạo link</td>
-<td><code>bus-list.html:86</code></td>
+<td><code>bus-list.html:87</code></td>
 </tr>
 <tr>
 <td><code>@{/admin/buses/edit/{id}(id=${bus.id})}</code></td>
 <td>—</td>
 <td>Link có biến đường dẫn</td>
-<td><code>bus-list.html:86</code></td>
+<td><code>bus-list.html:87</code></td>
 </tr>
 <tr>
 <td><code>th:action</code></td>
@@ -965,7 +965,7 @@ chỗ phải sửa nhiều file. Máy demo phải có internet thì giao diện 
 <td><code>#lists.isEmpty(...)</code> / <code>#lists.size</code></td>
 <td>33 / 13</td>
 <td>Tiện ích danh sách</td>
-<td><code>bus-list.html:94</code></td>
+<td><code>bus-list.html:95</code></td>
 </tr>
 <tr>
 <td><code>#numbers.formatDecimal(x, 1, 0)</code></td>
@@ -1006,7 +1006,7 @@ tính cả tầng này.</p>
 <li><code>/*[[${driversForJs}]]*/[]</code> — Thymeleaf thay cả cụm bằng dữ liệu thật dạng JSON khi render ở
 server <span class="tag tag-spring">SPRING</span>. Mở file tĩnh (không qua server) thì chỉ thấy <code>[]</code> — nên file vẫn là JS hợp lệ.</li>
 <li>Ba template dùng kỹ thuật này: <code>trip-edit-form.html:277</code>, <code>approve-form.html:355</code>,
-<code>dashboard-analytics.html:465</code>.</li>
+<code>dashboard-analytics.html:457</code>.</li>
 </ul>
 <p><strong>Không được đẩy thẳng entity vào JS.</strong> Controller luôn rút gọn thành <code>Map</code> phẳng trước:
 <code>AdminTripController.toDriverOptionsForJs()</code> (<code>:117</code>) chỉ giữ <code>userId</code>, <code>fullName</code>,
@@ -1042,7 +1042,7 @@ nghĩa là &quot;đợi kết quả về rồi mới chạy dòng tiếp theo tr
 <li><code>addEventListener(&#39;change&#39; | &#39;submit&#39; | &#39;DOMContentLoaded&#39;, hàm)</code> — &quot;khi chuyện X xảy ra thì chạy
 hàm này&quot;. <code>DOMContentLoaded</code> = trang vừa dựng xong.</li>
 <li><code>confirm(&#39;Bạn có chắc...&#39;)</code> — hộp hỏi Có/Không; <code>onclick=&quot;return confirm(...)&quot;</code> ở
-<code>bus-list.html:90</code>: bấm &quot;Không&quot; thì link không được mở.</li>
+<code>bus-list.html:91</code>: bấm &quot;Không&quot; thì link không được mở.</li>
 <li><strong>Kiểm tra trùng nhân sự trước khi gửi form</strong> — <span class="tag tag-code">CODE</span> <code>trip-create-form.html:704-716</code>: lúc
 submit, gọi <code>validateNoDriverConflict()</code> (<code>:721</code>); nếu một người vừa là tài xế chính vừa là phụ
 xe thì <code>e.preventDefault()</code> chặn gửi form và tô đỏ ô sai.</li>
@@ -1055,11 +1055,11 @@ chế (tắt JS, dùng công cụ gửi POST thẳng). <strong>Lớp chặn th�
 <h3 id="7-4-chart-js-o-trang-analytics">7.4. Chart.js ở trang Analytics</h3>
 <ul>
 <li>Service tính số liệu → gói thành <code>ChartSeriesDto</code> (hai danh sách <code>labels</code> và <code>values</code>) → Model →
-<code>dashboard-analytics.html:505-518</code> đẩy vào biến JS bằng <code>/*[[...]]*/</code> → hàm <code>makeDoughnut</code> /
-<code>makeBar</code> (<code>:472</code>, <code>:485</code>) gọi <code>new Chart(...)</code> vẽ biểu đồ <span class="tag tag-code">CODE</span>.</li>
-<li>Vì sao cần <code>chart.resize()</code> khi đổi tab — <span class="tag tag-code">CODE</span> comment <code>:529-531</code>: canvas nằm trong tab đang ẩn
+<code>dashboard-analytics.html:497-508</code> đẩy vào biến JS bằng <code>/*[[...]]*/</code> → hàm <code>makeDoughnut</code> /
+<code>makeBar</code> (<code>:464</code>, <code>:477</code>) gọi <code>new Chart(...)</code> vẽ biểu đồ <span class="tag tag-code">CODE</span>.</li>
+<li>Vì sao cần <code>chart.resize()</code> khi đổi tab — <span class="tag tag-code">CODE</span> comment <code>:518-520</code>: canvas nằm trong tab đang ẩn
 (<code>display:none</code>) bị Chart.js đo kích thước 0×0 lúc khởi tạo; phải vẽ lại khi tab được hiện
-(sự kiện <code>shown.bs.tab</code>, <code>:533-539</code>).</li>
+(sự kiện <code>shown.bs.tab</code>, <code>:522-528</code>).</li>
 </ul>
 <hr>
 <h2 id="8-chay-nen-cau-hinh-bao-mat">§8. Chạy nền, cấu hình, bảo mật</h2>
@@ -1246,7 +1246,7 @@ class + <code>@EqualsAndHashCode.Include</code> trên field id;</li>
 <tr>
 <td><code>groupingBy</code></td>
 <td>Chia nhóm theo khóa</td>
-<td><code>DashboardService.java:166-169</code></td>
+<td><code>DashboardService.java:162-165</code></td>
 </tr>
 <tr>
 <td><code>Comparator</code></td>
@@ -1361,7 +1361,7 @@ class + <code>@EqualsAndHashCode.Include</code> trên field id;</li>
 <tr>
 <td><code>@RequestParam</code></td>
 <td>Lấy tham số URL / ô form</td>
-<td><code>AdminTripManagementController.java:138</code></td>
+<td><code>AdminTripManagementController.java:157</code></td>
 </tr>
 <tr>
 <td><code>@ModelAttribute</code></td>
@@ -1371,7 +1371,7 @@ class + <code>@EqualsAndHashCode.Include</code> trên field id;</li>
 <tr>
 <td><code>DomainClassConverter</code></td>
 <td>Tự đổi id gửi lên thành entity</td>
-<td>javadoc <code>AdminIncidentController.java:58-63</code></td>
+<td>javadoc <code>AdminIncidentController.java:59-64</code></td>
 </tr>
 <tr>
 <td><code>@DateTimeFormat</code></td>
@@ -1426,17 +1426,17 @@ class + <code>@EqualsAndHashCode.Include</code> trên field id;</li>
 <tr>
 <td><code>@{...}</code></td>
 <td>Cú pháp tạo URL</td>
-<td><code>bus-list.html:86</code></td>
+<td><code>bus-list.html:87</code></td>
 </tr>
 <tr>
 <td><code>#numbers</code> / <code>#temporals</code> / <code>#lists</code></td>
 <td>Tiện ích định dạng số / ngày / danh sách</td>
-<td><code>bus-list.html:62</code>, <code>:94</code></td>
+<td><code>bus-list.html:62</code>, <code>:95</code></td>
 </tr>
 <tr>
 <td>CDN</td>
 <td>Nơi tải thư viện CSS/JS qua internet</td>
-<td><code>dashboard-analytics.html:463-464</code></td>
+<td><code>dashboard-analytics.html:455-456</code></td>
 </tr>
 <tr>
 <td><code>th:inline=&quot;javascript&quot;</code> + <code>/*[[...]]*/</code></td>

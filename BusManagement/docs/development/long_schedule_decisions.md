@@ -1,0 +1,222 @@
+# Lịch 45 ngày: lên lịch và bán vé sớm để đón Tết
+
+> **Sổ quyết định, kế hoạch và kết quả của đợt "lịch dài".**
+> - Mã **LD-** (lịch dài) là duy nhất trong cả project; không trùng QĐ- / CM- / ĐV- của ba đợt trước.
+> - Bàn bạc: 2026-12-24 và 2026-12-25. Chủ dự án duyệt 2026-12-25.
+> - Ký hiệu: **[CHỐT]** = chủ dự án đã duyệt; **[CÁCH CÀI]** = chi tiết chọn khi làm, chủ dự án có thể đổi; **[GIẢ ĐỊNH]** = số tự đặt ra, phải nói rõ khi bảo vệ.
+
+---
+
+## 1. Vì sao có đợt này
+
+Lịch nghỉ Tết biết trước 1–3 tháng, và nhà xe thật mở bán vé Tết trước 50–70 ngày. App thì chỉ lên lịch trước 7 ngày. Hệ quả:
+
+1. Ngày 25/12/2026, khách chưa mua được vé về quê ngày 02/02/2027.
+2. Admin chỉ biết ngày nào thiếu xe trước một tuần.
+3. Xe đầy quá trễ. Job 10 giây chỉ thêm chuyến khi còn ít nhất 72 giờ, mà 60% khách ảo đặt trong 2 ngày cuối.
+
+**Câu trả lời khi bảo vệ:** *lịch, xe, tài xế và vé được mở trước 45 ngày; dự báo xem trước 90 ngày; mỗi đêm hệ thống dự báo lại và đề xuất thêm chuyến.*
+
+---
+
+## 2. Bảng quyết định
+
+| LD | Nội dung | Loại |
+|---|---|---|
+| LD-1 | Lịch thường lệ có xe, có tài xế, mở bán trước **45 ngày** (cũ: 7) | [CHỐT] |
+| LD-2 | Thẻ Đề xuất, What-if, Kế hoạch cặp tuyến và vòng dự báo của job đêm cùng nhìn 45 ngày đó | [CÁCH CÀI] |
+| LD-3 | Màn Dự báo xem trước **90 ngày** (cũ: 35) | [CHỐT] |
+| LD-4 | Các mốc 7 và 35 ngày có ý nghĩa khác thì **giữ nguyên** | [CÁCH CÀI] |
+| LD-5 | Mỗi xe ghi được **nhiều ngày bảo trì** dự kiến (cũ: một ngày) | [CHỐT] |
+| LD-6 | Khách ảo đặt vé Tết rải từ **30 ngày** trước; ngày thường giữ như cũ | [CHỐT]; tỉ lệ là [GIẢ ĐỊNH] |
+| LD-7 | Thêm **5 xe**: 3 xe 50 chỗ và 2 xe 40 chỗ | [CHỐT] tăng xe; số lượng và loại là [CÁCH CÀI] |
+| LD-8 | Tab "Lấp đầy" của Analytics bỏ tỉ lệ lấp đầy trung bình và biểu đồ | [CHỐT] |
+| LD-9 | **Không** tăng giá vé Tết, **không** thêm tài xế | [CHỐT] bỏ giá Tết |
+| LD-10 | Hai danh sách chuyến mặc định chỉ hiện những ngày gần | [CÁCH CÀI], phát sinh khi làm |
+| LD-11 | Khi thiếu lịch nhiều ngày, job đêm làm **từng ngày một**: xếp lịch ngày đó, mở vòng tăng cường của ngày đó, rồi mới sang ngày kế | [CÁCH CÀI], phát sinh khi chạy thử |
+
+---
+
+## 3. Chi tiết
+
+### LD-1. Lịch thường lệ 45 ngày
+
+- Job đêm giữ lịch đủ từ hôm nay tới D+45. Đêm đầu tạo khoảng 700 chuyến, các đêm sau mỗi đêm một ngày (18 chuyến).
+- Ví dụ: đêm 25/12 lịch tới 08/02, qua mùng 1 Tết (06/02). Chuyến quay lại TP.HCM ngày 11/02 mở bán từ đêm 28/12.
+- Vì sao 45 mà không phải 30: khách muốn mua vé quay lại cùng lúc với vé về quê. Mua ngày 02/01 cho chuyến 11/02 là 40 ngày.
+- Sửa **CM-14, CM-21** (lịch trước 7 ngày, một lần bấm tối đa 14 ngày). Nút "Tạo lịch" nay tối đa 46 ngày: hôm nay cộng 45 ngày.
+
+### LD-2. Mọi màn quyết định cùng một tầm
+
+- Vòng dự báo của job đêm: từ D+3 (hạn 72 giờ) tới D+45. Sửa **QĐ-5** và **QĐ-24** (D+3…D+7).
+- Đề xuất và What-if phải cùng tầm, vì hai màn đếm cùng số chuyến thêm (CT7).
+
+### LD-3. Xem trước 90 ngày
+
+- Chỉ để xem, không tạo chuyến. Ngày 25/12/2026 thấy tới 25/03/2027, trọn đợt Tết.
+- Sai số tăng ít khi nhìn xa. Mô phỏng, mọi ngày: 21,1% ở tầm 1–7 ngày, 22,1% ở tầm 64–91 ngày.
+
+### LD-4. Những mốc không đổi
+
+| Mốc | Giá trị | Vì sao giữ |
+|---|---|---|
+| Tự chấm điểm trên màn Dự báo | 8 tuần, tầm 1–7 ngày | Là cách đo, để so được với số đã báo cáo |
+| Khối "Tết vừa qua" | 35 ngày | Như trên |
+| Giữ xe ở bến xa (CM-31) | tối đa 7 ngày | Chờ lâu hơn thì tiền chờ vượt tiền chạy rỗng về |
+| Lịch sử cũ quá thì không tự tạo vòng (CM-10) | 7 ngày | Là độ mới của dữ liệu, không phải tầm nhìn |
+| Hạn tăng cường | 72 giờ | Còn ít hơn thì không kịp bán vé |
+
+### LD-5. Nhiều ngày bảo trì cho một xe
+
+- Trước đây mỗi xe chỉ ghi được **một** ngày bảo trì. Xe chạy khoảng 300–450 km mỗi ngày, mốc dừng là 4.500 km, nên trong 45 ngày cần 3–4 lần.
+- Đã đo khi chỉ đổi số ngày (bản sao DB, 90 ngày): **1.170 trên 1.620 chuyến không có xe**. Ghi được nhiều ngày: còn **6**.
+- **[CÁCH CÀI]** Cột cũ `buses.planned_maintenance_date` vẫn là ngày **gần nhất**. Các ngày sau nằm ở bảng mới `bus_later_maintenance_dates`. Dữ liệu đang có không phải chuyển đổi.
+- Km đếm lại từ 0 sau **mỗi** ngày bảo trì. Ví dụ xe bảo trì 05/01 và 19/01: chuyến ngày 12/01 tính km từ 06/01, chuyến ngày 25/01 tính từ 20/01.
+
+### LD-6. Khách ảo đặt vé Tết sớm [GIẢ ĐỊNH]
+
+- Áp dụng cho khung nằm trong cửa sổ Tết của `HolidayCalendar`, cùng cửa sổ mà dự báo dùng.
+- **60%** đặt đều từ N-30 tới N-7. **40%** còn lại đặt trong 7 ngày cuối, theo đúng đường 15/25/60 của ĐV-12.
+- Tổng khách của khung **không đổi**, chỉ đổi lúc đặt.
+- Cơ sở: khoảng 60% vé Tết tại TP.HCM đã bán khi còn khoảng 11 ngày tới Tết 2026 ([VTV, 06/02/2026](https://vtv.vn/tp-ho-chi-minh-da-ban-khoang-60-ve-xe-tet-100260206160941638.htm)). Bài báo cho **một** con số, còn hình dạng đường đặt vé là giả định.
+- Sửa **ĐV-12** ("ngày lễ dùng chung tỉ lệ"). Lý do cũ là chuyến chỉ mở bán 7 ngày trước, nay không còn đúng.
+
+### LD-7. Thêm 5 xe
+
+Tính trên giấy, 4.590 khách rời TP.HCM từ 28/01 tới 05/02:
+
+| Số xe chạy được | Chở được |
+|---|---|
+| 17 (hiện nay) | 94% |
+| 20 (+3) | 99% |
+| 22 (+5) | 99% |
+
+- 3 xe là đủ chở, 2 xe thêm để thay khi có xe hỏng hoặc bảo trì. Ngày thường 17 xe đã đủ.
+- Loại xe: 50 chỗ cho Cần Thơ, 40 chỗ cho Đà Lạt, là hai tuyến thiếu ghế nhiều nhất dịp Tết.
+- Đây là dữ liệu, không phải code: thêm ở màn Quản Lý Xe.
+- Phép tính bỏ qua bảo trì và vị trí của kíp xe, nên là mức trần. **Chạy thử thật thấp hơn nhiều** (22 xe: 80% khách rời TP.HCM), xem mục 5.
+
+### LD-8. Bỏ tỉ lệ lấp đầy trung bình
+
+- Lịch 45 ngày có hàng trăm chuyến mới mở, 0 vé, nên con số trung bình không còn ý nghĩa. Dự báo cũng đã chuyển sang tính số khách từ QĐ-1.
+- **Giữ** phần "một khung bán quá 90% ghế": đó là tín hiệu của job 10 giây.
+
+### LD-9. Những gì không làm
+
+- **Giá Tết:** chủ dự án bỏ ngày 2026-12-25. Khách ảo không phản ứng với giá, nên doanh thu tăng sẽ là số ảo.
+- **Thêm tài xế:** ngày đông nhất cần khoảng 25 người, app có 33.
+- **Đổi xe hàng loạt** khi một xe hỏng: để làm sau. Mỗi xe giữ khoảng 40 chuyến sắp tới thay vì 10, và app bắt đổi từng chuyến.
+
+### LD-10. Danh sách chuyến chỉ hiện những ngày gần
+
+Lịch 45 ngày có khoảng 800 chuyến sắp tới, trước đây khoảng 130. Hai chỗ từng liệt kê hết nay được thu lại:
+
+- **Danh sách chuyến:** chuyến đang mở bán chỉ hiện 7 ngày tới. Chọn được 30 ngày hay tất cả; trang ghi rõ đang ẩn bao nhiêu chuyến. Chuyến chờ duyệt và đang chạy **luôn hiện**, vì Admin phải xử lý. Sửa **QĐ-12** ("chuyến chưa kết thúc luôn hiện").
+- **Form sự cố:** ô chọn chuyến chỉ mời chuyến từ 7 ngày trước tới 7 ngày sau hôm nay. Sự cố gắn với chuyến đang chạy hay vừa chạy, không gắn với chuyến tháng sau.
+
+Phần kỹ thuật đi kèm, để máy không chậm:
+
+- Bộ chọn xe và tài xế nạp danh sách xe, người và chuyến **một lần** cho cả đêm, rồi tra theo từng xe, từng người. Luật chọn không đổi: chạy trước và sau khi sửa ra đúng cùng 1.052 chuyến.
+- Thêm chỉ mục `idx_trips_forecast_loop` cho cột `trips.forecast_loop_id`. Thiếu nó, trang danh sách chuyến mất 26 giây.
+
+### LD-11. Xếp bù từng ngày một
+
+- **Vấn đề, thấy khi chạy thử tới Tết:** đêm đầu, job xếp một lèo lịch thường lệ của 46 ngày rồi mới mở vòng tăng cường. Lúc đó lịch thường lệ đã giữ gần hết xe của những ngày sát Tết. Đêm đầu tính từ 25/12 phủ tới 08/02, tức trọn đợt cao điểm.
+- **Cách sửa:** thiếu từ hai ngày trở lên (lần đầu, hoặc máy tắt nhiều đêm) thì xếp từng ngày, ngày nào mở vòng tăng cường của ngày đó trước khi xếp ngày kế. Đây đúng là thứ tự của những đêm bình thường, khi mỗi đêm chỉ thêm một ngày.
+- **Lợi ích đo được: có, nhưng nhỏ.** Số lượt tăng cường cho 28/01–05/02 sau đêm đầu: 17 xe từ 45 lên 51, 22 xe từ 70 lên 76. Với 17 xe, từ 25/12 tới 08/02 chở thêm 223 khách. Đổi lại, lần chạy đầu lâu hơn (khoảng 3 phút thành 6–9 phút).
+- Đêm bình thường không đổi gì. Sau phần xếp bù, hai bước cũ vẫn chạy một lần trên cả tầm, nên việc giữ và rút vòng không đổi.
+- Nút "Tạo lịch" **không** có phần này: nó chỉ tạo chuyến thường lệ. Lần đầu nên để job đêm hoặc nút "Chạy ngay" làm, đừng bấm "Tạo lịch" 46 ngày trước.
+- Code: `NightlyDispatchService.fillDayByDay`, `RegularTimetableService.unplannedDays`, `ForecastLoopService.addLoops`.
+
+---
+
+## 4. Kế hoạch
+
+- [x] Ghi quyết định (file này).
+- [x] LD-1…LD-4: tầm lịch và dự báo.
+- [x] LD-5: nhiều ngày bảo trì.
+- [x] LD-6: khách ảo đặt vé Tết sớm.
+- [x] LD-8: tab Analytics.
+- [x] LD-10, LD-11: phát sinh khi làm và khi chạy thử.
+- [x] Test tự động.
+- [x] Chạy thử từng ngày tới Tết trên bản sao DB: 17 xe và 22 xe.
+- [x] LD-7: thêm xe vào DB thật (2026-12-25, id 33–37).
+- [x] Cập nhật tài liệu liên quan.
+- [x] Chủ dự án tự test, rồi mới commit (2026-12-25).
+
+---
+
+## 5. Kết quả kiểm chứng
+
+### 5.1. Cách đo
+
+- Chạy job đêm từng ngày từ 25/12/2026 tới 12/02/2027 (50 đêm) trên **bản sao** DB thật, đồng hồ của app được dời ngày. Mọi vòng dự báo đều được duyệt.
+- Khách ảo như nhau ở mọi kịch bản. Đợt 28/01–05/02 có 6.307 khách.
+- Đây là khách **mô phỏng**, nên các số dưới dùng để so các phương án với nhau, không phải để dự đoán ngoài đời.
+
+### 5.2. Chở được bao nhiêu khách
+
+| Kịch bản | 28/01–05/02 | Lượt tăng cường 28/01–05/02 | Quay lại 08–14/02 | Ngày thường 01–20/01 |
+|---|---|---|---|---|
+| Lịch 7 ngày, 17 xe (trước đợt này) | 5.177 (82%) | 71 | không đo | không đo |
+| Lịch 45 ngày, 17 xe, chưa có LD-11 | 4.914 (78%) | 47 | 4.016 (83%) | 93% |
+| Lịch 45 ngày, 17 xe | 5.023 (80%) | 51 | 3.745 (77%) | 95% |
+| **Lịch 45 ngày, 22 xe** | **5.396 (86%)** | **84** | **4.160 (86%)** | **95%** |
+
+Tỉ lệ của 28/01–05/02 tính trên 6.307 khách; hai cột sau tính trên số khách đã đặt hoặc bị từ chối. Đêm cuối là 12/02, nên vé của 13–14/02 còn đang bán.
+
+**Đọc bảng này thế nào:**
+
+- **Lịch dài có giá của nó.** Cùng 17 xe, lịch 45 ngày chở ít khách Tết hơn lịch 7 ngày. Xe đã được giao chuyến cho cả những ngày sau, nên khi cần tăng cường máy ít chỗ xoay hơn: 51 lượt thay vì 71.
+- **Vì vậy LD-1 và LD-7 đi với nhau.** Có thêm 5 xe thì vượt lịch cũ. Đừng nói riêng "lịch 45 ngày chở được nhiều khách hơn".
+- **Cái được của lịch dài là bán vé sớm:** khách mua được vé về quê trước 45 ngày, và Admin thấy ngày thiếu xe trước hơn một tháng.
+- **Vẫn còn từ chối 911 khách** trước Tết với 22 xe, đều là chiều rời TP.HCM. Lý do ở mục 5.2.1.
+
+#### 5.2.1. Vì sao 911 khách bị từ chối
+
+*(Dựng lại 2026-12-25 từ nhật ký MySQL của lần chạy 22 xe; tổng khớp: 5.396 người có chỗ, 911 người bị từ chối. Bản đầu của sổ ghi "xe chạy về rỗng, xe bảo trì sát Tết" — không phải lý do chính.)*
+
+| Ngày | Khách rời TP.HCM | Lượt tăng cường chiều đi | Bị từ chối |
+|---|---|---|---|
+| 28–30/01 | 1.074 | 15 | 17 |
+| 31/01 | 439 | 4 | 53 |
+| 01/02 | 636 | 9 | 67 |
+| 02/02 | 713 | 8 | 118 |
+| 03/02 | 786 | 6 | 218 |
+| **04/02** | **771** | **0** | **438** |
+| 05/02 | 171 | 0 | 0 |
+
+1. **Dự báo đoán sai ngày 04/02.** Mô hình chỉ biết "còn mấy ngày tới mùng 1", không biết lịch nghỉ từng năm (hướng phát triển đã ghi ở `forecast_decisions.md`). Các năm trước, 2 ngày trước mùng 1 đã vắng; năm 2027 đó lại là ngày nghỉ đầu tiên. Dự báo cho khoảng 150 khách (xem ngày 14/01, ở một lần chạy thử trước đó), bộ mô phỏng cho 771, nên không có lượt tăng cường nào.
+2. **Job 10 giây thấy khung đầy nhưng không gán được xe:** 39 lần thấy, 0 lần gán được (17 xe: 60 lần, 0 lần). Nó tìm xe cho **một lượt đi**, mà xe đang đứng ở Miền Đông nào cũng có chuyến kế tiếp đi từ Miền Đông, nên luật vị trí loại hết. Lần chạy thử không phân công tay các chuyến đó; ngoài đời Admin phân công tay được, vì với người thì luật vị trí chỉ nhắc, không chặn.
+3. **Thiếu xe đúng chỗ, đúng giờ.** Tính nhanh cho sáu khung 03–04/02, xe đứng ở Miền Đông: tuyến Đà Lạt không có xe 40 chỗ nào đi–về kịp chuyến kế; tuyến Cần Thơ có xe kịp giờ nhưng đều chạm mốc km bảo trì.
+
+Khách mô phỏng bị từ chối thì bỏ đi, không đổi sang giờ hay ngày khác, nên con số này nghiêng về phía xấu.
+
+### 5.3. Đúng luật và khớp nhau
+
+- Phép kiểm SQL viết riêng, không dùng code của app, trên mọi chuyến từ 25/12 tới hết lịch, ở cả ba lần chạy 45 ngày: **0 vi phạm**. Gồm: trùng xe, trùng người, xe và người đứng đúng bến, chuyến chạm ngày bảo trì, quá 8 giờ lái một ngày, vé quá ghế, ghế quá sức chứa, vé lệch dòng đặt vé, km giữa hai lần bảo trì (lớn nhất 4.480, mốc 4.500).
+- 50/50 đêm không bước nào lỗi.
+- Màn Đề xuất và What-if ra cùng số: 239 khung đông, còn thiếu 158 chuyến thêm (22 xe, ngày 12/02).
+- Bán vé quầy trong lúc job đang xếp lịch đêm đầu: 3 lần, đều được, dưới 0,2 giây mỗi lần.
+
+### 5.4. Thời gian chạy
+
+| Việc | Thời gian |
+|---|---|
+| Đêm đầu, lấp 45 ngày | 6–9 phút (lần chạy thử 6 phút; bản sao ngày 25/12 gần 9 phút; DB thật khoảng 7 phút) |
+| Các đêm sau | từ nửa phút, tới khoảng 3 phút khi sát Tết (nhiều chuyến và vé hơn) |
+| Màn Đề xuất | khoảng 6 giây |
+| Màn Dự báo | khoảng 3 giây |
+| Danh sách chuyến | dưới 1 giây |
+
+Các trang khác vẫn dùng được trong lúc job chạy. Riêng nút "Chạy ngay" thì trang đứng chờ tới khi job xong.
+
+### 5.5. Test tự động
+
+Toàn bộ: **465 ca, 0 lỗi, 1 bỏ qua** (ca tổng duyệt nhiều đêm, chỉ chạy khi yêu cầu).
+
+---
+
+## 6. Lịch sử
+
+- **2026-12-25:** mở sổ, ghi LD-1…LD-9. Làm code, phát sinh LD-10 và LD-11, chạy thử tới Tết, thêm 5 xe. Chủ dự án test trên DB thật, rồi commit và push. Sửa lại lý do 911 khách bị từ chối (mục 5.2.1) và thời gian đêm đầu (mục 5.4).

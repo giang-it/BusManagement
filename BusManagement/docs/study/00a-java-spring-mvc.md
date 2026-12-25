@@ -224,7 +224,7 @@ Driver best = availableDrivers.stream()
         .orElse(null);                                                                        // không ai → null
 ```
 
-**Ví dụ 3 — đếm và chia nhóm** [CODE] `…/service/DashboardService.java:156` và `:166-169`:
+**Ví dụ 3 — đếm và chia nhóm** [CODE] `…/service/DashboardService.java:152` và `:162-165`:
 
 ```java
 long readyCount = allBuses.stream().filter(b -> b.getStatus() == BusStatus.READY).count();
@@ -469,8 +469,8 @@ không nạp sẵn loại xe, mỗi dòng bảng sẽ phát sinh thêm một tru
 | Cách | Nghĩa | Ví dụ thật |
 |---|---|---|
 | `@PathVariable Long id` | Lấy giá trị nằm **trong đường dẫn** `/edit/{id}` | `AdminBusController.java:45` |
-| `@RequestParam Long routeId` | Lấy tham số `?routeId=...` hoặc ô form tên `routeId` | `AdminTripManagementController.java:138` |
-| `@RequestParam(required = false) List<Long> coDriverIds` | Tùy chọn; nhiều ô cùng tên gom thành List | `AdminTripManagementController.java:142` |
+| `@RequestParam Long routeId` | Lấy tham số `?routeId=...` hoặc ô form tên `routeId` | `AdminTripManagementController.java:157` |
+| `@RequestParam(required = false) List<Long> coDriverIds` | Tùy chọn; nhiều ô cùng tên gom thành List | `AdminTripManagementController.java:161` |
 | `@ModelAttribute Bus bus` | Gom **mọi ô form** thành một object, khớp theo tên | `AdminBusController.java:34` |
 | `@DateTimeFormat(iso = ...)` | Chỉ rõ định dạng ngày giờ khi đổi chuỗi thành `LocalDateTime` | `TripRestController.java:49-50` |
 | `Model model` | "Cái khay" để đặt dữ liệu cho template | `AdminBusController.java:20` |
@@ -484,7 +484,7 @@ bảo mật (POST tự chế gửi kèm `id`) là gốc của lỗi #21, giảng
 **`DomainClassConverter` — id tự biến thành entity.** Ô chọn loại xe gửi lên **id** của loại xe
 (`bus-form.html:40-43`: `<select th:field="*{busType}">` với `th:value="${type.id}"`), nhưng field
 `Bus.busType` là object `BusType`. Spring Data có bộ chuyển đổi tự tra DB đổi id → entity
-[SPRING]. Javadoc `AdminIncidentController.java:58-63` ghi rõ cơ chế này cho sự cố (`bus`, `trip`,
+[SPRING]. Javadoc `AdminIncidentController.java:59-64` ghi rõ cơ chế này cho sự cố (`bus`, `trip`,
 `driver` gửi lên là id; chuỗi rỗng → `null` cho trường tùy chọn) [CODE].
 
 **Ngày giờ trong form.** Ô `<input type="datetime-local" name="departureTime">`
@@ -530,7 +530,7 @@ public String createBus(@ModelAttribute Bus bus, RedirectAttributes redirectAttr
 
 | Màn | Cách xóa | Vị trí |
 |---|---|---|
-| Xe, tài xế, bến, tuyến, sự cố | **GET** `/.../delete/{id}` qua thẻ `<a href>` + `confirm()` của JS | `AdminBusController.java:72` (`@GetMapping`), `bus-list.html:88-90` |
+| Xe, tài xế, bến, tuyến, sự cố | **GET** `/.../delete/{id}` qua thẻ `<a href>` + `confirm()` của JS | `AdminBusController.java:72` (`@GetMapping`), `bus-list.html:89-91` |
 | Chuyến (xóa, hủy), duyệt/từ chối | **POST** qua `<form method="post">` | `AdminTripManagementController` `@PostMapping("/trips/delete/{id}")`, `/trips/cancel/{id}` |
 
 Theo quy ước HTTP, **GET chỉ nên đọc**, thay đổi dữ liệu nên dùng POST (hoặc DELETE). Rủi ro của
@@ -618,7 +618,7 @@ server** trước khi gửi về trình duyệt. Các thuộc tính `th:...` s�
 [CODE] grep toàn bộ `tpl/`: **không có** `th:fragment`, `th:replace`, `th:insert`. Mỗi template là
 một trang HTML đầy đủ (tự có `<head>`, tự nạp CSS/JS). Thư viện giao diện nạp qua **CDN** (tải từ
 internet, không lưu trong dự án — thư mục `src/main/resources/static` không tồn tại):
-Bootstrap 5.3.0, Bootstrap Icons, Chart.js 4.4.1 (`dashboard-analytics.html:463-464`).
+Bootstrap 5.3.0, Bootstrap Icons, Chart.js 4.4.1 (`dashboard-analytics.html:455-456`).
 
 Hệ quả [SUY LUẬN]: thanh điều hướng, khối flash message... được **chép lại** ở từng trang; sửa một
 chỗ phải sửa nhiều file. Máy demo phải có internet thì giao diện mới hiện đúng CSS.
@@ -632,8 +632,8 @@ Số lần xuất hiện đếm bằng grep trên toàn bộ `tpl/` (2026-09-26)
 | `th:text="${x}"` | 357 | In giá trị ra (tự chống chèn mã HTML) | `bus-list.html:54` in `bus.id` |
 | `th:if` / `th:unless` | 126 / 25 | Hiện khối nếu đúng / nếu sai | `bus-list.html:74-76` nhãn bảo trì |
 | `th:each="bus : ${buses}"` | 47 | Lặp | `bus-list.html:53` |
-| `th:href="@{...}"` | 64 | Tạo link | `bus-list.html:86` |
-| `@{/admin/buses/edit/{id}(id=${bus.id})}` | — | Link có biến đường dẫn | `bus-list.html:86` |
+| `th:href="@{...}"` | 64 | Tạo link | `bus-list.html:87` |
+| `@{/admin/buses/edit/{id}(id=${bus.id})}` | — | Link có biến đường dẫn | `bus-list.html:87` |
 | `th:action` | 23 | URL gửi form | `bus-form.html:22` |
 | `th:object` + `th:field="*{...}"` | 4 / 16 | Gắn form với một object; mỗi ô gắn một field | `bus-form.html:23`, `:28` |
 | `th:value`, `th:selected` | 50 / 13 | Giá trị ô / option được chọn | `bus-form.html:42` |
@@ -641,7 +641,7 @@ Số lần xuất hiện đếm bằng grep trên toàn bộ `tpl/` (2026-09-26)
 | `th:switch` / `th:case` | 1 / 5 | Rẽ nhánh hiển thị | — |
 | `th:attr="data-x=${...}"` | 1 | Gắn thuộc tính tùy ý | `trip-create-form.html:148` gắn `data-duration`, `data-type` cho JS đọc |
 | `th:inline="javascript"` | 3 | Đẩy dữ liệu vào `<script>` | §7.1 |
-| `#lists.isEmpty(...)` / `#lists.size` | 33 / 13 | Tiện ích danh sách | `bus-list.html:94` |
+| `#lists.isEmpty(...)` / `#lists.size` | 33 / 13 | Tiện ích danh sách | `bus-list.html:95` |
 | `#numbers.formatDecimal(x, 1, 0)` | 58 | Định dạng số | `bus-list.html:62` |
 | `#temporals.format(t, 'dd/MM/yyyy HH:mm')` | 33 | Định dạng ngày giờ Java 8 | nhiều trang chuyến |
 
@@ -685,7 +685,7 @@ tính cả tầng này.
 - `/*[[${driversForJs}]]*/[]` — Thymeleaf thay cả cụm bằng dữ liệu thật dạng JSON khi render ở
   server [SPRING]. Mở file tĩnh (không qua server) thì chỉ thấy `[]` — nên file vẫn là JS hợp lệ.
 - Ba template dùng kỹ thuật này: `trip-edit-form.html:277`, `approve-form.html:355`,
-  `dashboard-analytics.html:465`.
+  `dashboard-analytics.html:457`.
 
 **Không được đẩy thẳng entity vào JS.** Controller luôn rút gọn thành `Map` phẳng trước:
 `AdminTripController.toDriverOptionsForJs()` (`:117`) chỉ giữ `userId`, `fullName`,
@@ -726,7 +726,7 @@ sequenceDiagram
 - `addEventListener('change' | 'submit' | 'DOMContentLoaded', hàm)` — "khi chuyện X xảy ra thì chạy
   hàm này". `DOMContentLoaded` = trang vừa dựng xong.
 - `confirm('Bạn có chắc...')` — hộp hỏi Có/Không; `onclick="return confirm(...)"` ở
-  `bus-list.html:90`: bấm "Không" thì link không được mở.
+  `bus-list.html:91`: bấm "Không" thì link không được mở.
 - **Kiểm tra trùng nhân sự trước khi gửi form** — [CODE] `trip-create-form.html:704-716`: lúc
   submit, gọi `validateNoDriverConflict()` (`:721`); nếu một người vừa là tài xế chính vừa là phụ
   xe thì `e.preventDefault()` chặn gửi form và tô đỏ ô sai.
@@ -739,11 +739,11 @@ sequenceDiagram
 ### 7.4. Chart.js ở trang Analytics
 
 - Service tính số liệu → gói thành `ChartSeriesDto` (hai danh sách `labels` và `values`) → Model →
-  `dashboard-analytics.html:505-518` đẩy vào biến JS bằng `/*[[...]]*/` → hàm `makeDoughnut` /
-  `makeBar` (`:472`, `:485`) gọi `new Chart(...)` vẽ biểu đồ [CODE].
-- Vì sao cần `chart.resize()` khi đổi tab — [CODE] comment `:529-531`: canvas nằm trong tab đang ẩn
+  `dashboard-analytics.html:497-508` đẩy vào biến JS bằng `/*[[...]]*/` → hàm `makeDoughnut` /
+  `makeBar` (`:464`, `:477`) gọi `new Chart(...)` vẽ biểu đồ [CODE].
+- Vì sao cần `chart.resize()` khi đổi tab — [CODE] comment `:518-520`: canvas nằm trong tab đang ẩn
   (`display:none`) bị Chart.js đo kích thước 0×0 lúc khởi tạo; phải vẽ lại khi tab được hiện
-  (sự kiện `shown.bs.tab`, `:533-539`).
+  (sự kiện `shown.bs.tab`, `:522-528`).
 
 ---
 
@@ -869,7 +869,7 @@ Test canh quy ước này: `src/test/.../domain/EntityEqualsHashCodeCycleTest.ja
 | Method reference | Lambda viết gọn `Class::method` | `TripService.java:345` |
 | Stream | Dây chuyền xử lý danh sách | `TripService.java:482-499` |
 | `filter` / `map` / `collect` | Lọc / biến đổi / gom kết quả | như trên |
-| `groupingBy` | Chia nhóm theo khóa | `DashboardService.java:166-169` |
+| `groupingBy` | Chia nhóm theo khóa | `DashboardService.java:162-165` |
 | `Comparator` | Luật so sánh để sắp xếp | `TripService.java:343-346` |
 | `Optional` | Hộp có thể rỗng | `AdminBusController.java:47-48` |
 | `orElseThrow` | Hộp rỗng thì ném lỗi | như trên |
@@ -892,9 +892,9 @@ Test canh quy ước này: `src/test/.../domain/EntityEqualsHashCodeCycleTest.ja
 | DispatcherServlet | Tổng đài nhận mọi request | [SPRING] |
 | `@RequestMapping` / `@GetMapping` / `@PostMapping` | Gắn URL (+ phương thức HTTP) với method | `AdminBusController.java:13`, `:19`, `:33` |
 | `@PathVariable` | Lấy giá trị trong đường dẫn | `AdminBusController.java:45` |
-| `@RequestParam` | Lấy tham số URL / ô form | `AdminTripManagementController.java:138` |
+| `@RequestParam` | Lấy tham số URL / ô form | `AdminTripManagementController.java:157` |
 | `@ModelAttribute` | Gom ô form thành object | `AdminBusController.java:34` |
-| `DomainClassConverter` | Tự đổi id gửi lên thành entity | javadoc `AdminIncidentController.java:58-63` |
+| `DomainClassConverter` | Tự đổi id gửi lên thành entity | javadoc `AdminIncidentController.java:59-64` |
 | `@DateTimeFormat` | Định dạng khi đổi chuỗi → ngày giờ | `TripRestController.java:49` |
 | `Model` | Khay dữ liệu cho template | `AdminBusController.java:21` |
 | View name / `redirect:` | Tên template / bảo trình duyệt chuyển URL | `AdminBusController.java:22`, `:41` |
@@ -905,9 +905,9 @@ Test canh quy ước này: `src/test/.../domain/EntityEqualsHashCodeCycleTest.ja
 | Thymeleaf | Bộ trộn khuôn HTML với dữ liệu, chạy ở server | 27 template |
 | `th:text` / `th:if` / `th:each` | In / điều kiện / lặp | `bus-list.html:53-76` |
 | `th:object` / `th:field` | Gắn form với object / ô với field | `bus-form.html:23`, `:28` |
-| `@{...}` | Cú pháp tạo URL | `bus-list.html:86` |
-| `#numbers` / `#temporals` / `#lists` | Tiện ích định dạng số / ngày / danh sách | `bus-list.html:62`, `:94` |
-| CDN | Nơi tải thư viện CSS/JS qua internet | `dashboard-analytics.html:463-464` |
+| `@{...}` | Cú pháp tạo URL | `bus-list.html:87` |
+| `#numbers` / `#temporals` / `#lists` | Tiện ích định dạng số / ngày / danh sách | `bus-list.html:62`, `:95` |
+| CDN | Nơi tải thư viện CSS/JS qua internet | `dashboard-analytics.html:455-456` |
 | `th:inline="javascript"` + `/*[[...]]*/` | Đẩy dữ liệu server vào JS | `trip-edit-form.html:277-281` |
 | `fetch` / `async` / `await` | JS gọi server không chặn trang / đợi kết quả | `trip-create-form.html:470-495` |
 | Debounce | Chờ người dùng ngừng thao tác rồi mới gọi | `trip-create-form.html:463` |

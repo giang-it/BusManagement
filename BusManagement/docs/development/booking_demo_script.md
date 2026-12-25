@@ -71,7 +71,7 @@ Hai checksum phải **giống hệt** hai số ghi ở mục 1. Mở lại app n
 | Hiện tượng | Lý do thường gặp | Làm gì |
 |---|---|---|
 | Không có chuyến tăng cường sau 10–20 giây | Khung chưa > 90% (hay < 95% khi chuyến mở bán chưa đủ 48 giờ); còn < 72 giờ trước giờ chạy; khung đã có một chuyến tăng cường chờ duyệt | Bán thêm cho tới ≥ 95%, hoặc chọn khung ngày xa hơn / khung khác |
-| Màn quầy báo *"không có chuyến nào đang bán"* | Khung chưa mở bán (quá 7 ngày), chuyến còn chờ duyệt (chưa có xe hay tài xế đứng đúng bến), hoặc khung đã chạy | Chọn khung khác. Các trường hợp này **không ghi gì** |
+| Màn quầy báo *"không có chuyến nào đang bán"* | Khung chưa mở bán (quá 45 ngày), chuyến còn chờ duyệt (chưa có xe hay tài xế đứng đúng bến), hoặc khung đã chạy | Chọn khung khác. Các trường hợp này **không ghi gì** |
 | Hàng chờ duyệt ghi "Cần phân công thủ công" | Không có xe hay tài xế rảnh đứng ở bến đi | "Xem & Phân công", chọn từ danh sách (đúng bến xếp đầu) |
 | App tự khởi động lại giữa chừng | Có file code vừa được lưu (DevTools) | Chờ app lên lại; job đêm chạy bù không đặt trùng (đã kiểm: chạy lại +0) |
 | Tab B lại bán được | Tab A bán chưa xong, hay khung còn hơn 2 chỗ | Kiểm vé / ghế trên màn quầy trước bước 3 |

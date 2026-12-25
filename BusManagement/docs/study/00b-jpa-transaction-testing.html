@@ -476,7 +476,7 @@ dừng của nhiều tuyến, Hibernate gom <strong>20 tuyến một lần</stro
 <code>Route.java:74-78</code>: Hibernate <strong>không cho JOIN FETCH hai collection kiểu <code>List</code></strong> trong cùng một
 câu (lỗi <code>MultipleBagFetchException</code>), mà <code>Trip.coDrivers</code> đã là một <code>List</code> được fetch rồi.</p>
 <h3 id="2-5-cai-bay-cua-projection-nhieu-cot-khong-group-by">2.5. Cái bẫy của projection nhiều cột không <code>GROUP BY</code></h3>
-<p><span class="tag tag-code">CODE</span> <code>TripRepository.java:452-453</code> và <code>DashboardService.java:184-185</code>:</p>
+<p><span class="tag tag-code">CODE</span> <code>TripRepository.java:452-453</code> và <code>DashboardService.java:180-181</code>:</p>
 <div class="code-wrap"><pre class="code"><code class="language-java">@Query("SELECT SUM(t.ticketsSold), SUM(t.price * t.ticketsSold) FROM Trip t WHERE t.status IN :statuses")
 List&lt;Object[]&gt; sumTicketsSoldAndRevenueByStatuses(...);        // trả List, dù chỉ có 1 dòng
 
@@ -559,7 +559,7 @@ trạng thái &quot;đã gán xe nhưng chưa duyệt&quot;.</p>
 <tr>
 <td><code>@Transactional(readOnly = true)</code></td>
 <td>Transaction chỉ đọc — báo cho Hibernate không cần theo dõi thay đổi để ghi</td>
-<td>mọi service Decision Support: <code>ForecastService.java:212</code>, <code>DashboardService.java:72</code>...</td>
+<td>mọi service Decision Support: <code>ForecastService.java:212</code>, <code>DashboardService.java:68</code>...</td>
 </tr>
 </tbody></table></div>
 <p><strong>Lỗi nào gây rollback?</strong> <span class="tag tag-spring">SPRING</span> Mặc định: <code>RuntimeException</code> (và các lớp con) cùng <code>Error</code> →
@@ -756,7 +756,7 @@ lựa chọn hợp lệ, JS kiểm trước.</li>
 </tr>
 </thead><tbody><tr>
 <td>Chỉ xóa chuyến theo chính sách trạng thái</td>
-<td>nút Xóa chỉ hiện khi <code>deletableIds.contains(trip.id)</code> (<code>trip-list.html:533</code>; tập tính ở <code>populateTripList()</code> <code>AdminTripManagementController.java:96-109</code>)</td>
+<td>nút Xóa chỉ hiện khi <code>deletableIds.contains(trip.id)</code> (<code>trip-list.html:544</code>; tập tính ở <code>populateTripList()</code> <code>AdminTripManagementController.java:115-128</code>)</td>
 <td><code>TripService.deleteTrip()</code> → <code>deleteRefusalReason()</code> (<code>:2056-2058</code>)</td>
 </tr>
 <tr>
@@ -1278,7 +1278,7 @@ proxy) mới mở được transaction, và transaction đó còn giữ phiên m
 <li>Nó chỉ kiểm hàm tính toán thuần <code>WhatIfSimulationService.coverableSlots()</code> — một method <code>static</code>
 package-private, không cần bean, không cần DB.</li>
 <li><code>updateTrip()</code> nạp chuyến, <code>editRefusalReason()</code> cho qua (<code>ACTIVE</code> sửa được). Pre-check ở
-<code>AdminTripManagementController.java:424</code>: <code>allowedTransitionsFrom(ACTIVE)</code> = <code>[ACTIVE, DEPARTED, CANCELLED]</code>, không chứa <code>COMPLETED</code> ⇒ flash <code>error</code> &quot;Không thể đổi trạng thái chuyến #50 từ
+<code>AdminTripManagementController.java:443</code>: <code>allowedTransitionsFrom(ACTIVE)</code> = <code>[ACTIVE, DEPARTED, CANCELLED]</code>, không chứa <code>COMPLETED</code> ⇒ flash <code>error</code> &quot;Không thể đổi trạng thái chuyến #50 từ
 [ACTIVE] sang [COMPLETED] — chưa có thay đổi nào được lưu. Các đích hợp lệ: [...]&quot; và redirect về
 form sửa. <strong>Chưa transaction nào được mở</strong> (chưa gọi service). Giá vé mới <strong>không</strong> được lưu.
 (Bình thường select trạng thái đã không liệt kê <code>COMPLETED</code> — đây là lớp không-mời; pre-check là

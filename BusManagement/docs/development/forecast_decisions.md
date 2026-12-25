@@ -25,7 +25,7 @@
 | QĐ-2 | Đơn vị dự báo | **B1**: nhu cầu của khung giờ (số khách theo tuyến × giờ khởi hành × ngày), thay cho tỉ lệ lấp đầy từng chuyến |
 | QĐ-3 | Lễ và mùa | **C2**: hệ thống tự học từ dữ liệu, không có hệ số nhập tay. Hệ số lễ **luôn được dùng nhưng co về ×1 bằng ridge (λ = 2)**: ít dữ liệu thì kéo mạnh, nhiều dữ liệu thì kéo nhẹ. Đây là quy tắc (b), chốt 2026-10-22, thay quy tắc "ít nhất 2 lần" |
 | QĐ-4 | Chiều tuyến | **Thêm thuộc tính "chiều" cho `Route`**. Đây là đổi schema |
-| QĐ-5 | Tầm dự báo | **7 ngày** cho thẻ Recommendation và What-if; **đến 35 ngày** chỉ để xem trước |
+| QĐ-5 | Tầm dự báo | **7 ngày** cho thẻ Recommendation và What-if; **đến 35 ngày** chỉ để xem trước. *(Sửa 2026-12-25: 45 và 90 ngày — LD-2, LD-3)* |
 | QĐ-6 | Non-Goal §4 | **Chỉ sửa chữ**: "moving average / linear regression" → "mô hình thống kê (hồi quy Poisson theo lịch) viết bằng Java". Vẫn không có mô hình ML, không thêm thư viện |
 | QĐ-7 | Dữ liệu | **Viết lại bộ sinh, rồi xóa và sinh lại dữ liệu lịch sử** trong DB thật. Phải backup trước |
 | QĐ-8 | Hướng dòng khách dịp lễ (chi tiết của QĐ-4) | Trường `Route.holidayFlow`, kiểu enum `HolidayFlow { LEAVING_HUB, TOWARD_HUB }`. Để trống nghĩa là không theo chiều. Admin chọn, không bắt buộc. **Chỉ gán khi biết chắc chiều đông; không chắc thì để trống** |
@@ -149,6 +149,7 @@ Thứ tự thực hiện (mục 3) đi kèm các quyết định này.
 
 - **7 ngày** cho thẻ Recommendation và What-if, giống hiện tại.
 - **Đến 35 ngày** chỉ để xem trước trên màn hình dự báo.
+- *(Sửa 2026-12-25, chủ dự án duyệt: thẻ, What-if, Kế hoạch cặp tuyến và vòng dự báo nhìn **45 ngày**, xem trước **90 ngày** — LD-2, LD-3 trong `long_schedule_decisions.md`. Tự chấm điểm vẫn ở tầm 1–7 ngày, khối "Tết vừa qua" vẫn 35 ngày.)*
 - **Cơ sở** (§12.6, bảng theo tầm của `report.py`): sai số của G1', K=0 tăng ít khi nhìn xa.
   - Dữ liệu thật (A): từ 10,40 (ngày 1–7) lên 12,28 (ngày 29–35).
   - Dữ liệu mô phỏng (B): từ 22,32 lên 22,48 (bảng này tính cả ngày bão).
@@ -441,9 +442,9 @@ Chủ dự án duyệt cả tám đề xuất (*"oke, bạn hãy thực hiện �
 |---|---|
 | G5-1 | **Cầu nối tạm tới GĐ6:** Recommendation và What-if không sửa code. `ForecastPointDto` giữ `predictedOccupancy` = min(1; nhu cầu ÷ số ghế xe chuẩn) và `needsReinforcement` = nhu cầu ÷ số ghế xe chuẩn > 0,90. Ba hệ quả tạm, biết trước: số thẻ Đề xuất đổi theo dự báo mới; doanh thu thẻ vẫn tính "đầy xe × giá vé"; What-if dưới 100% nhu cầu đếm thiếu khung nóng vì tỉ lệ đã bị kẹp 100% trước khi nhân. GĐ6 sửa cả ba |
 | G5-2 | **Nhu cầu khung (đóng M-3):** cộng các chuyến `COMPLETED` cùng (tuyến, ngày, giờ khởi hành), kể cả chuyến tăng cường; bán hết khi tổng vé ≥ tổng ghế; khung không có chuyến hoàn thành là *không quan sát được*, không phải 0; trạng thái khác bỏ qua. Dùng lại `TripRepository.findDemandHistoryByStatus`, gom trong Java. Một chuỗi (tuyến, giờ) cần ≥ 28 ngày quan sát. Bỏ dòng ngoài phạm vi lịch lễ hoặc sau hôm nay. Nhóm chiều lấy từ `Route.holidayFlow` |
-| G5-3 | **Ngày gốc và tầm:** ngày gốc là ngày cuối có dữ liệu (không quá hôm nay). Dự báo từ ngày mai: 7 ngày cho thẻ (QĐ-5), 35 ngày xem trước. Dữ liệu cũ thì cảnh báo; ngày sau 2032 (hết lịch lễ) thì cắt và cảnh báo |
+| G5-3 | **Ngày gốc và tầm:** ngày gốc là ngày cuối có dữ liệu (không quá hôm nay). Dự báo từ ngày mai: 7 ngày cho thẻ (QĐ-5), 35 ngày xem trước *(từ 2026-12-25: 45 và 90, LD-2/LD-3)*. Dữ liệu cũ thì cảnh báo; ngày sau 2032 (hết lịch lễ) thì cắt và cảnh báo |
 | G5-4 | **Tính và nhớ (đóng M-5):** mỗi lần gọi vẫn đọc lại lịch sử; đầu vào y hệt lần trước thì dùng lại kết quả đã khớp, khác dù một vé thì khớp lại. Không cron, không bảng mới, không đụng `TripService`. Phần tự chấm điểm tách khỏi `buildForecast()`, nên chỉ màn Dự báo trả chi phí đó |
-| G5-5 | **Màn Dự báo (M-9):** thẻ tóm tắt; bảng 7 ngày bằng số khách, kèm xe chuẩn, tô đỏ khi cần tăng cường và ghi số chuyến cần; biểu đồ 35 ngày theo từng chuỗi; bảng hệ số lễ gộp theo chiều; khối tự chấm điểm; cảnh báo dữ liệu mô phỏng / dữ liệu cũ / hết lịch lễ |
+| G5-5 | **Màn Dự báo (M-9):** thẻ tóm tắt; bảng 7 ngày bằng số khách, kèm xe chuẩn, tô đỏ khi cần tăng cường và ghi số chuyến cần; biểu đồ 35 ngày theo từng chuỗi; bảng hệ số lễ gộp theo chiều; khối tự chấm điểm *(từ 2026-12-25 bảng dài 45 ngày, mỗi lần hiện một tuần; biểu đồ 90 ngày — LD-2/LD-3)*; cảnh báo dữ liệu mô phỏng / dữ liệu cũ / hết lịch lễ |
 | G5-6 | **Số chuyến cần (đóng M-4):** max(1; ⌈nhu cầu ÷ (0,9 × số ghế xe chuẩn)⌉). Số này ≥ 2 đúng khi `needsReinforcement`, nên vẫn chỉ một định nghĩa "chuyến nóng" (sự thật 1 của `forecast_progress.md`). **Sửa 2026-11-16 bằng QĐ-18 (`route_pairs_decisions.md`):** mẫu số đổi thành số ghế xe chuẩn. Khung nóng cần max(2, ⌈nhu cầu ÷ ghế⌉) chuyến, nên 40 khách / 22 chỗ ra 2 thay vì 3; định nghĩa "nóng ⇔ ≥ 2 chuyến" giữ nguyên. Xe chuẩn = `Route.suitableBusType`; tuyến chưa có loại xe thì lấy sức chứa trung bình của đội xe, như What-if |
 | G5-7 | **Tự chấm điểm (M-9):** 8 mốc cách nhau 7 ngày trong 8 tuần cuối, tầm 1–7 ngày, so với SN4 sạch. Thước đo chính: WAPE của min(dự báo; số ghế đã chạy) so với số vé thật, trên mọi khung. Kèm hai thước đo quyết định: khung bán hết được báo trước, và cờ tăng cường (bắt được / báo đúng). **Không** so nhu cầu dự báo với số vé (phạt mô hình đúng lúc nó đúng), **không** chỉ chấm khung chưa bán hết (chọn mẫu theo kết quả). Thêm khối "Tết vừa qua": học tới Chủ nhật gần nhất cách Tết ít nhất 3 tuần, dự báo 35 ngày |
 | G5-8 | **Kiểm chứng và tài liệu:** test mới; đối chiếu số trên màn với `reference_forecast.csv`; chạy app chỉ đọc trên DB thật; cập nhật tài liệu mô tả code ngay ở GĐ5 (phần viết lại lớn vẫn ở GĐ7) |

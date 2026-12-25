@@ -310,7 +310,7 @@ câu (lỗi `MultipleBagFetchException`), mà `Trip.coDrivers` đã là một `L
 
 ### 2.5. Cái bẫy của projection nhiều cột không `GROUP BY`
 
-[CODE] `TripRepository.java:452-453` và `DashboardService.java:184-185`:
+[CODE] `TripRepository.java:452-453` và `DashboardService.java:180-181`:
 
 ```java
 @Query("SELECT SUM(t.ticketsSold), SUM(t.price * t.ticketsSold) FROM Trip t WHERE t.status IN :statuses")
@@ -407,7 +407,7 @@ Trong Spring chỉ cần đặt `@Transactional` lên method của bean [SPRING]
 | Dạng | Nghĩa | Ví dụ |
 |---|---|---|
 | `@Transactional` | Mở transaction trước khi method chạy, commit khi method kết thúc bình thường, rollback khi method ném lỗi | `TripService.approveTrip()` `:955-956` |
-| `@Transactional(readOnly = true)` | Transaction chỉ đọc — báo cho Hibernate không cần theo dõi thay đổi để ghi | mọi service Decision Support: `ForecastService.java:212`, `DashboardService.java:72`... |
+| `@Transactional(readOnly = true)` | Transaction chỉ đọc — báo cho Hibernate không cần theo dõi thay đổi để ghi | mọi service Decision Support: `ForecastService.java:212`, `DashboardService.java:68`... |
 
 **Lỗi nào gây rollback?** [SPRING] Mặc định: `RuntimeException` (và các lớp con) cùng `Error` →
 rollback; checked exception (loại phải khai báo `throws`) → **không** rollback. Dự án chỉ ném
@@ -617,7 +617,7 @@ flowchart LR
 
 | Luật | Lớp không-mời | Lớp chặn thật |
 |---|---|---|
-| Chỉ xóa chuyến theo chính sách trạng thái | nút Xóa chỉ hiện khi `deletableIds.contains(trip.id)` (`trip-list.html:533`; tập tính ở `populateTripList()` `AdminTripManagementController.java:96-109`) | `TripService.deleteTrip()` → `deleteRefusalReason()` (`:2056-2058`) |
+| Chỉ xóa chuyến theo chính sách trạng thái | nút Xóa chỉ hiện khi `deletableIds.contains(trip.id)` (`trip-list.html:544`; tập tính ở `populateTripList()` `AdminTripManagementController.java:115-128`) | `TripService.deleteTrip()` → `deleteRefusalReason()` (`:2056-2058`) |
 | Chỉ đổi trạng thái theo FSM | select trạng thái ở form Sửa chỉ liệt kê `allowedTransitionsFrom()` | pre-check `:373` + `canTransition()` trong `updateTripStatus()` (`:642`) |
 | Bảng điều phối không được kích hoạt chuyến | chỉ có 3 nút Xuất phát / Hủy / Hoàn thành | `BOARD_ACTIONS` (`DispatchController.java:59`, kiểm ở `:115`) |
 | Chỉ duyệt chuyến đang chờ duyệt | `showApproveForm()` không mở form cho chuyến khác `PENDING_APPROVAL` (`AdminTripController.java:75`) | `requirePendingApproval()` (`TripService.java:981`) |
@@ -920,7 +920,7 @@ trip.setDriver(driver);
 8. Nó chỉ kiểm hàm tính toán thuần `WhatIfSimulationService.coverableSlots()` — một method `static`
    package-private, không cần bean, không cần DB.
 9. `updateTrip()` nạp chuyến, `editRefusalReason()` cho qua (`ACTIVE` sửa được). Pre-check ở
-   `AdminTripManagementController.java:424`: `allowedTransitionsFrom(ACTIVE)` = `[ACTIVE, DEPARTED,
+   `AdminTripManagementController.java:443`: `allowedTransitionsFrom(ACTIVE)` = `[ACTIVE, DEPARTED,
    CANCELLED]`, không chứa `COMPLETED` ⇒ flash `error` "Không thể đổi trạng thái chuyến #50 từ
    [ACTIVE] sang [COMPLETED] — chưa có thay đổi nào được lưu. Các đích hợp lệ: [...]" và redirect về
    form sửa. **Chưa transaction nào được mở** (chưa gọi service). Giá vé mới **không** được lưu.

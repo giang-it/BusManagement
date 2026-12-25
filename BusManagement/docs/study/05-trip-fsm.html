@@ -240,7 +240,7 @@ hủy: Lỗi luồng vận hành: Không thể chuyển trạng thái chuyến x
 <tr>
 <td>Controller</td>
 <td><code>…/controller/admin/AdminTripManagementController.java</code></td>
-<td>Hủy (<code>:520-532</code>), Sửa đổi trạng thái (<code>:385-510</code>), quyết định nút Hủy (<code>:96-117</code>)</td>
+<td>Hủy (<code>:539-551</code>), Sửa đổi trạng thái (<code>:404-529</code>), quyết định nút Hủy (<code>:115-136</code>)</td>
 </tr>
 <tr>
 <td>Controller</td>
@@ -254,7 +254,7 @@ hủy: Lỗi luồng vận hành: Không thể chuyển trạng thái chuyến x
 </tr>
 <tr>
 <td>Template</td>
-<td><code>tpl/admin/trip-list.html:519-531</code>; <code>trip-edit-form.html:226-229</code></td>
+<td><code>tpl/admin/trip-list.html:530-542</code>; <code>trip-edit-form.html:226-229</code></td>
 <td>Nút Hủy; select trạng thái</td>
 </tr>
 <tr>
@@ -305,15 +305,15 @@ nào trong luồng. <code>DC</code> = <code>DispatchController.java</code>, <cod
 <tr>
 <td>POST</td>
 <td><code>/admin/trip-management/trips/cancel/{id}</code></td>
-<td><code>ATM.cancelTrip()</code> <code>:581-595</code></td>
-<td>nút Hủy + <code>confirm()</code> <code>trip-list.html:519-531</code></td>
+<td><code>ATM.cancelTrip()</code> <code>:600-614</code></td>
+<td>nút Hủy + <code>confirm()</code> <code>trip-list.html:530-542</code></td>
 <td><code>updateTripStatus(id, CANCELLED)</code></td>
 <td>redirect <code>/admin/trip-management/trips</code></td>
 </tr>
 <tr>
 <td>POST</td>
 <td><code>/admin/trip-management/trips/update</code></td>
-<td><code>ATM.updateTrip()</code> <code>:400-537</code></td>
+<td><code>ATM.updateTrip()</code> <code>:419-556</code></td>
 <td>select <code>status</code> <code>trip-edit-form.html:226</code> (chi tiết: Bài 07)</td>
 <td>pre-check <code>allowedTransitionsFrom</code> → <code>updateManualTrip</code> → <code>updateTripStatus</code> nếu trạng thái đổi</td>
 <td>redirect danh sách / form sửa</td>
@@ -329,7 +329,7 @@ nào trong luồng. <code>DC</code> = <code>DispatchController.java</code>, <cod
 <tr>
 <td>GET</td>
 <td><code>/admin/trip-management/trips</code>, <code>/trips/filter</code></td>
-<td><code>ATM.listAllTrips()</code> <code>:46</code>, <code>filterTrips()</code> <code>:54</code> → <code>populateTripList()</code> <code>:96-117</code></td>
+<td><code>ATM.listAllTrips()</code> <code>:53</code>, <code>filterTrips()</code> <code>:63</code> → <code>populateTripList()</code> <code>:115-136</code></td>
 <td>menu, mọi redirect về danh sách</td>
 <td><code>allowedTransitionsFrom(status)</code></td>
 <td><code>cancellableIds</code> quyết định nút Hủy</td>
@@ -337,9 +337,9 @@ nào trong luồng. <code>DC</code> = <code>DispatchController.java</code>, <cod
 <tr>
 <td>GET</td>
 <td><code>/admin/trip-management/trips/edit/{id}</code></td>
-<td><code>ATM.showEditTripForm()</code> <code>:277-345</code></td>
+<td><code>ATM.showEditTripForm()</code> <code>:296-364</code></td>
 <td>nút Sửa</td>
-<td><code>allowedTransitionsFrom(trip.status)</code> (<code>:313</code>)</td>
+<td><code>allowedTransitionsFrom(trip.status)</code> (<code>:332</code>)</td>
 <td><code>statuses</code> = option của select</td>
 </tr>
 <tr>
@@ -361,9 +361,9 @@ nào trong luồng. <code>DC</code> = <code>DispatchController.java</code>, <cod
 <tr>
 <td>POST</td>
 <td><code>/admin/trip-management/trips/create</code></td>
-<td><code>ATM.createTrip()</code> <code>:141-205</code></td>
+<td><code>ATM.createTrip()</code> <code>:160-224</code></td>
 <td>form Tạo (Bài 07)</td>
-<td>controller đặt <code>ACTIVE</code> (<code>:176</code>) → <code>createTripFromForm()</code> (chặn giờ đi đã qua, lỗi #28) → <code>createManualTrip()</code> → <code>changeStatusToActive</code> (<code>TS:1219</code>)</td>
+<td>controller đặt <code>ACTIVE</code> (<code>:195</code>) → <code>createTripFromForm()</code> (chặn giờ đi đã qua, lỗi #28) → <code>createManualTrip()</code> → <code>changeStatusToActive</code> (<code>TS:1219</code>)</td>
 <td>chuyến <strong>sinh ra</strong> ở <code>ACTIVE</code></td>
 </tr>
 <tr>
@@ -874,20 +874,20 @@ return false;                            // mọi trường hợp khác</code></
 </thead><tbody><tr>
 <td>1</td>
 <td>Controller</td>
-<td><code>ATM:46-50</code></td>
+<td><code>ATM:53-57</code></td>
 <td><code>listAllTrips()</code></td>
 <td>—</td>
-<td><code>showTripList(model, null, 30)</code> (<code>:66-71</code>) tính <code>since</code> = 0 giờ của 30 ngày trước rồi gọi <code>tripService.getTripsForList(null, since)</code> (<code>TS:1899-1905</code>) → <code>TripRepository.findForTripList()</code>: mọi chuyến chưa kết thúc, cộng chuyến đã kết thúc khởi hành từ <code>since</code> (QĐ-12, từ GĐ2 2026-10-21). Controller vẫn <strong>inject thẳng repository</strong> (<code>:23</code>) cho form tạo/sửa — anti-pattern đã biết của roadmap §3; phần FSM thì vẫn đi qua service</td>
+<td><code>showTripList(model, null, 30, 7)</code> (<code>:81-95</code>) tính <code>since</code> = 0 giờ của 30 ngày trước rồi gọi <code>tripService.getTripsForList(null, since)</code> (<code>TS:1899-1905</code>) → <code>TripRepository.findForTripList()</code>: mọi chuyến chưa kết thúc, cộng chuyến đã kết thúc khởi hành từ <code>since</code> (QĐ-12, từ GĐ2 2026-10-21). Từ lịch 45 ngày (LD-10, 2026-12-25), chuyến <code>ACTIVE</code> khởi hành sau 7 ngày tới bị ẩn khỏi bảng, chọn &quot;30 ngày&quot; hay &quot;tất cả&quot; để hiện; chuyến chờ duyệt và đang chạy luôn hiện. Controller vẫn <strong>inject thẳng repository</strong> (<code>:23</code>) cho form tạo/sửa — anti-pattern đã biết của roadmap §3; phần FSM thì vẫn đi qua service</td>
 <td><code>List&lt;Trip&gt;</code></td>
 <td><span class="tag tag-code">CODE</span></td>
 </tr>
 <tr>
 <td>2</td>
 <td>Controller</td>
-<td><code>ATM:101-116</code></td>
+<td><code>ATM:120-135</code></td>
 <td><code>populateTripList()</code></td>
 <td>danh sách</td>
-<td>vòng <code>for</code> trên danh sách đã nạp, <strong>không</strong> truy vấn thêm; với mỗi chuyến: <code>status != CANCELLED</code> <strong>và</strong> <code>allowedTransitionsFrom(status).contains(CANCELLED)</code> ⇒ thêm id vào <code>cancellableIds</code> (<code>:104-107</code>)</td>
+<td>vòng <code>for</code> trên danh sách đã nạp, <strong>không</strong> truy vấn thêm; với mỗi chuyến: <code>status != CANCELLED</code> <strong>và</strong> <code>allowedTransitionsFrom(status).contains(CANCELLED)</code> ⇒ thêm id vào <code>cancellableIds</code> (<code>:123-126</code>)</td>
 <td>3 tập id</td>
 <td><span class="tag tag-code">CODE</span></td>
 </tr>
@@ -904,7 +904,7 @@ return false;                            // mọi trường hợp khác</code></
 <tr>
 <td>4</td>
 <td>Controller</td>
-<td><code>ATM:117-121</code></td>
+<td><code>ATM:136-140</code></td>
 <td>Model</td>
 <td>—</td>
 <td>key <code>trips</code>, <code>statuses</code>, <code>editableIds</code>, <code>cancellableIds</code>, <code>deletableIds</code></td>
@@ -914,7 +914,7 @@ return false;                            // mọi trường hợp khác</code></
 <tr>
 <td>5</td>
 <td>View</td>
-<td><code>trip-list.html:519-531</code></td>
+<td><code>trip-list.html:530-542</code></td>
 <td><code>th:if=&quot;${cancellableIds.contains(trip.id)}&quot;</code></td>
 <td>—</td>
 <td>chuyến #8 có nút Hủy: form POST tới <code>/admin/trip-management/trips/cancel/8</code>, <code>onsubmit=&quot;return confirm(&#39;Bạn có chắc chắn muốn hủy chuyến xe này?&#39;)&quot;</code>. Chuyến <code>DEPARTED</code>/<code>COMPLETED</code>/<code>CANCELLED</code> <strong>không</strong> có nút</td>
@@ -924,7 +924,7 @@ return false;                            // mọi trường hợp khác</code></
 <tr>
 <td>6</td>
 <td>JavaScript</td>
-<td><code>trip-list.html:523-527</code></td>
+<td><code>trip-list.html:534-538</code></td>
 <td><code>confirm()</code></td>
 <td>—</td>
 <td>Admin bấm <strong>Cancel</strong> ⇒ <code>onsubmit</code> trả <code>false</code>, không gửi gì; bấm <strong>OK</strong> ⇒ gửi POST</td>
@@ -934,7 +934,7 @@ return false;                            // mọi trường hợp khác</code></
 <tr>
 <td>7</td>
 <td>Spring</td>
-<td><code>ATM:581</code></td>
+<td><code>ATM:600</code></td>
 <td><code>@PathVariable Long id</code></td>
 <td><code>/cancel/8</code></td>
 <td>đọc <code>8</code> từ URL</td>
@@ -944,7 +944,7 @@ return false;                            // mọi trường hợp khác</code></
 <tr>
 <td>8</td>
 <td>Controller</td>
-<td><code>ATM:584</code></td>
+<td><code>ATM:603</code></td>
 <td><code>tripService.updateTripStatus(8, CANCELLED)</code></td>
 <td>—</td>
 <td><strong>hằng số</strong> <code>CANCELLED</code> — lối này không bao giờ truyền được <code>ACTIVE</code> (javadoc <code>TS:625-626</code>)</td>
@@ -1014,7 +1014,7 @@ return false;                            // mọi trường hợp khác</code></
 <tr>
 <td>15</td>
 <td>Controller</td>
-<td><code>ATM:585</code>, <code>:531</code></td>
+<td><code>ATM:604</code>, <code>:550</code></td>
 <td>flash + redirect</td>
 <td>—</td>
 <td><code>success</code> = &quot;Hủy chuyến thành công!&quot; → <code>redirect:/admin/trip-management/trips</code></td>
@@ -1027,7 +1027,7 @@ return false;                            // mọi trường hợp khác</code></
 <td><code>trip-list.html</code></td>
 <td>danh sách</td>
 <td>—</td>
-<td>chuyến #8 hiện nhãn <code>CANCELLED</code> (<code>:440-441</code>), <strong>mất</strong> nút Hủy (bước 2: <code>status == CANCELLED</code> bị loại). Nút Sửa và Xóa vẫn còn — sửa được (<code>editRefusalReason</code> cho <code>CANCELLED</code>, <code>ATM:273</code>), xóa được dù có vé (<code>deleteRefusalReason</code>, <code>TS:1987</code>)</td>
+<td>chuyến #8 hiện nhãn <code>CANCELLED</code> (<code>:451-452</code>), <strong>mất</strong> nút Hủy (bước 2: <code>status == CANCELLED</code> bị loại). Nút Sửa và Xóa vẫn còn — sửa được (<code>editRefusalReason</code> cho <code>CANCELLED</code>, <code>ATM:292</code>), xóa được dù có vé (<code>deleteRefusalReason</code>, <code>TS:1987</code>)</td>
 <td>HTML</td>
 <td><span class="tag tag-code">CODE</span></td>
 </tr>
@@ -1047,7 +1047,7 @@ Ví dụ #8 ở trên có 12 vé: từ Phase 9 (ĐV-3, 2026-12-02) chuyến đan
 không hiện và bước 12 bị từ chối. Trace giữ nguyên để học FSM; hãy hình dung #8 chưa bán vé.</p>
 </aside>
 <p><strong>(c) Code then chốt</strong></p>
-<p><code>ATM:105-116</code> — UI hỏi luật, không chép luật:</p>
+<p><code>ATM:124-135</code> — UI hỏi luật, không chép luật:</p>
 <div class="code-wrap"><pre class="code"><code class="language-java">for (Trip trip : trips) {
     if (editRefusalReason(trip) == null) {                       // chính sách SỬA (lỗi #18)
         editableIds.add(trip.getId());
@@ -1089,7 +1089,7 @@ sao DB thật (<code>cancel/3</code>, chuyến 3 <code>DEPARTED</code>) — kế
 </thead><tbody><tr>
 <td>1</td>
 <td><code>POST /admin/trip-management/trips/cancel/3</code> → <code>cancelTrip(3)</code> gọi <code>updateTripStatus(3, CANCELLED)</code> trong <code>try</code></td>
-<td><code>ATM:583-584</code></td>
+<td><code>ATM:602-603</code></td>
 <td><span class="tag tag-code">CODE</span></td>
 </tr>
 <tr>
@@ -1119,13 +1119,13 @@ sao DB thật (<code>cancel/3</code>, chuyến 3 <code>DEPARTED</code>) — kế
 <tr>
 <td>6</td>
 <td><code>catch (IllegalStateException e)</code> ⇒ flash <code>error</code> = &quot;Không thể hủy: &quot; + câu ở bước 4</td>
-<td><code>ATM:588-590</code></td>
+<td><code>ATM:607-609</code></td>
 <td><span class="tag tag-code">CODE</span></td>
 </tr>
 <tr>
 <td>7</td>
 <td><code>redirect:/admin/trip-management/trips</code> → khung đỏ trên danh sách; chuyến 3 vẫn <code>DEPARTED</code>, xe vẫn <code>TRAVELING</code></td>
-<td><code>ATM:594</code></td>
+<td><code>ATM:613</code></td>
 <td><span class="tag tag-code">CODE</span></td>
 </tr>
 </tbody></table></div>
@@ -1158,7 +1158,7 @@ mới</strong>, không phải sửa lỗi.</p>
 <td>Xuất phát khi xe chưa về từ chuyến trước (lỗi #29; nút đã bị thay bằng nhãn &quot;Xe chưa về&quot;, nên chỉ tới đây bằng request tự chế hoặc trang cũ)</td>
 <td><code>TS:817-823</code> (số dòng 2026-12-18)</td>
 <td><code>IllegalStateException</code> <em>&quot;Xe … vẫn đang chạy chuyến #… (xuất phát …): hãy Hoàn thành chuyến đó trước rồi mới cho xe chạy chuyến này.&quot;</em></td>
-<td>Dispatch: &quot;Không thể đổi trạng thái: …&quot;; form Sửa: hỏi trước bước 1 (<code>ATM:457-466</code>), &quot;… Chưa có thay đổi nào được lưu.&quot;</td>
+<td>Dispatch: &quot;Không thể đổi trạng thái: …&quot;; form Sửa: hỏi trước bước 1 (<code>ATM:476-485</code>), &quot;… Chưa có thay đổi nào được lưu.&quot;</td>
 </tr>
 <tr>
 <td><code>newStatus</code> không phải tên enum (<code>newStatus=XYZ</code>)</td>
@@ -1170,7 +1170,7 @@ mới</strong>, không phải sửa lỗi.</p>
 <td>Chuyến không tồn tại / đã xóa mềm</td>
 <td><code>TS:639</code></td>
 <td><code>EntityNotFoundException</code> (unchecked)</td>
-<td>Dispatch: <code>catch (Exception)</code> <code>DC:128-129</code> &quot;Lỗi: Không tìm thấy chuyến đi với ID: …&quot;; Hủy: <code>ATM:591-592</code> &quot;Lỗi: …&quot;</td>
+<td>Dispatch: <code>catch (Exception)</code> <code>DC:128-129</code> &quot;Lỗi: Không tìm thấy chuyến đi với ID: …&quot;; Hủy: <code>ATM:610-611</code> &quot;Lỗi: …&quot;</td>
 </tr>
 <tr>
 <td>Từ chối (tab cũ, nút Back, request tự chế) một chuyến không còn <code>PENDING_APPROVAL</code> — <code>ACTIVE</code>, <code>DEPARTED</code>, <code>COMPLETED</code>, <code>CANCELLED</code></td>
@@ -1186,7 +1186,7 @@ mới</strong>, không phải sửa lỗi.</p>
 </tr>
 <tr>
 <td>Sửa chuyến, chọn đích không hợp lệ</td>
-<td><code>ATM:434-441</code> — kiểm <strong>trước</strong> khi ghi</td>
+<td><code>ATM:453-460</code> — kiểm <strong>trước</strong> khi ghi</td>
 <td>—</td>
 <td>flash &quot;… chưa có thay đổi nào được lưu. Các đích hợp lệ: […]&quot; → form sửa (Bài 07)</td>
 </tr>
@@ -1213,20 +1213,20 @@ tăng cường #…&quot; → <code>/admin/trips/pending</code>. Ở <code>appro
 và trỏ tới form riêng <code>rejectTripForm</code> qua thuộc tính <code>form=</code> — trước đây nó nằm trong form duyệt và
 bấm &quot;Từ chối&quot; lại <strong>kích hoạt</strong> chuyến (lỗi #27, comment <code>:327-330</code>).</li>
 <li><strong>Sửa chuyến kèm đổi trạng thái</strong> — <code>[select status trip-edit-form.html:226-229]</code> → <code>ATM.updateTrip()</code>:
-pre-check <code>allowedTransitionsFrom(existing.status).contains(newStatus)</code> (<code>:434</code>) → chép field →
+pre-check <code>allowedTransitionsFrom(existing.status).contains(newStatus)</code> (<code>:453</code>) → chép field →
 <code>updateManualTrip()</code> (<strong>transaction 1</strong>, validate xe + người) → nếu trạng thái đổi:
-<code>updateTripStatus()</code> (<strong>transaction 2</strong>, <code>:513-515</code>). Đây là lối thứ hai truyền được <code>ACTIVE</code> vào
+<code>updateTripStatus()</code> (<strong>transaction 2</strong>, <code>:532-534</code>). Đây là lối thứ hai truyền được <code>ACTIVE</code> vào
 <code>updateTripStatus</code> (chuyến <code>PENDING_APPROVAL</code> → <code>ACTIVE</code>), và nó an toàn vì transaction 1 đã chạy đủ
 validator. Chi tiết hai transaction: Bài 00b §4.4 và Bài 07.</li>
-<li><strong>Mở form Sửa</strong> — <code>showEditTripForm()</code> đưa <code>statuses = allowedTransitionsFrom(trip.status)</code> (<code>ATM:323</code>):
+<li><strong>Mở form Sửa</strong> — <code>showEditTripForm()</code> đưa <code>statuses = allowedTransitionsFrom(trip.status)</code> (<code>ATM:342</code>):
 chuyến <code>ACTIVE</code> chỉ thấy <code>ACTIVE / DEPARTED / CANCELLED</code>, chuyến <code>CANCELLED</code> chỉ thấy <code>CANCELLED</code>.
-Chuyến <code>DEPARTED</code>/<code>COMPLETED</code> không mở được form (<code>editRefusalReason</code>, <code>ATM:285-289</code>).</li>
+Chuyến <code>DEPARTED</code>/<code>COMPLETED</code> không mở được form (<code>editRefusalReason</code>, <code>ATM:304-308</code>).</li>
 <li><strong>Vào <code>ACTIVE</code> qua duyệt</strong> — <code>ATC.confirmAutoAssigned()</code> / <code>processManualApproval()</code> →
 <code>confirmAutoAssignedTrip()</code> / <code>approveTrip()</code> → <code>requirePendingApproval(trip)</code> <strong>ngay đầu</strong>
 (<code>TS:1007</code>, <code>:1050</code>) → … validate (Bài 06) … → <code>changeStatusToActive(trip)</code> (<code>TS:1021</code>, <code>:1099</code>) →
 <code>save</code>. Không đi qua <code>canTransition()</code>. Không đổi trạng thái xe: <code>PENDING_APPROVAL → ACTIVE</code> không
 có dòng nào trong khối đồng bộ (xe vẫn <code>READY</code> tới lúc xuất phát).</li>
-<li><strong>Sinh ra ở <code>ACTIVE</code></strong> — <code>ATM.createTrip()</code> đặt <code>trip.setStatus(ACTIVE)</code> (<code>:176</code>), ghim <code>ticketsSold = 0</code>,
+<li><strong>Sinh ra ở <code>ACTIVE</code></strong> — <code>ATM.createTrip()</code> đặt <code>trip.setStatus(ACTIVE)</code> (<code>:195</code>), ghim <code>ticketsSold = 0</code>,
 <code>saleOpenedAt = null</code> (lỗi #28) rồi <code>createTripFromForm()</code> → <code>createManualTrip()</code>: tripwire <code>id != null ⇒ ném</code>
 (<code>TS:1205-1209</code>, lỗi #21) → validate → <code>changeStatusToActive()</code> (<code>:1219</code>). Chuyến còn <em>transient</em> (<em>&quot;chưa có dòng nào trong DB&quot;</em>) nên không
 có trạng thái nguồn để kiểm.</li>
@@ -1251,14 +1251,14 @@ odometer cho chuyến <code>COMPLETED</code> nó tạo ra, <strong>đúng như F
 </tr>
 </thead><tbody><tr>
 <td>Chỉ 5 bước trong bảng luật</td>
-<td>nút Hủy theo <code>cancellableIds</code> (<code>trip-list.html:520</code>); select Sửa theo <code>allowedTransitionsFrom</code> (<code>ATM:323</code>); bảng điều hành chỉ render đúng nút hợp lệ cho từng nhóm</td>
+<td>nút Hủy theo <code>cancellableIds</code> (<code>trip-list.html:531</code>); select Sửa theo <code>allowedTransitionsFrom</code> (<code>ATM:342</code>); bảng điều hành chỉ render đúng nút hợp lệ cho từng nhóm</td>
 <td><code>canTransition()</code> trong <code>updateTripStatus()</code> (<code>TS:642-646</code>)</td>
 <td><code>IllegalStateException</code> → flash lỗi (§4)</td>
 </tr>
 <tr>
 <td>Sửa không được để lại &quot;lưu nửa chừng&quot; khi đích sai</td>
 <td>select chỉ mời đích hợp lệ</td>
-<td>pre-check <code>ATM:434-441</code> trước bước ghi đầu tiên (lỗi #24)</td>
+<td>pre-check <code>ATM:453-460</code> trước bước ghi đầu tiên (lỗi #24)</td>
 <td>&quot;chưa có thay đổi nào được lưu&quot;</td>
 </tr>
 <tr>
@@ -1288,7 +1288,7 @@ odometer cho chuyến <code>COMPLETED</code> nó tạo ra, <strong>đúng như F
 <tr>
 <td>Chuyến đang chạy không đổi xe / tuyến</td>
 <td>nút Sửa ẩn với <code>DEPARTED</code></td>
-<td><code>editRefusalReason()</code> ở cả GET và POST sửa (<code>ATM:284</code>, <code>:424</code>) (lỗi #14/#18)</td>
+<td><code>editRefusalReason()</code> ở cả GET và POST sửa (<code>ATM:303</code>, <code>:443</code>) (lỗi #14/#18)</td>
 <td>Bị chặn — đây là thứ giữ cặp <code>TRAVELING</code>↔<code>READY</code></td>
 </tr>
 <tr>
@@ -1401,7 +1401,7 @@ chỉ nhắc khi có điểm <strong>mới</strong> ở đây.</p>
 <td>Chuyển chuỗi → enum cho <code>@RequestParam TripStatus</code></td>
 <td>&quot;Spring tự đổi chữ <code>COMPLETED</code> thành giá trị enum&quot;</td>
 <td><code>DC:113</code></td>
-<td>Phải nhận <code>String</code> rồi tự <code>TripStatus.valueOf()</code> như <code>filterTrips()</code> <code>ATM:59</code></td>
+<td>Phải nhận <code>String</code> rồi tự <code>TripStatus.valueOf()</code> như <code>filterTrips()</code> <code>ATM:66</code></td>
 </tr>
 <tr>
 <td><code>EnumSet.of(...)</code></td>
@@ -1437,7 +1437,7 @@ chỉ nhắc khi có điểm <strong>mới</strong> ở đây.</p>
 <td><code>IllegalStateException</code></td>
 <td>&quot;Thao tác sai thời điểm / sai trạng thái&quot; — quy ước của dự án (Bài 00b §5.1)</td>
 <td><code>TS:643</code>, <code>:985</code></td>
-<td>Controller có <code>catch</code> riêng cho nó (<code>DC:126</code>, <code>ATM:588</code>) để in câu nghiệp vụ khác với lỗi hệ thống</td>
+<td>Controller có <code>catch</code> riêng cho nó (<code>DC:126</code>, <code>ATM:607</code>) để in câu nghiệp vụ khác với lỗi hệ thống</td>
 </tr>
 </tbody></table></div>
 <hr>
@@ -1706,7 +1706,7 @@ diện thân thiện (Spring chặn trước controller). Chỉ xảy ra với r
 <li>Nhiều <strong>số dòng</strong> trong comment đã lệch: javadoc <code>changeStatusToActive()</code> ghi <code>canTransition:541</code>,
 <code>requirePendingApproval()</code> ghi <code>canTransition:536-546</code> — thật ra <code>TS:575-585</code>; javadoc
 <code>TS:2008-2009</code> và <code>trip_lifecycle_fsm.md</code> §5.1 ghi <code>createTrip():117</code> — dòng <code>setStatus(ACTIVE)</code>
-thật ở <code>ATM:182</code>; javadoc <code>editRefusalReason()</code> ghi <code>TripService:621-627</code> (đoạn cộng odometer) —
+thật ở <code>ATM:201</code>; javadoc <code>editRefusalReason()</code> ghi <code>TripService:621-627</code> (đoạn cộng odometer) —
 thật ở <code>TS:757-762</code>. Bảng §5.1 của <code>trip_lifecycle_fsm.md</code> (<code>updateTripStatus():579/:605</code>,
 <code>:958</code>, <code>:1020</code>, <code>:1042</code>) cũng lệch. Logic mô tả vẫn đúng.</li>
 <li><code>Proj_functions_summary.md:51</code> viết <em>&quot;Mọi thay đổi status hợp lệ <strong>phải</strong> đi qua
@@ -1816,10 +1816,10 @@ lọc bảo trì theo km (<code>TS:328-329</code>; từ CT7d là km thật + km 
 (<code>BusService.java:39-40</code>).</li>
 <li>Quét chuyến đông (Bài 08): <code>isHotTrip()</code> đọc <code>getHoursOnSale()</code> = từ <code>saleOpenedAt</code> tới giờ
 (<code>Trip.java:149-153</code>, <code>TS:128</code>) — mốc do <code>changeStatusToActive()</code> đóng dấu.</li>
-<li>Dashboard (Bài 12): đếm xe <code>READY</code>/<code>TRAVELING</code> (<code>DashboardService.java:156-157</code>).</li>
+<li>Dashboard (Bài 12): đếm xe <code>READY</code>/<code>TRAVELING</code> (<code>DashboardService.java:152-153</code>).</li>
 <li>Đề Xuất Thay Xe (Bài 16): xếp hạng 70% theo odometer.</li>
 <li>Dự báo, Recommendation (Bài 14, 17): chỉ đọc chuyến <code>COMPLETED</code> (<code>ForecastService.java:228</code>,
-<code>RecommendationService.java:594</code>).</li>
+<code>RecommendationService.java:604</code>).</li>
 </ul>
 </li>
 <li><strong>FSM bị ảnh hưởng bởi:</strong> km của tuyến (Bài 03 — sửa km khi có chuyến <code>DEPARTED</code> thì <strong>cảnh báo</strong>,
@@ -1863,7 +1863,7 @@ cộng km. Trước bản sửa 2026-07-30, lần hai cộng thêm 120 km (tái 
 <code>kmSinceLastMaintenance</code> sai và xe tốt bị AI loại. Test <code>completingAnAlreadyCompletedTrip_…</code> giữ luật này.</p>
 <p><strong>6. (Thế nào) Làm sao nút Hủy không hiện trên chuyến đang chạy?</strong>
 Controller hỏi <code>allowedTransitionsFrom(status)</code> cho từng chuyến và chỉ thêm id vào <code>cancellableIds</code> khi
-danh sách chứa <code>CANCELLED</code> (<code>ATM:109-112</code>); template chỉ đọc <code>contains(trip.id)</code>. Trước lỗi #23 template
+danh sách chứa <code>CANCELLED</code> (<code>ATM:128-131</code>); template chỉ đọc <code>contains(trip.id)</code>. Trước lỗi #23 template
 tự viết điều kiện và hiện nút trên <code>DEPARTED</code>. Lớp chặn thật vẫn là <code>canTransition()</code> — gửi tay vẫn bị
 từ chối (§4). Test so 25 cặp để bảo đảm UI mời đúng bằng FSM nhận.</p>
 <p><strong>7. (Vì sao) Có phải mọi thay đổi trạng thái đều qua <code>updateTripStatus()</code>?</strong>
@@ -1876,7 +1876,7 @@ Chuyến chạy thật làm xe tiến gần tới bảo trì, nên <code>kmSince
 backfill dữ liệu lịch sử cộng cả hai cột để tổng km tăng mà mốc bảo trì không đổi — nếu không cả đội xe
 sẽ bị coi là quá hạn bảo trì vì những chuyến mô phỏng (§8.3, roadmap §8 2026-07-20).</p>
 <p><strong>9. (Nếu… thì sao) Đổi xe của một chuyến đang chạy thì sao?</strong>
-Không đổi được: chuyến <code>DEPARTED</code> không sửa được trường nào (<code>editRefusalReason</code>, <code>ATM:261-275</code>). Lý do
+Không đổi được: chuyến <code>DEPARTED</code> không sửa được trường nào (<code>editRefusalReason</code>, <code>ATM:280-294</code>). Lý do
 nằm ở FSM: nó không nhớ đã đánh <code>TRAVELING</code> cho xe nào, lúc hoàn thành nó đọc lại <code>trip.getBus()</code>. Nếu
 cho đổi, xe cũ kẹt <code>TRAVELING</code> mãi (lỗi #14). Em giữ bất biến này bằng cách khoá chuyến, không sửa FSM.</p>
 <p><strong>10. (Hạn chế) FSM còn thiếu gì?</strong>
@@ -1945,7 +1945,7 @@ luồng vận hành: Không thể chuyển trạng thái chuyến xe từ [ACTIV
 (Sổ lỗi #10 đã đo đúng ca này trên chuyến 7.)</li>
 <li><code>buses.status</code>: vào <code>DEPARTED</code> (→ <code>TRAVELING</code>) và vào <code>COMPLETED</code> (→ <code>READY</code>). <code>buses.odometer</code>: chỉ
 vào <code>COMPLETED</code>, và chỉ khi tuyến có <code>distanceKm</code> (<code>TS:749-764</code>).</li>
-<li>Vì <code>populateTripList()</code> loại thêm điều kiện <code>status != CANCELLED</code> (<code>ATM:109</code>): &quot;hủy&quot; một chuyến đã hủy
+<li>Vì <code>populateTripList()</code> loại thêm điều kiện <code>status != CANCELLED</code> (<code>ATM:128</code>): &quot;hủy&quot; một chuyến đã hủy
 là no-op, không phải thao tác đáng mời. Test <code>cancelButtonRule_…</code> (<code>:106</code>) ghi rõ hai lớp cố ý khác
 nhau đúng một điều kiện này.</li>
 <li><code>canTransition</code> có <code>default -&gt; false</code>: trạng thái mới tự động bị chặn (fail-closed) — câu hỏi chỉ có

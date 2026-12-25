@@ -139,7 +139,7 @@ Ví dụ chung [minh hoạ]: **Miền Đông → Đà Lạt, 18 giờ ngày 10/1
 
 - Thứ tự mới: **khách ảo đặt vé → đóng khung → lịch thường lệ → vòng dự báo** [CODE thứ tự cũ `NightlyDispatchService.java:103-134`].
 - Phải đứng trước đóng khung: nếu đóng trước, khách của ngày xe chạy không còn chuyến để đặt và biến mất.
-- Cái giá: đêm N-7 chuyến của khung N chưa tồn tại lúc bước đặt vé chạy. ĐV-12 vì thế cho nhóm sớm bắt đầu từ N-6.
+- Cái giá: đêm N-7 chuyến của khung N chưa tồn tại lúc bước đặt vé chạy. ĐV-12 vì thế cho nhóm sớm bắt đầu từ N-6. *(Từ 2026-12-25 lịch có trước 45 ngày — LD-1 — nên cái giá này không còn; N-6 giữ nguyên cho ngày thường.)*
 - Bước đặt vé chạy cùng điều kiện với bước đóng khung (`dispatch.nightly.simulate-operations`).
 - *Đo ở P9-6 (2026-12-03, tổng duyệt nhiều đêm):* khung mà chuyến của nó được lịch thường lệ tạo **trong chính lần chạy** nhận khách ảo vào **đêm sau**, vì bước đặt vé chạy trước bước lịch. Ngày thường không thấy: lịch tạo chuyến của ngày N từ đêm N-7, khách bắt đầu đặt từ N-6. Chỉ lộ khi lịch bị chậm vì lỡ đêm — ví dụ lỡ 01:00 ngày 03/12 thì đêm 04/12 tạo chuyến 10/12 sau bước đặt vé, phần N-6 của khung 10/12 được đặt đêm 05/12. Không khách nào mất: đêm sau đặt đủ số tới hạn.
 - *Hệ quả, cài ở P9-4 (2026-12-02):* **bước khách ảo lỗi thì lần đó không đóng khung.** Cùng lý do như trên: bước đóng khung không còn tự thêm vé, và chuyến COMPLETED không nhận khách nữa, nên đóng một khung mà khách ảo chưa đặt xong (một khung lỗi làm dừng các khung sau nó) sẽ để khung đó thiếu khách mãi mãi. Lần chạy sau đặt nốt rồi mới đóng, như chạy bù. Lịch thường lệ và vòng dự báo vẫn chạy. Cái giá: lần đó Bảng điều hành còn chuyến "trễ giờ" và chuyến chờ duyệt quá giờ chưa bị huỷ; trang Đề xuất hiện dòng đỏ nêu lý do.
@@ -155,6 +155,7 @@ Ví dụ chung [minh hoạ]: **Miền Đông → Đà Lạt, 18 giờ ngày 10/1
   | Cộng dồn | 3 | 6 | 8 | 14 | 20 | 35 | 50 |
 
 - Mỗi đêm máy hỏi: "tới hôm nay khung này lẽ ra đã có bao nhiêu khách ảo đặt; đã ghi bao nhiêu; thiếu thì đặt nốt". Cách hỏi này tự lo chạy bù (ĐV-10), khách phải chờ (ĐV-13) và chạy lại không trùng.
+- *(Sửa 2026-12-25, LD-6 trong `long_schedule_decisions.md`: lịch nay mở bán trước 45 ngày, nên khung trong cửa sổ Tết có 60% khách đặt từ N-30 tới N-7. Các ngày lễ khác vẫn theo dòng dưới.)*
 - **Ngày lễ dùng chung tỉ lệ.** Chuyến chỉ mở bán 7 ngày trước [CODE `RegularTimetableService.java:69`], nên đường riêng cho lễ chỉ thêm một số bịa. Để làm hướng phát triển.
 - **Đo được ở P9-3 (2026-12-02, job đêm thật trên bản sao DB thật):** lần chạy đầu đặt 1.135 khách, từ chối 18, ở 116 khung; các khung còn ≥ 72 giờ đầy tối đa 20%, không khung nào > 90%, job 10 giây không tạo chuyến nào — đúng hệ quả dưới đây.
 - **Hệ quả:** tới mốc 72 giờ (18:00 ngày N-3) mới có 14/50 = 28% khách ảo đặt. Job 10 giây cần > 90% ghế [CODE `Trip.java:166-167`, `TripService.java:46`], nên khung 40 chỗ phải có trên ~130 khách. **Job 10 giây gần như chỉ chạy nhờ vé người thật.** Câu nói khi bảo vệ: *dự báo lo phần nhu cầu đoán trước được; job 10 giây bắt những đợt đặt sớm bất thường mà dự báo không thấy.*
