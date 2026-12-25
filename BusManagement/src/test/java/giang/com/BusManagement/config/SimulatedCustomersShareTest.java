@@ -52,4 +52,50 @@ class SimulatedCustomersShareTest {
             assertEquals(0, SimulatedCustomers.dueBy(d, N, N.minusDays(7)), "chưa ai đặt trước N-6");
         }
     }
+
+    /**
+     * LD-6: khung Tết (mùng 1 là 06/02/2027; khung 04/02 nằm trong cửa sổ). 100 khách: 60 người đặt đều từ N-30 tới
+     * N-7, 40 người theo đường 15/25/60 của tuần cuối (2, 2, 2, 5, 5, 12, 12).
+     */
+    @Test
+    void tetCustomers_bookFromThirtyDaysBefore() {
+        LocalDate day = LocalDate.of(2027, 2, 4);
+        assertTrue(SimulatedCustomers.isTet(day));
+        assertEquals(0, SimulatedCustomers.dueBy(100, day, day.minusDays(31)));
+        assertEquals(3, SimulatedCustomers.dueBy(100, day, day.minusDays(30)), "60 = 24 × 2 + 12: 12 ngày đầu 3 khách");
+        assertEquals(36, SimulatedCustomers.dueBy(100, day, day.minusDays(19)));
+        assertEquals(50, SimulatedCustomers.dueBy(100, day, day.minusDays(12)));
+        assertEquals(60, SimulatedCustomers.dueBy(100, day, day.minusDays(7)));
+        int[] lastWeek = { 62, 64, 66, 71, 76, 88, 100 };
+        for (int daysBefore = 6; daysBefore >= 0; daysBefore--) {
+            assertEquals(lastWeek[6 - daysBefore], SimulatedCustomers.dueBy(100, day, day.minusDays(daysBefore)),
+                    "cộng dồn tới N-" + daysBefore);
+        }
+    }
+
+    /** Mọi D: tổng vẫn đúng bằng D, và số tới hạn không bao giờ giảm từ ngày này sang ngày sau. */
+    @Test
+    void everyTetDemand_isSplitWithoutLosingCustomers() {
+        LocalDate day = LocalDate.of(2027, 2, 4);
+        for (int d = 0; d <= 300; d++) {
+            int previous = 0;
+            for (int daysBefore = 31; daysBefore >= 0; daysBefore--) {
+                int due = SimulatedCustomers.dueBy(d, day, day.minusDays(daysBefore));
+                assertTrue(due >= previous, "D=" + d + ", N-" + daysBefore);
+                previous = due;
+            }
+            assertEquals(d, previous, "D=" + d);
+        }
+    }
+
+    /** Chỉ cửa sổ Tết Nguyên đán đặt sớm: Tết Dương lịch, 30/4 và ngày thường vẫn từ N-6 (ĐV-11, ĐV-12). */
+    @Test
+    void otherHolidays_andOrdinaryDays_keepTheSevenDayCurve() {
+        for (LocalDate day : new LocalDate[] { LocalDate.of(2027, 1, 1), LocalDate.of(2027, 4, 30),
+                LocalDate.of(2026, 12, 10) }) {
+            assertTrue(!SimulatedCustomers.isTet(day), day.toString());
+            assertEquals(0, SimulatedCustomers.dueBy(100, day, day.minusDays(7)), day.toString());
+            assertEquals(5, SimulatedCustomers.dueBy(100, day, day.minusDays(6)), day.toString());
+        }
+    }
 }

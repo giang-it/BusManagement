@@ -2,6 +2,7 @@ package giang.com.BusManagement.config;
 
 import giang.com.BusManagement.config.HistorySimulation.RouteProfile;
 import giang.com.BusManagement.domain.BookingSource;
+import giang.com.BusManagement.domain.Holiday;
 import giang.com.BusManagement.domain.HolidayCalendar;
 import giang.com.BusManagement.domain.Route;
 import giang.com.BusManagement.domain.Trip;
@@ -28,7 +29,7 @@ import java.util.TreeMap;
 
 /**
  * KHÁCH ẢO ĐẶT VÉ (Phase 9 P9-3; docs/development/booking_decisions.md ĐV-2, ĐV-8…ĐV-13, ĐV-15) — bước ĐẦU TIÊN của
- * job đêm, trước bước đóng khung (ĐV-11). App không có khách thật mỗi ngày, nên khách mô phỏng đặt dần trong 7 ngày
+ * job đêm, trước bước đóng khung (ĐV-11). App không có khách thật mỗi ngày, nên khách mô phỏng đặt dần trong những ngày
  * mở bán, qua đúng BookingService của quầy — cùng luật xếp chuyến, cùng khoá, cùng cách ghi từ chối:
  *
  * <ul>
@@ -36,8 +37,10 @@ import java.util.TreeMap;
  * CÙNG hạt giống ({@link HistoricalDataBackfill#RANDOM_SEED}) mà bộ sinh lịch sử và bước đóng khung dùng; D của một
  * khung không đổi dù bộ sinh được dựng ở đêm nào (HistorySimulation chạy tới hết năm sau).</li>
  * <li>Khách đặt theo đường {@link #GROUP_PERCENT} 15/25/60 [GIẢ ĐỊNH] trên ba nhóm ngày N-6…N-4, N-3…N-2, N-1…N,
- * chia bằng phép tính, không bốc thăm ({@link #dailyShares}); ngày lễ dùng chung (ĐV-12). Nhóm sớm bắt đầu từ N-6 vì
- * đêm N-7 bước này chạy trước khi lịch thường lệ tạo chuyến của ngày N.</li>
+ * chia bằng phép tính, không bốc thăm ({@link #dailyShares}, ĐV-12).</li>
+ * <li>Khung trong cửa sổ TẾT ({@link #isTet}) thì đặt sớm hơn (LD-6, docs/development/long_schedule_decisions.md) [GIẢ
+ * ĐỊNH]: {@link #TET_EARLY_PERCENT}% khách đặt rải đều từ N-30 tới N-7, phần còn lại theo đường 15/25/60 trên. Tổng D
+ * không đổi, chỉ đổi lúc đặt. Các dịp lễ khác vẫn dùng chung đường ngày thường.</li>
  * <li>Mỗi lần chạy, mỗi khung: "tới hôm nay lẽ ra đã có bao nhiêu khách ảo đặt" ({@link #dueBy}) trừ "đã ghi bao
  * nhiêu" (dòng SIMULATED, cả đặt lẫn bị từ chối) — thiếu thì đặt nốt, mỗi khách 1 vé (ĐV-9). Nên chạy lại cùng đêm
  * không đặt trùng, và tắt máy vài ngày thì lần chạy bù đặt dồn mọi ngày bị lỡ (ĐV-10), kể cả lần chạy đầu tiên sau
@@ -63,8 +66,17 @@ public class SimulatedCustomers {
     /** Số ngày của từng nhóm, theo cùng thứ tự: N-6…N-4, N-3…N-2, N-1…N. */
     static final int[] GROUP_DAYS = { 3, 2, 2 };
 
-    /** Ngày đặt sớm nhất là N-6 (ĐV-11, ĐV-12). */
+    /** Ngày đặt sớm nhất của khung ngày thường là N-6 (ĐV-11, ĐV-12). */
     static final int FIRST_BOOKING_DAY_BEFORE = 6;
+
+    /**
+     * Vé Tết (LD-6) [GIẢ ĐỊNH]: phần trăm khách đặt TRƯỚC tuần cuối. Cơ sở: khoảng 60% vé Tết tại TP.HCM đã bán khi
+     * còn chừng 11 ngày tới Tết 2026 (VTV, 06/02/2026) — một con số của báo, không phải một đường đặt vé đã đo.
+     */
+    static final int TET_EARLY_PERCENT = 60;
+
+    /** Vé Tết: ngày đặt sớm nhất là N-30; phần đặt sớm rải đều từ đó tới hết N-7 (24 ngày). */
+    static final int TET_FIRST_BOOKING_DAY_BEFORE = 30;
 
     /** Chuyến của khung mà bước này nhìn: đang bán, đã khởi hành (nhận khách), chờ duyệt (khách chờ). */
     private static final List<TripStatus> SLOT_STATUSES = List.of(TripStatus.ACTIVE, TripStatus.DEPARTED,
@@ -114,8 +126,8 @@ public class SimulatedCustomers {
             return Result.skipped("không có tuyến nào của lịch thường lệ");
         }
 
-        // Khung → có chuyến nhận khách chưa. Khung N > hôm nay + 6 chưa có ai tới hạn, nên không cần xét.
-        LocalDateTime until = today.plusDays(FIRST_BOOKING_DAY_BEFORE + 1).atStartOfDay();
+        // Khung → có chuyến nhận khách chưa. Khung N > hôm nay + 30 chưa có ai tới hạn, nên không cần xét.
+        LocalDateTime until = today.plusDays(TET_FIRST_BOOKING_DAY_BEFORE + 1).atStartOfDay();
         Map<SlotRef, Boolean> slots = new TreeMap<>(Comparator.comparing(SlotRef::start)
                 .thenComparing(SlotRef::routeId));
         for (Route route : routes) {
@@ -147,6 +159,9 @@ public class SimulatedCustomers {
         int waiting = 0;
         for (Map.Entry<SlotRef, Boolean> entry : slots.entrySet()) {
             SlotRef slot = entry.getKey();
+            if (!HolidayCalendar.covers(slot.start().toLocalDate())) {
+                continue; // khung sau cuối lịch ngày lễ: bộ sinh không có nhu cầu của ngày đó
+            }
             int demand = simulation.demand(profiles.get(slot.routeId()), slot.start().toLocalDate(),
                     HistorySimulation.DEPARTURE_HOURS.indexOf(slot.start().getHour()));
             int missing = dueBy(demand, slot.start().toLocalDate(), today) - alreadyBooked.getOrDefault(slot, 0);
@@ -174,11 +189,14 @@ public class SimulatedCustomers {
 
     /**
      * Số khách ảo của khung ngày {@code departureDay} lẽ ra đã đặt tới hết ngày {@code today} (cộng dồn theo
-     * {@link #dailyShares}): 0 trước N-6, đủ {@code demand} từ ngày N trở đi.
+     * {@link #dailyShares}): 0 trước N-6, đủ {@code demand} từ ngày N trở đi. Khung Tết (LD-6): cộng thêm phần đặt
+     * sớm từ N-30, và đường 15/25/60 chỉ chia phần khách còn lại — ví dụ 100 khách: 60 người đặt từ N-30 tới N-7
+     * (tới N-12 đã có 48), rồi 40 người chia 6 / 10 / 24 cho tuần cuối.
      */
     static int dueBy(int demand, LocalDate departureDay, LocalDate today) {
-        int[] shares = dailyShares(demand);
-        int due = 0;
+        int early = isTet(departureDay) ? (demand * TET_EARLY_PERCENT + 50) / 100 : 0;
+        int[] shares = dailyShares(demand - early);
+        int due = earlyDueBy(early, departureDay, today);
         for (int i = 0; i < shares.length; i++) {
             LocalDate bookingDay = departureDay.minusDays(FIRST_BOOKING_DAY_BEFORE - i);
             if (!bookingDay.isAfter(today)) {
@@ -227,5 +245,22 @@ public class SimulatedCustomers {
             day += days;
         }
         return shares;
+    }
+
+    /** Khung có nằm trong cửa sổ Tết Nguyên đán không — cùng cửa sổ mà bộ sinh và mô hình dự báo dùng. */
+    static boolean isTet(LocalDate departureDay) {
+        return HolidayCalendar.covers(departureDay) && HolidayCalendar.holidaysOn(departureDay).stream()
+                .anyMatch(day -> day.holiday() == Holiday.LUNAR_NEW_YEAR);
+    }
+
+    /**
+     * Phần đặt sớm của khung Tết đã tới hạn vào {@code today}: {@code early} khách chia đều cho 24 ngày N-30…N-7, phần
+     * dư cho ngày sớm hơn (cùng cách với dailyShares).
+     */
+    private static int earlyDueBy(int early, LocalDate departureDay, LocalDate today) {
+        int days = TET_FIRST_BOOKING_DAY_BEFORE - FIRST_BOOKING_DAY_BEFORE;
+        long passed = ChronoUnit.DAYS.between(departureDay.minusDays(TET_FIRST_BOOKING_DAY_BEFORE), today) + 1;
+        int bookingDays = (int) Math.max(0, Math.min(days, passed));
+        return early / days * bookingDays + Math.min(early % days, bookingDays);
     }
 }
