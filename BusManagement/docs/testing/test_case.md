@@ -13,7 +13,7 @@
 1. [Module 1: Quản lý Xe khách (Bus Management)](#module-1)
 2. [Module 2: Quản lý Bến xe (Station Management)](#module-2)
 3. [Module 3: Quản lý Chuyến xe Thủ công & Máy trạng thái FSM](#module-3)
-4. [Module 4: Hệ thống AI Đề xuất Chuyến tăng cường (AI Scheduler)](#module-4)
+4. [Module 4: Hệ thống Tự động đề xuất Chuyến tăng cường (Rule-based Scheduler)](#module-4)
 5. [Module 5: Quy trình Phê duyệt của Admin (Admin Approval Flow)](#module-5)
 6. [Module 6: Tầng Bảo mật & Cấu hình (Security & Config)](#module-6)
 7. [Module 7: Quản lý Sự cố (Incident Management)](#module-7)
@@ -914,7 +914,7 @@
   - `validateStaffForTrip`: `assistant.isLicenseValid(departure.toLocalDate())` → `licenseExpiryDate.isAfter(departureDate)` = FALSE
   - `throw new IllegalArgumentException("Bằng lái của phụ xe Michael Grant hết hạn ngày <licenseExpiryDate> — không còn hiệu lực vào ngày khởi hành <departureDate>!")`
   - `flash[error]` chứa thông báo lỗi, DB không thay đổi
-  - **Đã sửa (Decision A):** `validateStaffForTrip` nay kiểm tra bằng lái (theo ngày khởi hành) cho CẢ phụ xe (assistant), không chỉ tài xế chính + coDriver — đồng nhất với `findBestAvailableDriver` (AI path) và `getAvailableAssistantsForTrip` (dropdown thủ công), vốn đã luôn lọc theo `isLicenseValid`. Trước đó phụ xe chỉ bị kiểm `isActive` + trùng lịch, nên một POST tự tạo hoặc dropdown cũ (bằng lái hết hạn sau khi tải trang) có thể lọt qua.
+  - **Đã sửa (Decision A):** `validateStaffForTrip` nay kiểm tra bằng lái (theo ngày khởi hành) cho CẢ phụ xe (assistant), không chỉ tài xế chính + coDriver — đồng nhất với `findBestAvailableDriver` (đường máy tự phân công) và `getAvailableAssistantsForTrip` (dropdown thủ công), vốn đã luôn lọc theo `isLicenseValid`. Trước đó phụ xe chỉ bị kiểm `isActive` + trùng lịch, nên một POST tự tạo hoặc dropdown cũ (bằng lái hết hạn sau khi tải trang) có thể lọt qua.
 
 ---
 
@@ -930,7 +930,7 @@
   - `validateStaffForTrip`: tài xế được load từ DB, `driver.getIsActive() = false`
   - `!Boolean.TRUE.equals(driver.getIsActive())` → TRUE → `throw new IllegalArgumentException("Tài xế chính Kenneth Wood đã bị khóa (ngừng hoạt động)!")`
   - `flash[error]` chứa thông báo lỗi tương ứng, DB không thay đổi
-  - **Đã sửa:** `validateStaffForTrip` nay kiểm tra `isActive` cho cả tài xế chính, tài xế phụ (coDriver), và phụ xe (assistant) — đồng nhất với `findBestAvailableDriver` (AI path) và `getAvailableDriversForTrip`/`getAvailableAssistantsForTrip` (dropdown thủ công), vốn đã luôn lọc theo `isActive`.
+  - **Đã sửa:** `validateStaffForTrip` nay kiểm tra `isActive` cho cả tài xế chính, tài xế phụ (coDriver), và phụ xe (assistant) — đồng nhất với `findBestAvailableDriver` (đường máy tự phân công) và `getAvailableDriversForTrip`/`getAvailableAssistantsForTrip` (dropdown thủ công), vốn đã luôn lọc theo `isActive`.
 
 ---
 
@@ -1331,7 +1331,7 @@
 ### TC_DEL_005 — Soft Delete: Cho phép xóa chuyến PENDING_APPROVAL
 
 - **Mã TC:** TC_DEL_005
-- **Tên Kịch Bản:** Admin xóa mềm chuyến đang ở `PENDING_APPROVAL` (bản nháp AI/Admin)
+- **Tên Kịch Bản:** Admin xóa mềm chuyến đang ở `PENDING_APPROVAL` (bản nháp máy/Admin)
 - **Điều kiện tiên quyết:** Chuyến ID=24: `status=PENDING_APPROVAL`
 - **Các bước thực hiện:**
   1. `POST /admin/trip-management/trips/delete/24`
@@ -1712,7 +1712,8 @@
 ---
 
 <a name="module-4"></a>
-## MODULE 4: HỆ THỐNG AI ĐỀ XUẤT CHUYẾN TĂNG CƯỜNG (AI Scheduler)
+## MODULE 4: HỆ THỐNG TỰ ĐỘNG ĐỀ XUẤT CHUYẾN TĂNG CƯỜNG (Rule-based Scheduler)
+*(Mã `TC_AI_*` giữ nguyên để không gãy tham chiếu; "AI" trong mã là tên cũ, phần này là luật viết sẵn.)*  
 **Service:** `TripService` — `@Scheduled(fixedRate = 10_000)`  
 **Method chính:** `scanAndSuggestExtraTrips()`, `isHotTrip()`, `createExtraTrip()`, `autoAssignResources()`
 
@@ -1756,7 +1757,7 @@
   - Gate 4: `hoursUntilDeparture = 80 >= 72` → TRUE, tiếp tục
   - Gate 5: `occupancyRate = 0.925 < 0.95` → kiểm tra hoursOnSale: `50h >= 48h` → TRUE, tiếp tục
   - `isHotTrip` → `return true` ✅
-  - Log: `"🔥 [AI] Chuyến #1 HOT: 92.5% ghế, còn 80 giờ, đã mở bán 50 giờ."`
+  - Log: `"🔥 [Job 10 giây] Chuyến #1 HOT: 92.5% ghế, còn 80 giờ, đã mở bán 50 giờ."`
 
 ---
 
@@ -1771,7 +1772,7 @@
   - Gate 1: `0.96 > 0.9` → TRUE
   - Gate 3: `trip.getDepartureTime().isAfter(now)` → FALSE (đã khởi hành)
   - `return false`
-  - Log: `"⏩ [AI] Chuyến #X: đã khởi hành, bỏ qua."`
+  - Log: `"⏩ [Job 10 giây] Chuyến #X: đã khởi hành, bỏ qua."`
   - Không tạo chuyến tăng cường
 
 ---
@@ -1786,7 +1787,7 @@
 - **Kết quả mong đợi:**
   - Gate 4: `hoursUntilDeparture = 48 < MIN_HOURS_BEFORE_DEPARTURE = 72` → TRUE (chặn)
   - `return false`
-  - Log: `"⏩ [AI] Chuyến #X: còn 48.0 giờ đến khởi hành (< 72 giờ yêu cầu). Không đủ thời gian mở vé mới."`
+  - Log: `"⏩ [Job 10 giây] Chuyến #X: còn 48.0 giờ đến khởi hành (< 72 giờ yêu cầu). Không đủ thời gian mở vé mới."`
 
 ---
 
@@ -1804,7 +1805,7 @@
   - Gate 5: `occupancyRate = 0.92 < INSTANT_HOT_THRESHOLD = 0.95` → cần kiểm tra hoursOnSale
   - `hoursOnSale = 24 < MIN_SALE_OPEN_HOURS = 48` → TRUE (chặn)
   - `return false`
-  - Log: `"⏩ [AI] Chuyến #X: chỉ mới mở bán 24 giờ (< 48 giờ yêu cầu). Có thể là spike ảo."`
+  - Log: `"⏩ [Job 10 giây] Chuyến #X: chỉ mới mở bán 24 giờ (< 48 giờ yêu cầu). Có thể là spike ảo."`
 
 ---
 
@@ -1821,7 +1822,7 @@
 - **Kết quả mong đợi:**
   - Gate 5: `occupancyRate = 0.9545 >= INSTANT_HOT_THRESHOLD = 0.95` → `if` điều kiện (`< 0.95`) = FALSE → **bỏ qua kiểm tra hoursOnSale**
   - `isHotTrip` → `return true`
-  - Log: `"🔥 [AI] Chuyến #2 HOT: 95.5% ghế, còn 85 giờ, đã mở bán 2 giờ."`
+  - Log: `"🔥 [Job 10 giây] Chuyến #2 HOT: 95.5% ghế, còn 85 giờ, đã mở bán 2 giờ."`
   - `createExtraTrip(trip)` được gọi ngay lập tức
 
 ---
@@ -1862,7 +1863,7 @@
 ### TC_AI_009 — Chống trùng lắp: CHO PHÉP tạo lại khi chuyến tăng cường cũ đã CANCELLED
 
 - **Mã TC:** TC_AI_009
-- **Tên Kịch Bản:** Chuyến tăng cường cũ đã bị hủy hay bị từ chối (CANCELLED) — AI được phép đề xuất lại
+- **Tên Kịch Bản:** Chuyến tăng cường cũ đã bị hủy hay bị từ chối (CANCELLED) — máy được phép đề xuất lại
 - **Điều kiện tiên quyết:**
   - Chuyến chính ID=1 vẫn đang HOT
   - Chuyến tăng cường cũ của khung đó ở `status=CANCELLED`
@@ -1944,7 +1945,7 @@
 ### TC_AI_010 — autoAssignResources: Gán xe tốt nhất (ít km nhất, đúng loại, không bận)
 
 - **Mã TC:** TC_AI_010
-- **Tên Kịch Bản:** AI chọn xe Limousine có km kể từ bảo trì cuối thấp nhất
+- **Tên Kịch Bản:** Máy chọn xe Limousine có km kể từ bảo trì cuối thấp nhất
 - **Điều kiện tiên quyết:**
   - Route "HN→HP" yêu cầu `suitableBusType = Limousine`
   - Các xe Limousine READY: "29A-001.01" (500km), "29A-001.02" (800km), "29A-001.10" (70km)
@@ -1955,24 +1956,24 @@
 - **Kết quả mong đợi:**
   - `findBestAvailableBus`: lọc xe READY đúng loại Limousine → 3 xe đủ điều kiện
   - Sắp xếp theo `kmSinceLastMaintenance` tăng dần → xe "29A-001.10" (70km) được chọn
-  - Log: `"✅ [AI] Phân công thành công: Xe 29A-001.10 | Tài xế chính: ... | ..."`
-- **Cập nhật 2026-09-24 (mục #26 — AI coi loại xe là GỢI Ý):** `findBestAvailableBus` không còn lọc theo loại; nó xếp xe **đúng loại trước**, rồi theo km. Kết quả của ca trên không đổi (còn xe Limousine thì Limousine ít km nhất được chọn). **Nhánh mới phải kiểm thêm:** cho mọi xe Limousine đi bảo trì/bận → AI chọn xe loại khác ít km nhất (không phải `null`), và chuyến tăng cường mở bán **đúng sức chứa xe đó** (vd Ghế ngồi → 50 ghế, không chép số ghế chuyến gốc). Tự động hoá: `TripServiceBusTypePreferenceTest` (`theAiPicksThePreferredType…`, `theAiFallsBackToAnotherType…`). Đã kiểm trên clone: mọi Limousine `REPAIRING`, chuyến 3493 (tuyến 1, 26/26 vé) → scanner tạo chuyến 3494 trên xe 9 (Ghế ngồi) **50 ghế**; xác nhận 1-click → `ACTIVE`.
+  - Log: `"✅ [Job 10 giây] Phân công thành công: Xe 29A-001.10 | Tài xế chính: ... | ..."`
+- **Cập nhật 2026-09-24 (mục #26 — máy coi loại xe là GỢI Ý):** `findBestAvailableBus` không còn lọc theo loại; nó xếp xe **đúng loại trước**, rồi theo km. Kết quả của ca trên không đổi (còn xe Limousine thì Limousine ít km nhất được chọn). **Nhánh mới phải kiểm thêm:** cho mọi xe Limousine đi bảo trì/bận → máy chọn xe loại khác ít km nhất (không phải `null`), và chuyến tăng cường mở bán **đúng sức chứa xe đó** (vd Ghế ngồi → 50 ghế, không chép số ghế chuyến gốc). Tự động hoá: `TripServiceBusTypePreferenceTest` (`theAiPicksThePreferredType…`, `theAiFallsBackToAnotherType…`). Đã kiểm trên clone: mọi Limousine `REPAIRING`, chuyến 3493 (tuyến 1, 26/26 vé) → scanner tạo chuyến 3494 trên xe 9 (Ghế ngồi) **50 ghế**; xác nhận 1-click → `ACTIVE`.
 
 ---
 
 ### TC_AI_011 — findBestAvailableBus: Loại xe quá hạn bảo trì
 
 - **Mã TC:** TC_AI_011
-- **Tên Kịch Bản:** AI không chọn xe đã quá hạn bảo trì dù xe đó có km thấp nhất
+- **Tên Kịch Bản:** Máy không chọn xe đã quá hạn bảo trì dù xe đó có km thấp nhất
 - **Điều kiện tiên quyết:**
   - Xe "51B-001.17": `kmSinceLastMaintenance = 6000 >= 5000` → `needsMaintenance() = true`
 - **Các bước thực hiện:**
-  1. Gọi `autoAssignResources()` khi xe "51B-001.17" là xe `READY` rảnh **duy nhất** *(trước 2026-09-24 chỉ cần là xe duy nhất đúng loại; nay AI lấy cả xe loại khác — mục #26)*
+  1. Gọi `autoAssignResources()` khi xe "51B-001.17" là xe `READY` rảnh **duy nhất** *(trước 2026-09-24 chỉ cần là xe duy nhất đúng loại; nay máy lấy cả xe loại khác — mục #26)*
 - **Kết quả mong đợi:**
   - `.filter(bus -> !bus.needsMaintenance())` → xe "51B-001.17" bị loại
   - `findBestAvailableBus` trả về `null`
   - `autoAssignResources` trả về `AutoAssignResult.failure("Không có xe nào sẵn sàng / không bận / chưa tới ngưỡng bảo trì trong khung giờ này")`
-  - Log: `"⚠️ [AI] Không tự phân công được: Không có xe nào sẵn sàng... → Admin xử lý thủ công."`
+  - Log: `"⚠️ [Job 10 giây] Không tự phân công được: Không có xe nào sẵn sàng... → Admin xử lý thủ công."`
   - Chuyến tăng cường vẫn được lưu vào DB nhưng `bus = null`, `driver = null`
 
 ---
@@ -1980,7 +1981,7 @@
 ### TC_AI_012 — findBestAvailableBus: Loại xe sắp quá hạn bảo trì (isNearMaintenance)
 
 - **Mã TC:** TC_AI_012
-- **Tên Kịch Bản:** AI không chọn xe sẽ đạt >= 90% ngưỡng bảo trì sau chuyến này
+- **Tên Kịch Bản:** Máy không chọn xe sẽ đạt >= 90% ngưỡng bảo trì sau chuyến này
 - **Điều kiện tiên quyết:**
   - Xe "51B-001.16": `kmSinceLastMaintenance = 4995`, `maintenanceThreshold = 5000`
   - Route có `distanceKm = 120`
@@ -1989,14 +1990,14 @@
   1. Gọi `autoAssignResources()` — `findBestAvailableBus` dùng `isNearMaintenance(0)` (tripDistance=0 vì route chưa biết lúc filter)
 - **Kết quả mong đợi:**
   - `.filter(bus -> !bus.isNearMaintenance(0))`: `4995 >= 4500` → TRUE → lọc ra xe "51B-001.16"
-  - Xe "51B-001.16" không được chọn bởi AI
+  - Xe "51B-001.16" không được chọn bởi máy
 
 ---
 
 ### TC_AI_013 — findBestAvailableDriver: Ưu tiên tài xế bằng lái còn hạn > 7 ngày
 
 - **Mã TC:** TC_AI_013
-- **Tên Kịch Bản:** AI ưu tiên tài xế bằng lái còn hạn trên 7 ngày, chọn người ít giờ lái nhất
+- **Tên Kịch Bản:** Máy ưu tiên tài xế bằng lái còn hạn trên 7 ngày, chọn người ít giờ lái nhất
 - **Điều kiện tiên quyết:**
   - Nhóm tài xế rảnh: "Adam Baker … Victoria Vance" tất cả `licenseExpiryDate = now() + 1 năm` (> 7 ngày)
   - "Leonard Stone" (`licenseExpiryDate = now() + 1 ngày` < 7 ngày)
@@ -2012,7 +2013,7 @@
 ### TC_AI_014 — findBestAvailableDriver: Fallback khi tất cả bằng lái < 7 ngày còn hạn
 
 - **Mã TC:** TC_AI_014
-- **Tên Kịch Bản:** Tất cả tài xế hợp lệ có bằng lái còn < 7 ngày — AI chọn fallback và ghi log cảnh báo
+- **Tên Kịch Bản:** Tất cả tài xế hợp lệ có bằng lái còn < 7 ngày — máy chọn fallback và ghi log cảnh báo
 - **Điều kiện tiên quyết:**
   - Chỉ còn "Leonard Stone" (`licenseExpiryDate = now() + 1 ngày`, còn hiệu lực) là duy nhất rảnh
   - Không có tài xế nào khác rảnh
@@ -2021,7 +2022,7 @@
 - **Kết quả mong đợi:**
   - Ưu tiên 1 (bằng hạn > 7 ngày): không tìm được → `best = null`
   - Fallback: `availableDrivers.stream().min(...)` → "Leonard Stone" được chọn
-  - Log: `"⚠️ [AI] Tài xế/Phụ xe Leonard Stone được chọn nhưng bằng lái SẮP HẾT HẠN (vào <date>)!"`
+  - Log: `"⚠️ [Phân công tự động] Tài xế/Phụ xe Leonard Stone được chọn nhưng bằng lái SẮP HẾT HẠN (vào <date>)!"`
   - Chuyến tăng cường vẫn được tạo với tài xế fallback này
 
 ---
@@ -2029,7 +2030,7 @@
 ### TC_AI_015 — findBestAvailableDriver: Loại tài xế bằng lái đã hết hạn hoàn toàn
 
 - **Mã TC:** TC_AI_015
-- **Tên Kịch Bản:** AI hoàn toàn không chọn tài xế có bằng lái đã hết hạn
+- **Tên Kịch Bản:** Máy hoàn toàn không chọn tài xế có bằng lái đã hết hạn
 - **Điều kiện tiên quyết:** Chỉ còn "Michael Grant" (`licenseExpiryDate = now() - 5 ngày`) là rảnh
 - **Các bước thực hiện:**
   1. Gọi `autoAssignResources()`
@@ -2044,7 +2045,7 @@
 ### TC_AI_016 — autoAssignResources: Phân công đủ tài xế cho chuyến dài > 8h
 
 - **Mã TC:** TC_AI_016
-- **Tên Kịch Bản:** AI tìm đủ tài xế chính + tài xế phụ + phụ xe cho chuyến 16h
+- **Tên Kịch Bản:** Máy tìm đủ tài xế chính + tài xế phụ + phụ xe cho chuyến 16h
 - **Điều kiện tiên quyết:**
   - Chuyến tăng cường kéo dài 16h (`tripDurationHours = 16`)
   - Có đủ tài xế rảnh (ít nhất 3 người: 1 chính + 1 coDriver + 1 assistant)
@@ -2135,8 +2136,8 @@
 ### TC_APR_001 — Xem danh sách chuyến chờ duyệt (Pending Trips)
 
 - **Mã TC:** TC_APR_001
-- **Tên Kịch Bản:** Hiển thị đúng danh sách chuyến `PENDING_APPROVAL` với thông tin AI phân công
-- **Điều kiện tiên quyết:** Có ít nhất 2 chuyến `PENDING_APPROVAL`: 1 đã được AI phân công (bus + driver != null), 1 chưa được phân công
+- **Tên Kịch Bản:** Hiển thị đúng danh sách chuyến `PENDING_APPROVAL` với thông tin máy phân công
+- **Điều kiện tiên quyết:** Có ít nhất 2 chuyến `PENDING_APPROVAL`: 1 đã được máy phân công (bus + driver != null), 1 chưa được phân công
 - **Các bước thực hiện:**
   1. `GET /admin/trips/pending`
 - **Kết quả mong đợi:**
@@ -2145,27 +2146,28 @@
   - `autoAssignedCount` = số chuyến có cả `bus != null && driver != null`
   - `needsManualCount` = tổng - autoAssignedCount
   - Danh sách đầy đủ thông tin (route, bus, driver, assistant) do JOIN FETCH
+  - Dòng dưới tiêu đề nêu đủ ba nguồn của hàng chờ: job 10 giây (khung đã bán quá 90% ghế), job đêm (dự báo), chuyến thường lệ chưa xếp được xe hay kíp lái
 
 ---
 
-### TC_APR_002 — Xem form phê duyệt: Chế độ AUTO (AI đã phân công đủ)
+### TC_APR_002 — Xem form phê duyệt: Chế độ AUTO (máy đã phân công đủ)
 
 - **Mã TC:** TC_APR_002
-- **Tên Kịch Bản:** Khi AI đã phân công đủ xe + tài xế, form chỉ hiển thị nút xác nhận 1-click
+- **Tên Kịch Bản:** Khi máy đã phân công đủ xe + tài xế, form chỉ hiển thị nút xác nhận 1-click
 - **Điều kiện tiên quyết:** Chuyến ID=30 ở `PENDING_APPROVAL`, có `bus != null && driver != null`
 - **Các bước thực hiện:**
   1. `GET /admin/trips/approve/30`
 - **Kết quả mong đợi:**
   - `isAutoAssigned = (bus != null && driver != null)` = TRUE
   - Model không load `availableBuses` và `availableDrivers` (chế độ auto, không cần dropdown)
-  - Template `admin/approve-form` hiển thị thông tin phân công của AI và nút "Xác nhận 1 click"
+  - Template `admin/approve-form` hiển thị thông tin phân công của máy và nút "Xác nhận 1 click"
 
 ---
 
-### TC_APR_003 — Xem form phê duyệt: Chế độ MANUAL (AI không phân công được)
+### TC_APR_003 — Xem form phê duyệt: Chế độ MANUAL (máy không phân công được)
 
 - **Mã TC:** TC_APR_003
-- **Tên Kịch Bản:** Khi AI không phân công được (bus = null), form hiển thị dropdown để Admin tự chọn
+- **Tên Kịch Bản:** Khi máy không phân công được (bus = null), form hiển thị dropdown để Admin tự chọn
 - **Điều kiện tiên quyết:** Chuyến ID=31 ở `PENDING_APPROVAL`, `bus = null`, `driver = null`
 - **Các bước thực hiện:**
   1. `GET /admin/trips/approve/31`
@@ -2180,7 +2182,7 @@
 ### TC_APR_004 — Xác nhận 1-click (confirmAutoAssigned): Happy Path
 
 - **Mã TC:** TC_APR_004
-- **Tên Kịch Bản:** Admin xác nhận chuyến tăng cường AI đã phân công đủ — hệ thống tái thẩm định và kích hoạt
+- **Tên Kịch Bản:** Admin xác nhận chuyến tăng cường máy đã phân công đủ — hệ thống tái thẩm định và kích hoạt
 - **Điều kiện tiên quyết:**
   - Chuyến ID=30: `PENDING_APPROVAL`, `bus = 29A-001.10` (READY, không bận), `driver = Adam Baker` (rảnh, bằng hạn, 0h)
   - Tài nguyên vẫn còn rảnh (chưa bị chiếm bởi chuyến khác)
@@ -2203,9 +2205,9 @@
 ### TC_APR_005 — Xác nhận 1-click: Chặn khi xe đã bị chiếm dụng trong thời gian chờ duyệt
 
 - **Mã TC:** TC_APR_005
-- **Tên Kịch Bản:** Tài nguyên AI phân công đã bị chiếm bởi chuyến thủ công tạo sau — tái thẩm định phát hiện conflict
+- **Tên Kịch Bản:** Tài nguyên máy phân công đã bị chiếm bởi chuyến thủ công tạo sau — tái thẩm định phát hiện conflict
 - **Điều kiện tiên quyết:**
-  - Chuyến ID=30 (AI phân công): `bus=29A-001.10`, `departure=10:00`, `arrival=14:00`
+  - Chuyến ID=30 (máy phân công): `bus=29A-001.10`, `departure=10:00`, `arrival=14:00`
   - Trong khi chờ Admin duyệt, Admin tạo thủ công chuyến khác dùng xe "29A-001.10" cùng khung giờ → xe bị bận
 - **Các bước thực hiện:**
   1. `POST /admin/trips/confirm?tripId=30`
@@ -2222,7 +2224,7 @@
 ### TC_APR_006 — Xác nhận 1-click: Báo lỗi khi trip chưa có bus (chưa phân công)
 
 - **Mã TC:** TC_APR_006
-- **Tên Kịch Bản:** Admin gọi endpoint confirm cho chuyến mà AI không phân công được xe
+- **Tên Kịch Bản:** Admin gọi endpoint confirm cho chuyến mà máy không phân công được xe
 - **Điều kiện tiên quyết:** Chuyến ID=31: `bus = null`
 - **Các bước thực hiện:**
   1. `POST /admin/trips/confirm?tripId=31`
@@ -2272,7 +2274,7 @@
 ### TC_APR_009 — Từ chối chuyến tăng cường (rejectTrip): Happy Path
 
 - **Mã TC:** TC_APR_009
-- **Tên Kịch Bản:** Admin từ chối chuyến tăng cường AI đề xuất không cần thiết
+- **Tên Kịch Bản:** Admin từ chối chuyến tăng cường máy đề xuất không cần thiết
 - **Điều kiện tiên quyết:** Chuyến ID=30 ở `PENDING_APPROVAL`
 - **Các bước thực hiện:**
   1. `POST /admin/trips/reject/30`
@@ -2375,7 +2377,7 @@
   - Bước 4: `flash[success]`, chuyến `ACTIVE` với xe khác loại — validator không kiểm loại xe
   - Đối trọng: chọn một xe có sức chứa **nhỏ hơn** `totalSeats` vẫn bị từ chối bởi luật #22 (câu "chỉ có N chỗ")
 - **Tự động hoá:** `TripServiceBusTypePreferenceTest` (3 test). Đã kiểm trên clone ngày 2026-09-23: chuyến 3492 (tuyến 1 Limousine) được mời 6 Limousine ★ rồi 5 xe khác loại, khớp từng xe với SQL; duyệt chuyến 8 bằng xe 5 (Ghế ngồi) → `ACTIVE`
-- **Ghi chú:** ~~AI tự phân công (`findBestAvailableBus`) **cố ý** vẫn lọc cứng theo loại — TC_AI_010 giữ nguyên~~ Từ 2026-09-24 (mục #26) AI dùng cùng thứ tự ưu tiên này — xem cập nhật ở TC_AI_010. Ở màn Duyệt, chuyến mở bán đúng sức chứa xe được chọn (TC_APR_016)
+- **Ghi chú:** ~~Máy tự phân công (`findBestAvailableBus`) **cố ý** vẫn lọc cứng theo loại — TC_AI_010 giữ nguyên~~ Từ 2026-09-24 (mục #26) máy dùng cùng thứ tự ưu tiên này — xem cập nhật ở TC_AI_010. Ở màn Duyệt, chuyến mở bán đúng sức chứa xe được chọn (TC_APR_016)
 
 ### TC_APR_015 — MANUAL MODE: nút "Từ chối" TỪ CHỐI chuyến, không kích hoạt nó (lỗi #27)
 
@@ -2386,7 +2388,7 @@
   1. `GET /admin/trips/approve/{id}`, chọn một xe và một tài xế chính (để các ô `required` đều hợp lệ)
   2. Bấm "❌ Từ chối" → hộp xác nhận hiện ra → bấm OK
 - **Kết quả mong đợi:**
-  - Có hộp xác nhận *"Xác nhận từ chối chuyến tăng cường này?"* (bấm Cancel thì không gửi gì)
+  - Có hộp xác nhận *"Xác nhận từ chối chuyến này?"* (bấm Cancel thì không gửi gì)
   - `flash[success]` *"Đã từ chối chuyến tăng cường #{id}."*; chuyến `CANCELLED`, `bus_id` vẫn NULL, `sale_opened_at` vẫn NULL
   - **Sai nếu:** flash *"đã được phân công và kích hoạt thành công"* / chuyến `ACTIVE` — đó chính là lỗi #27 (form Từ chối từng bị lồng trong form Phân công; trình duyệt bỏ form lồng nên nút thành nút submit của form Phân công)
   - Đối trọng: nút "🚀 Phân công & Kích hoạt" trên cùng trang vẫn kích hoạt chuyến (TC_APR_007)
@@ -2397,7 +2399,7 @@
 
 - **Mã TC:** TC_APR_016
 - **Tên Kịch Bản:** Duyệt thủ công một chuyến tăng cường có số ghế tạm lớn hơn sức chứa xe đúng loại tuyến
-- **Điều kiện tiên quyết:** Chuyến `PENDING_APPROVAL` chưa có xe (AI không gán được), `totalSeats = 26` (chép từ chuyến gốc), `ticketsSold = 0`; tuyến gợi ý Limousine (22 chỗ); có xe Limousine rảnh
+- **Điều kiện tiên quyết:** Chuyến `PENDING_APPROVAL` chưa có xe (máy không gán được), `totalSeats = 26` (chép từ chuyến gốc), `ticketsSold = 0`; tuyến gợi ý Limousine (22 chỗ); có xe Limousine rảnh
 - **Các bước thực hiện:**
   1. `GET /admin/trips/pending` và `GET /admin/trips/approve/{id}` — đọc dòng "Số ghế"
   2. Chọn xe Limousine đứng đầu (★) + một tài xế → "🚀 Phân công & Kích hoạt"
@@ -2431,7 +2433,7 @@
 
 - **Mã TC:** TC_APR_018
 - **Tên Kịch Bản:** Happy path — Admin xác nhận chuyến thêm của một vòng do job đêm tạo
-- **Điều kiện tiên quyết:** Hàng chờ duyệt có một vòng dự báo: hai lượt `PENDING_APPROVAL`, cùng xe và cùng tài xế, nhãn "🤖 Vòng dự báo #id · chuyến thêm" và "· lượt đi kèm"
+- **Điều kiện tiên quyết:** Hàng chờ duyệt có một vòng dự báo: hai lượt `PENDING_APPROVAL`, cùng xe và cùng tài xế, nhãn "🔁 Vòng dự báo #id · chuyến thêm" và "· lượt đi kèm"
 - **Các bước thực hiện:**
   1. `GET /admin/trips/pending`, xem hai lượt
   2. Bấm "✅ Xác nhận" ở một lượt (`POST /admin/trips/confirm`)
@@ -2487,7 +2489,7 @@
   2. Bấm "✅ Xác nhận" ở chuyến thêm về (`POST /admin/trips/confirm`)
   3. Với một vòng giữ khác: bấm "Từ chối cả vòng"
 - **Kết quả mong đợi:**
-  - Bước 1: nhãn "🤖 Vòng dự báo #… · giữ xe · chuyến thêm đi" / "· giữ xe · chuyến thêm về", dòng nhắc *"Vòng giữ xe: xe và kíp lái chờ ở bến xa giữa chuyến thêm đi và chuyến thêm về."*; phụ đề màn Duyệt *"Lượt của một vòng giữ xe do job đêm tạo từ dự báo (vòng #…) — …"*
+  - Bước 1: nhãn "🔁 Vòng dự báo #… · giữ xe · chuyến thêm đi" / "· giữ xe · chuyến thêm về", dòng nhắc *"Vòng giữ xe: xe và kíp lái chờ ở bến xa giữa chuyến thêm đi và chuyến thêm về."*; phụ đề màn Duyệt *"Lượt của một vòng giữ xe do job đêm tạo từ dự báo (vòng #…) — …"*
   - Bước 2: cả hai lượt `ACTIVE`, thông báo *"… Cả vòng dự báo cũng được kích hoạt: #…, #…."*
   - Bước 3: cả hai lượt `CANCELLED`; job đêm không đề xuất lại hai khung đó (TC_RC_024)
 - **Đã chạy:** 2026-11-25 trên bản sao `busmanagement_ct9`: xác nhận #51617 → #51616 và #51617 `ACTIVE`; từ chối #51618 → #51618 và #51619 `CANCELLED`
@@ -2643,7 +2645,7 @@
   - Tạo 30+ tài xế theo các nhóm A-G
   - Tạo xe với các trạng thái READY/REPAIRING/TRAVELING như đã định nghĩa
   - Tạo 8 bến xe, 10 tuyến đường (trong đó 3 cặp hai chiều quanh Miền Đông: Cần Thơ, Đà Lạt, Vũng Tàu — cùng km, thời gian, loại xe), các chuyến test TRIP1-TRIPX ở trạng thái ACTIVE
-  - Log: `"🤖 [AI Test Setup] Đang khởi tạo dữ liệu test..."`
+  - Log: `"🧪 [Demo Setup] Đang khởi tạo dữ liệu test..."`
 
 ---
 
@@ -2656,7 +2658,7 @@
   1. Khởi động ứng dụng **không kèm cờ profile**: `./mvnw spring-boot:run`
   2. Đếm lại số chuyến trong DB
 - **Kết quả mong đợi:**
-  - Log KHÔNG xuất hiện dòng `"🤖 [AI Test Setup] Đang khởi tạo dữ liệu test..."`
+  - Log KHÔNG xuất hiện dòng `"🧪 [Demo Setup] Đang khởi tạo dữ liệu test..."`
   - Log hiển thị `No active profile set, falling back to 1 default profile: "default"`
   - Số chuyến vẫn đúng bằng N — không có bản ghi nào bị xóa hay seed thêm
   - Cột `trips.created_at` tồn tại (`ddl-auto=update` tự bổ sung mà không drop bảng)
@@ -2675,7 +2677,7 @@
   - Test pass (`BUILD SUCCESS`)
   - Database `busmanagement_test` được tự động tạo (`createDatabaseIfNotExist=true`)
   - Số chuyến trong `busmanagement` vẫn đúng bằng N — test không xóa dữ liệu thật
-  - Log KHÔNG xuất hiện `"🤖 [AI Test Setup]"` (test không kích hoạt profile `demo`)
+  - Log KHÔNG xuất hiện `"🧪 [Demo Setup]"` (test không kích hoạt profile `demo`)
 
 ---
 
@@ -3540,7 +3542,7 @@ Toàn bộ module chỉ đọc. Trang là `GET /admin/analytics/recommendation`.
   1. Bấm "Chạy ngay" (hay khởi động app)
   2. Bấm "Chạy ngay" lần nữa
 - **Kết quả mong đợi:**
-  - Bước 1: khung "Job đêm" ghi *"🤖 Tạo vòng #… · xe … · lãi cả vòng …đ (giữ xe ở <bến xa> thêm N giờ, về bằng chuyến thêm …)"*; hai lượt `PENDING_APPROVAL`, cả hai là chuyến thêm, `forecast_loop_hold` = true, chuyến gốc của mỗi lượt là chuyến chính của khung nó. Vòng thường cũ mà kế hoạch nay muốn thay bằng vòng giữ thì bị rút (xoá mềm)
+  - Bước 1: khung "Job đêm" ghi *"Tạo vòng #… · xe … · lãi cả vòng …đ (giữ xe ở <bến xa> thêm N giờ, về bằng chuyến thêm …)"*; hai lượt `PENDING_APPROVAL`, cả hai là chuyến thêm, `forecast_loop_hold` = true, chuyến gốc của mỗi lượt là chuyến chính của khung nó. Vòng thường cũ mà kế hoạch nay muốn thay bằng vòng giữ thì bị rút (xoá mềm)
   - Bước 2: "tạo 0, giữ N, rút 0" — giữ theo cả hai khung của vòng
 - **Đã chạy:** 2026-11-25 trên bản sao `busmanagement_ct9`: rút #51610 và #51614; tạo #51616 (xe 11A-111.11 chờ ở Đà Lạt thêm 6 giờ, lãi 6.174.074đ) và #51618 (Cần Thơ); chạy lại: tạo 0, giữ 3, rút 0
 - **Tự động hoá:** `ForecastLoopServiceTest.aHeldCard_becomesOneLoopOfTwoMarkedExtras_keptOnARerun_andConfirmedAsAWhole`, `…pendingSingleLoops_areReplacedByHeldLoops_whenThePlanNowPairsThem`
@@ -3587,9 +3589,9 @@ Toàn bộ module chỉ đọc. Trang là `GET /admin/analytics/recommendation`.
   2. Lưu lương chờ 400000, phí nằm bến 200000
   3. Lưu lương chờ 0
 - **Kết quả mong đợi:**
-  - Bước 1: hai ô mới "Lương Chờ (đồng / người / ngày)" = 333000, "Phí Xe Nằm Bến (đồng / xe / ngày)" = 330000 — đọc ra mặc định, chưa ghi gì xuống DB
-  - Bước 2: *"Đã lưu tham số chi phí!"*; màn Đề xuất *"Đang áp dụng: … lương chờ 400,000đ/người/ngày, phí xe nằm bến 200,000đ/ngày"*
-  - Bước 3: *"Lỗi: Lương chờ mỗi người mỗi ngày phải lớn hơn 0!"*, không lưu
+  - Bước 1: hai ô mới "Lương Chờ (đồng / tài xế / ngày)" = 333000, "Phí Xe Nằm Bến (đồng / xe / ngày)" = 330000 — đọc ra mặc định, chưa ghi gì xuống DB
+  - Bước 2: *"Đã lưu tham số chi phí!"*; màn Đề xuất *"Đang áp dụng: … lương chờ 400,000đ/tài xế/ngày, phí xe nằm bến 200,000đ/ngày"*
+  - Bước 3: *"Lỗi: Lương chờ mỗi tài xế mỗi ngày phải lớn hơn 0!"*, không lưu
 - **Đã chạy:** 2026-11-25 trên bản sao `busmanagement_ct9`: đúng cả ba bước
 - **Tự động hoá:** `CostParameterServiceTest.aRowSavedBeforeCt9_readsTheWaitingDefaults_withoutWriting`, `…save_rejectsAWaitingRateThatIsNotPositive`
 
@@ -3990,7 +3992,7 @@ bảng trên, không thì không lượt nào bị xoá; lượt đã `CANCELLED
 | Module 1 — Bus Management | 16 | 7 | 9 |
 | Module 2 — Station Management | 6 | 3 | 3 |
 | Module 3 — Trip FSM & CRUD | 41 | 15 | 26 |
-| Module 4 — AI Scheduler | 22 | 6 | 16 |
+| Module 4 — Rule-based Scheduler | 22 | 6 | 16 |
 | Module 5 — Admin Approval | 19 | 11 | 8 |
 | Module 6 — Security & Config | 6 | 2 | 4 |
 | Module 7 — Incident Management | 20 | 12 | 8 |

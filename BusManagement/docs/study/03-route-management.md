@@ -694,7 +694,7 @@ Vì vậy một con số Admin gõ ở màn tuyến làm thay đổi luật ki�
   2026-09-23: cảnh báo, không chặn. Thêm `TripRepository.countByRouteIdAndStatus`, `updateRoute()` đổi
   kiểu trả về thành `String`, và khung `alert-warning` cho `route-list.html`.
 
-**Group C(a) và #26 — loại xe của tuyến.** Trước 2026-09-23, AI và dropdown Duyệt/Sửa **lọc cứng**
+**Group C(a) và #26 — loại xe của tuyến.** Trước 2026-09-23, máy và dropdown Duyệt/Sửa **lọc cứng**
 theo `suitableBusType` trong khi form Tạo và validator không xét — chuyến 3492 tạo được bằng xe 9 ghế
 nhưng form Sửa chỉ mời Limousine. Nay là gợi ý ở mọi nơi: `preferredTypeThenLeastWorn()`
 (`TripService.java:343-344`) xếp xe đúng loại lên đầu. Phần này học kỹ ở Bài 06/07.
@@ -741,8 +741,8 @@ thống tự gợi ý dựa trên quãng đường"* trong khi thân hàm luôn 
      danh sách là **tránh N+1**, không phải tránh exception — trừ khi gọi từ job nền / `CommandLineRunner`.
    - Roadmap §9:1233 và javadoc `CostParameterService.java:57` còn gọi tên hàm cũ
      `RouteService.saveRoute()`; từ bản sửa #21 hàm đó đã tách thành `createRoute()`/`updateRoute()`.
-   - `Proj_functions_summary.md:31` ghi `getSuitableBusType()` *"không có AI logic dù docstring nói
-     có"* — docstring đã được sửa ngày 2026-09-23 (`Route.java:53-66`), nay không còn hứa gì.
+   - `Proj_functions_summary.md:31` từng ghi docstring của `getSuitableBusType()` hứa nhiều hơn code làm;
+     docstring đã sửa ngày 2026-09-23 (`Route.java:53-66`), câu trong tài liệu sửa ngày 2026-12-26.
    - `docs/testing/test_case.md` **không có** nhóm test tay cho màn tuyến (các tiền tố hiện có: BUS,
      STA, TRIP, APR, FSM, AI, INC, DEL, FC, RC, VR, SEC).
 
@@ -869,7 +869,7 @@ loại xe, đổi lộ trình, kéo theo 416 chuyến (lỗi #21). Nay `createRo
 `createRoute_refusesAnEntityThatAlreadyHasAnId…` khẳng định tuyến nạn nhân không đổi.
 
 **10. (Cái gì) Loại xe phù hợp của tuyến có bắt buộc không?**
-Không — là **gợi ý**. Không validator nào kiểm. Các dropdown chọn xe và AI xếp xe đúng loại lên đầu
+Không — là **gợi ý**. Không validator nào kiểm. Các dropdown chọn xe và máy xếp xe đúng loại lên đầu
 rồi mới tới loại khác (`TripService.preferredTypeThenLeastWorn()` `:343`). Rủi ro thật của xe khác
 loại — bán quá số ghế — do luật #22 chặn. Chủ dự án chốt 2026-09-23 và 2026-09-24 (javadoc
 `Route.java:53-61`).
@@ -884,8 +884,8 @@ guard xoá và bốn luật validate (đã kiểm bằng chạy app thật lúc 
 - **Không có đăng nhập / phân quyền, CSRF tắt** (roadmap §4): ai vào được URL là sửa/xoá tuyến được.
   Xoá bằng GET — xem Bài 01 §9.2 vì sao mục này đã bị rút khỏi sổ lỗi.
 - **Loại xe chỉ là gợi ý**, không phải luật.
-- **Comment còn dùng chữ "AI"** cho phần tự xếp xe (javadoc `Route.java:59`) — đó là thuật toán theo
-  luật, không phải học máy.
+- **Phần máy tự xếp xe là thuật toán theo luật** (`findBestAvailableBus`, javadoc `Route.java:59`), không
+  phải học máy.
 - **Lịch sử chuyến là mô phỏng** (profile `backfill`) và chỉ dùng tuyến ≤ 8 giờ; các tuyến dài không có
   dữ liệu dự báo.
 - **Sửa km khi xe đang chạy chỉ được cảnh báo**, và **sửa lộ trình làm đổi nhãn của chuyến lịch sử**.

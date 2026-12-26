@@ -28,7 +28,7 @@
 | `Bus` | Xe khách | `licensePlate`, `busType` (N-1 `BusType`), `odometer`, `lastMaintenanceOdometer`, `maintenanceThreshold`, `status` (enum `BusStatus`); methods `getKmSinceLastMaintenance()`, `needsMaintenance()` |
 | `BusStatus` | Enum | `READY`, `TRAVELING`, `REPAIRING` |
 | `BusType` | Loại xe | `typeName` (unique), `capacity` |
-| `Route` | Tuyến đường | `distanceKm`, `estimatedDuration`, `suitableBusType` (N-1 `BusType`), `holidayFlow` (enum `HolidayFlow`, cho phép null — dành cho dự báo nhu cầu, QĐ-8 của `forecast_decisions.md`; bộ sinh dữ liệu đọc nó từ GĐ2, Demand Forecast từ GĐ5 để chia nhóm học hệ số lễ), `routeStations` (1-N, `@BatchSize(20)`). **Không còn** hai cột text `departurePoint`/`destinationPoint` (đã xoá — `Route.java` chỉ còn comment "ĐÃ XÓA"; đính chính 2026-09-19, câu cũ ở đây mâu thuẫn với `database_schema.md`): điểm đi/đến được **suy ra** từ `routeStations` theo `stopOrder` qua `getDepartureStation()`/`getDestinationStation()`, và `getDeparturePointDisplay()`/`getDestinationPointDisplay()` trả tên trạm (hoặc "(Chưa gán trạm)") cho tầng view; method `getSuitableBusType()` chỉ trả field, không có AI logic dù docstring nói có |
+| `Route` | Tuyến đường | `distanceKm`, `estimatedDuration`, `suitableBusType` (N-1 `BusType`), `holidayFlow` (enum `HolidayFlow`, cho phép null — dành cho dự báo nhu cầu, QĐ-8 của `forecast_decisions.md`; bộ sinh dữ liệu đọc nó từ GĐ2, Demand Forecast từ GĐ5 để chia nhóm học hệ số lễ), `routeStations` (1-N, `@BatchSize(20)`). **Không còn** hai cột text `departurePoint`/`destinationPoint` (đã xoá — `Route.java` chỉ còn comment "ĐÃ XÓA"; đính chính 2026-09-19, câu cũ ở đây mâu thuẫn với `database_schema.md`): điểm đi/đến được **suy ra** từ `routeStations` theo `stopOrder` qua `getDepartureStation()`/`getDestinationStation()`, và `getDeparturePointDisplay()`/`getDestinationPointDisplay()` trả tên trạm (hoặc "(Chưa gán trạm)") cho tầng view; method `getSuitableBusType()` chỉ trả field: loại xe gợi ý do Admin chọn, `null` = không quy định |
 | `HolidayFlow` | Enum | `LEAVING_HUB` (rời TP lớn), `TOWARD_HUB` (về TP lớn); `Route.holidayFlow = null` nghĩa là không theo chiều |
 | `Holiday`, `HolidayCalendar` | Lịch ngày lễ — **không phải entity**, không có bảng | 5 dịp theo Điều 112 BLLĐ 2019 và cửa sổ quanh mỗi dịp; ngày neo âm lịch lấy từ bảng tra 2022–2033 có ghi nguồn, phủ 01/01/2023 → 31/12/2032, ngoài phạm vi thì ném lỗi (QĐ-9). Dùng bởi bộ sinh dữ liệu (`HistorySimulation`, `HistoricalDataBackfill`, từ GĐ2) và Demand Forecast (`SlotDemandModel` từ GĐ4, `ForecastService` từ GĐ5) |
 | `Station` | Bến xe | `stationName`, `address`, `routeStations` (1-N) |
@@ -126,7 +126,7 @@ Không có chức năng sửa/xóa/list user nào khác trong code.
   - `validateStaffForTrip(trip, null)` — xem mục 6.5.
   - `changeStatusToActive(trip)` (set ACTIVE + đóng dấu `saleOpenedAt`).
   - Save, trả về `warning` (String|null) nếu có cảnh báo bảo trì.
-  - **Vấn đề đã ghi nhận:** trip thủ công luôn ACTIVE ngay, bỏ qua hoàn toàn flow `PENDING_APPROVAL` mà chuyến AI-suggested phải trải qua → 2 luồng tạo trip không nhất quán về FSM entry point.
+  - **Vấn đề đã ghi nhận:** trip thủ công luôn ACTIVE ngay, bỏ qua hoàn toàn flow `PENDING_APPROVAL` mà chuyến máy đề xuất phải trải qua → 2 luồng tạo trip không nhất quán về FSM entry point.
 
 ### 6.3. REST endpoint hỗ trợ form tạo trip (Wizard) — `TripRestController` (`/api/admin/trips`)
 - `GET /available-resources?departure=...&arrival=...` (ISO LocalDateTime): trả JSON `{buses: [...], drivers: [...], assistants: [...]}` gồm các xe/tài xế/phụ xe **thực sự rảnh** trong khung giờ, dùng cho JS phía form tạo trip lọc động (khắc phục một phần vấn đề "hiển thị toàn bộ DB" từng được ghi nhận ở review trước). Validate `arrival` phải sau `departure`.
@@ -190,7 +190,7 @@ Không có chức năng sửa/xóa/list user nào khác trong code.
 5. Check trùng lặp nhân sự: coDriver không được trùng driver chính, không trùng nhau, assistant không được trùng driver chính hoặc trùng coDriver nào.
 6. Với mỗi người (driver chính, từng coDriver, assistant): check `isLicenseValid(ngày khởi hành)` — bằng lái phải còn hiệu lực VÀO NGÀY KHỞI HÀNH, không phải hôm nay (áp cho CẢ driver chính, từng coDriver VÀ phụ xe — phụ xe cũng là Driver nên cũng bắt buộc còn bằng), check không bận trong cửa sổ `[departure - 30p, arrival + 30p]` qua `isDriverBusyInWindow()` (gồm cả vai trò driver chính, coDriver, assistant ở các trip khác có status `PENDING_APPROVAL/ACTIVE/DEPARTED`).
 7. Với driver chính và mỗi coDriver: tính `effectiveHours = min(durationHours / assignedDriversCount, 8.0)`, cộng với giờ đã lái trong ngày (`getDrivingHoursForDate`) — nếu tổng > 8.0 → throw.
-   - **Lưu ý nghiệp vụ đã biết:** assistant (phụ xe) **không** bị áp ràng buộc giờ lái 8h/ngày trong `validateStaffForTrip` (đúng vì phụ xe không trực tiếp lái) nhưng **không nhất quán** với `findBestAvailableDriver()` (AI auto-assign) — hàm AI áp dụng cùng filter giờ-lái cho cả vai trò driver và assistant, có thể loại nhầm một tài xế đủ điều kiện làm phụ xe.
+   - **Lưu ý nghiệp vụ đã biết:** assistant (phụ xe) **không** bị áp ràng buộc giờ lái 8h/ngày trong `validateStaffForTrip` (đúng vì phụ xe không trực tiếp lái) nhưng **không nhất quán** với `findBestAvailableDriver()` (máy tự phân công) — hàm này áp dụng cùng filter giờ-lái cho cả vai trò driver và assistant, có thể loại nhầm một tài xế đủ điều kiện làm phụ xe.
 
 ### 6.8. Ngày nghỉ trong tháng — LD-13 (2026-12-25, lỗi #49)
 
@@ -220,7 +220,7 @@ Không có chức năng sửa/xóa/list user nào khác trong code.
 
 ### 7.3. `hasAlreadySuggested(originalTrip)`
 - Chặn tạo trùng nếu original trip đã có extra trip ở status `PENDING_APPROVAL`, `ACTIVE`, `DEPARTED`, hoặc `COMPLETED`.
-- `CANCELLED` **không** nằm trong blocking list → cho phép AI đề xuất lại nếu extra trip cũ bị hủy (xe hỏng, tài xế ốm, v.v.).
+- `CANCELLED` **không** nằm trong blocking list → cho phép máy đề xuất lại nếu extra trip cũ bị hủy (xe hỏng, tài xế ốm, v.v.).
 
 ### 7.4. `createExtraTrip(trip)`
 - Departure mới = departure gốc + 30 phút.
@@ -236,7 +236,7 @@ Không có chức năng sửa/xóa/list user nào khác trong code.
 - `LoopChooser` (package-private): `choose`, `gate`, `candidate`, `homeStations` — tách nguyên từ `RecommendationService`, nay màn Đề xuất, job đêm và job 10 giây dùng chung. Không có luật riêng: xe, tài xế vẫn do `TripService.selectLoop` / `selectBestAvailable…` chọn.
 - `Trip.isScanLoop()`, `Trip.getLoopLabel()`: "vòng theo vé bán #id" hoặc "vòng dự báo #id".
 
-### 7.5. `autoAssignResources(trip, ctx)` — Thuật toán AI trung tâm
+### 7.5. `autoAssignResources(trip, ctx)` — Thuật toán phân công trung tâm
 *(Tham số `ctx` thêm ở CT6, 2026-11-19: `null` thì mọi phép kiểm hỏi DB; job 10 giây truyền `null` tới LD-12, từ đó truyền context của lượt quét; lịch thường lệ (§20) truyền context lập lịch, qua `TripService.assignRegularTrip`.)*
 1. Tính `tripDurationHours`.
 2. `findBestAvailableBus()` — fail nếu null.
@@ -247,7 +247,7 @@ Không có chức năng sửa/xóa/list user nào khác trong code.
 7. Trả `AutoAssignResult.success(bus, driver, assistant, coDrivers)` hoặc `.failure(reason)`.
 
 ### 7.6. `findBestAvailableBus(trip, departure, arrival)`
-- Lấy candidate: mọi xe `READY`; xếp **xe đúng `route.suitableBusType` trước**, rồi theo `kmSinceLastMaintenance` — comparator `preferredTypeThenLeastWorn()`, dùng chung với dropdown Duyệt/Sửa. Hết xe đúng loại thì chọn xe loại khác, không trả null. *(Chủ dự án chốt 2026-09-24, mục #26. Câu dưới đây là trạng thái trước đó, giữ để thấy lịch sử:)* ~~nếu route có `suitableBusType` thì lọc theo đúng loại + `READY`; ngược lại lấy tất cả `READY`.~~ *(Ghi chú cũ, hết hiệu lực từ 2026-09-24 — Cố ý giữ sau Group C(a), 2026-09-23: loại xe là **gợi ý** — validator không kiểm, dropdown Duyệt/Sửa/Tạo mời mọi loại và xếp đúng loại lên đầu — nhưng đường AI không có người xem lại lựa chọn lúc chọn nên áp gợi ý như bộ lọc; mời hẹp hơn validator là được phép.)*
+- Lấy candidate: mọi xe `READY`; xếp **xe đúng `route.suitableBusType` trước**, rồi theo `kmSinceLastMaintenance` — comparator `preferredTypeThenLeastWorn()`, dùng chung với dropdown Duyệt/Sửa. Hết xe đúng loại thì chọn xe loại khác, không trả null. *(Chủ dự án chốt 2026-09-24, mục #26. Câu dưới đây là trạng thái trước đó, giữ để thấy lịch sử:)* ~~nếu route có `suitableBusType` thì lọc theo đúng loại + `READY`; ngược lại lấy tất cả `READY`.~~ *(Ghi chú cũ, hết hiệu lực từ 2026-09-24 — Cố ý giữ sau Group C(a), 2026-09-23: loại xe là **gợi ý** — validator không kiểm, dropdown Duyệt/Sửa/Tạo mời mọi loại và xếp đúng loại lên đầu — nhưng đường tự động không có người xem lại lựa chọn lúc chọn nên áp gợi ý như bộ lọc; mời hẹp hơn validator là được phép.)*
 - Cửa sổ bận mở rộng `±BUS_PREP_BUFFER_HOURS (1h)`.
 - Lọc cứng: xe **không** bận trong cửa sổ, **chưa** `needsMaintenance()`, và **sau chuyến này vẫn chưa** `isNearMaintenance(quãng đường)`; trong số còn lại chọn theo `preferredTypeThenLeastWorn` (đúng loại trước, rồi `kmSinceLastMaintenance` nhỏ nhất). **Từ CT7d (2026-11-23)** hai bộ lọc bảo trì và thứ tự thay bằng luật bảo trì của máy (mục "BẢO TRÌ TRONG LỊCH" cuối `TripService`): không chạm ngày bảo trì dự kiến (R1); km = km tính từ lần bảo trì (0 sau ngày dự kiến, R2) + km mọi chuyến chưa xong của xe cùng phía ngày đó (R3, `kmTowardMaintenance`; context → `ctx.committedKm`, `ctx == null` → `TripRepository.sumCommittedKmOfBus`) + quãng đường chuyến + **quãng về** nếu chuyến kết thúc xa bến nhà (R4, `homewardKm`), phải dưới 90%; thứ tự đúng loại trước rồi km đó ít nhất (R5, `machineOrder`). Áp cho job 10 giây, màn Đề xuất và lịch thường lệ.
 - **Vị trí (QĐ-23, CT5b, 2026-11-17), lọc cứng:** xe phải **vừa chuỗi** (`busFits` → `LocationRule.fits`, `TripService.java:327`): lúc khởi hành nó đứng ở bến đi của tuyến (bến cuối của chuyến gần nhất chưa huỷ, hoặc bến nhà), và chuyến kế tiếp đã nhận của nó, nếu có, xuất phát từ bến đến. Áp ở cả bản hỏi DB lẫn bản `AvailabilityContext` (màn Đề xuất); context nạp sẵn lượt gần nhất **trước** và lượt sớm nhất **sau** khoảng đã nạp cho từng xe. Tuyến chưa có bến thì không lọc.
@@ -278,21 +278,21 @@ Không có chức năng sửa/xóa/list user nào khác trong code.
 ## 8. Module: Phê duyệt chuyến tăng cường (Admin Approval Flow) — `AdminTripController` (`/admin/trips`)
 
 ### 8.1. Danh sách chờ duyệt
-- `GET /pending`: liệt kê trip `PENDING_APPROVAL` (qua `tripService.getPendingTrips()`), tính số lượng đã được AI auto-assign đầy đủ (`bus != null && driver != null`) vs cần xử lý thủ công.
+- `GET /pending`: liệt kê trip `PENDING_APPROVAL` (qua `tripService.getPendingTrips()`), tính số lượng đã được máy phân công đầy đủ (`bus != null && driver != null`) vs cần xử lý thủ công.
 
 ### 8.2. Xem chi tiết / chọn mode duyệt
 - `GET /approve/{id}`: load trip, xác định `isAutoAssigned` (bus & driver đều có). Nếu **chưa** auto-assigned → load `availableBuses`/`availableDrivers` (đã lọc rảnh, hợp lệ) để Admin chọn thủ công.
 
-### 8.3. Xác nhận 1-click (AI đã gán đầy đủ)
+### 8.3. Xác nhận 1-click (máy đã gán đầy đủ)
 - `POST /confirm` (`tripId`) → `tripService.confirmAutoAssignedTrip(tripId)`:
   - Throw nếu thiếu `bus` hoặc thiếu `driver`.
-  - Re-validate toàn bộ (`validateBusForTrip`, `validateStaffForTrip`) — đảm bảo tình trạng vẫn hợp lệ tại thời điểm duyệt (có thể đã thay đổi từ lúc AI gán tới lúc Admin click).
+  - Re-validate toàn bộ (`validateBusForTrip`, `validateStaffForTrip`) — đảm bảo tình trạng vẫn hợp lệ tại thời điểm duyệt (có thể đã thay đổi từ lúc máy gán tới lúc Admin click).
   - `changeStatusToActive()` + save.
 
-### 8.4. Phê duyệt thủ công (AI không tự gán được)
+### 8.4. Phê duyệt thủ công (máy không tự gán được)
 - `POST /approve` (`tripId, busId, driverId, assistantId?, coDriverIds?`) → `tripService.approveTrip(...)`:
   - Resolve bus/driver/assistant/coDrivers theo ID Admin chọn.
-  - **Đặt `totalSeats` = sức chứa xe được chọn** (mục #26, 2026-09-24 — cùng luật với AI; số ghế đang lưu chỉ là chỗ trống chép từ chuyến gốc). Xe chưa gán loại: giữ số cũ. Xe nhỏ hơn số vé đã bán: từ chối.
+  - **Đặt `totalSeats` = sức chứa xe được chọn** (mục #26, 2026-09-24 — cùng luật với đường tự động; số ghế đang lưu chỉ là chỗ trống chép từ chuyến gốc). Xe chưa gán loại: giữ số cũ. Xe nhỏ hơn số vé đã bán: từ chối.
   - `validateBusForTrip` + `validateStaffForTrip`.
   - `changeStatusToActive()` + save.
   - Bắt riêng `IllegalArgumentException` (lỗi vi phạm ràng buộc nghiệp vụ, hiển thị rõ cho Admin) và `Exception` chung.
@@ -326,7 +326,7 @@ Hai hàm `...Assistants...` áp **ba** điều kiện đầu trừ trần 8h —
 
 - **`TripRepository`**: nhiều query JOIN FETCH tránh N+1 (`findForTripList`, `findByStatusWithDetails`, `findByIdWithDetails`; `findAllWithDetails` đã xoá 2026-10-21 — QĐ-12); các query kiểm tra trùng lịch theo từng vai trò riêng (`existsOverlappingTripForDriver`, `existsOverlappingTripForAssistant`, `existsOverlappingTripForBus`); `findTripsForDriverOnDate` dùng để tính giờ lái/ngày; `existsByOriginalTripAndStatusIn` cho `hasAlreadySuggested`; `existsByBusId`/`existsByBusIdAndStatusIn` cho ràng buộc xóa/sửa bus.
 - **Dead code đã ghi nhận:** `countBusyTripsAnyRole` và `findAllTripsByDriverOnDate` là một cặp query khác (dùng `Long driverId` thay vì `Driver` entity) **được định nghĩa nhưng không được gọi ở đâu trong TripService** — trùng lặp logic với cặp `existsOverlappingTripForDriver`/`findTripsForDriverOnDate` đang dùng thật.
-- **`BusRepository`**: `findByStatus`, `findAllWithBusType` (JOIN FETCH busType). *(`findByStatusAndBusType` đã xoá 2026-09-24 — nơi gọi cuối cùng là bộ lọc cứng của AI, mục #26.)*
+- **`BusRepository`**: `findByStatus`, `findAllWithBusType` (JOIN FETCH busType). *(`findByStatusAndBusType` đã xoá 2026-09-24 — nơi gọi cuối cùng là bộ lọc cứng của máy, mục #26.)*
 - **`DriverRepository`**: `findAllWithUser` (JOIN FETCH user).
 - **`RouteStationRepository`**: `findByRouteIdOrderByStopOrderAsc`.
 - **`StationRepository`**: `findByStationNameContainingIgnoreCase`.
@@ -362,7 +362,7 @@ Hai hàm `...Assistants...` áp **ba** điều kiện đầu trừ trần 8h —
 | `admin/pending-trips.html` | Danh sách trip chờ duyệt, phân loại auto-assigned vs cần thủ công |
 | `admin/approve-form.html` | Form duyệt trip (2 mode: auto-confirm 1-click hoặc chọn thủ công) |
 | `admin/suggestions.html` | Tồn tại trong templates nhưng **không controller nào trả về nó** (grep `"suggestions"` trong `src/main/java` không có kết quả, kiểm 2026-10-23) — template chết |
-| `admin/dashboard-analytics.html` | Dashboard & Analytics (xem mục 14): dải KPI vận hành cố định + 6 tab Strategic Analytics (Fleet/Trips/Routes/Drivers/Demand/AI), 6 chart Chart.js; tab "Nhu cầu" (trước là "Lấp đầy", LD-8) có số chuyến đã bán quá 90% ghế và lối vào Dự báo, Đề xuất tăng cường, What-if |
+| `admin/dashboard-analytics.html` | Dashboard & Analytics (xem mục 14): dải KPI vận hành cố định + 6 tab Strategic Analytics (Fleet/Trips/Routes/Drivers/Demand/Chuyến tăng cường), 6 chart Chart.js; tab "Nhu cầu" (trước là "Lấp đầy", LD-8) có số chuyến đã bán quá 90% ghế và lối vào Dự báo, Đề xuất tăng cường, What-if |
 | `admin/driver-recommendation.html` | Đề xuất tài xế (mục 15) |
 | `admin/demand-forecast.html` | Dự báo nhu cầu (mục 16): bảng 45 ngày xem từng tuần, biểu đồ 90 ngày, hệ số lễ, tự chấm điểm (Chart.js) |
 | `admin/vehicle-replacement.html` | Đề xuất thay xe (mục 17) |
@@ -381,8 +381,8 @@ Hai hàm `...Assistants...` áp **ba** điều kiện đầu trừ trần 8h —
 
 1. ~~**2 luồng tạo Bus song song:** `AdminBusController`→`BusService` (có validate) vs `AdminController`→`AdminService` (không validate gì).~~ — **SAI, và chưa bao giờ đúng.** Đã kiểm 2026-09-22: `AdminController` chỉ có 3 mapping (`GET /dashboard`, `GET /users/new`, `POST /users/save`) và `AdminService` chỉ có `createNewUser()` + `requireUsernameAvailable()` — không một dòng nào về `Bus`. Mọi lối ghi `buses`: `BusService:73/147/210` (giao diện), `DataInitializer:311` + `HistoricalDataBackfill:635` (seeder), `TripService:660/672` (FSM đồng bộ `BusStatus`). `AdminController` **có** inject `BusRepository` nhưng chỉ để `count()` cho thẻ dashboard (`:35`) — đó là Warn #4 (controller inject repository), **không phải** một luồng tạo xe thứ hai.
    *(§3 của chính file này đã đính chính đúng câu đó ngày 2026-08-05 khi rà lối ghi cho bản sửa #16 — nhưng bản sao thứ hai ở đây bị bỏ sót, nên hai mục của cùng một file nói ngược nhau suốt 48 ngày. Đã sửa 2026-09-22.)*
-2. **Tạo trip thủ công luôn ACTIVE ngay**, bỏ qua `PENDING_APPROVAL`, không nhất quán với flow AI-suggested trip. — **ĐÚNG, CÒN MỞ** (kiểm 2026-09-22: `AdminTripManagementController:177` set `TripStatus.ACTIVE` trước khi gọi `createManualTrip()`). Đây là Warn #2 trong `project_report.md`, đang chờ một quyết định của chủ dự án.
-3. ~~**Ràng buộc giờ lái áp dụng sai cho vai trò Assistant** trong `findBestAvailableDriver()` (AI auto-assign) — phụ xe không lái nhưng vẫn bị tính giờ lái như tài xế khi đang được xét chọn.~~ — **ĐÃ SỬA ở `a06b73a` (2026-07-14), trước khi mục này vào repo.** `findBestAvailableDriver()` nhận `boolean isAssistantRole` (`TripService:443/455`) và bộ lọc trần 8h bị bỏ qua cho vai trò phụ xe: `.filter(d -> isAssistantRole || getDrivingHoursForDate(...) + effectiveHours <= 8.0)` (`:478`); `autoAssignResources()` truyền `true` đúng một lần, cho phụ xe (`:271-272`). Luật này khớp `validateStaffForTrip()` — nơi cũng không áp trần giờ cho phụ xe — nên toàn hệ thống chỉ có một định nghĩa.
+2. **Tạo trip thủ công luôn ACTIVE ngay**, bỏ qua `PENDING_APPROVAL`, không nhất quán với flow chuyến máy đề xuất. — **ĐÚNG, CÒN MỞ** (kiểm 2026-09-22: `AdminTripManagementController:177` set `TripStatus.ACTIVE` trước khi gọi `createManualTrip()`). Đây là Warn #2 trong `project_report.md`, đang chờ một quyết định của chủ dự án.
+3. ~~**Ràng buộc giờ lái áp dụng sai cho vai trò Assistant** trong `findBestAvailableDriver()` (máy tự phân công) — phụ xe không lái nhưng vẫn bị tính giờ lái như tài xế khi đang được xét chọn.~~ — **ĐÃ SỬA ở `a06b73a` (2026-07-14), trước khi mục này vào repo.** `findBestAvailableDriver()` nhận `boolean isAssistantRole` (`TripService:443/455`) và bộ lọc trần 8h bị bỏ qua cho vai trò phụ xe: `.filter(d -> isAssistantRole || getDrivingHoursForDate(...) + effectiveHours <= 8.0)` (`:478`); `autoAssignResources()` truyền `true` đúng một lần, cho phụ xe (`:271-272`). Luật này khớp `validateStaffForTrip()` — nơi cũng không áp trần giờ cho phụ xe — nên toàn hệ thống chỉ có một định nghĩa.
    *(`project_report.md` 🟣 #1 đã ghi "✅ ĐÃ FIX" cho đúng bản sửa này. Hai register nói ngược nhau từ ngày đầu; đã đồng bộ 2026-09-22.)*
 4. ~~**`Route.getSuitableBusType()`** docstring nói có "AI logic" theo khoảng cách nhưng thực tế chỉ trả field, luôn trả `null` nếu Admin chưa gán tay.~~ — **ĐÃ SỬA 2026-09-23 cùng Group C(a):** lời hứa đã xoá, javadoc nay nói đúng — trả loại xe **gợi ý** Admin chọn, `null` = không quy định; thân hàm rút về `return this.suitableBusType`. Không cài luật gợi ý theo quãng đường. *(Trước đó:)* **ĐÚNG, CÒN MỞ** (kiểm 2026-09-22: `Route.java:53-66` — javadoc ghi *"hệ thống tự gợi ý dựa trên quãng đường"*, thân hàm `return null`). Chính là loại "câu tài liệu hứa một hành vi code không có" mà THESIS_ROADMAP §9 xếp là lỗi đắt nhất của project; ở đây nó nằm trong javadoc chứ không trong docs. Sửa là **xóa lời hứa trong javadoc**, không phải cài thêm luật gợi ý loại xe (luật đó chưa ai duyệt — xem mục ruling "loại xe ↔ `suitableBusType`" trong `current_bugs_found.md`).
 5. ~~**`BusType` từng có field `suitableBusType` trùng lặp với `Route`** (… cần verify lại trong source thật).~~ — **ĐÃ VERIFY 2026-09-22: đã dọn sạch.** `BusType` chỉ còn 3 field: `id`, `typeName`, `capacity` (`BusType.java:18/21/24`); `suitableBusType` chỉ tồn tại ở `Route.java:51` (đúng chỗ của nó — loại xe phù hợp là thuộc tính của TUYẾN, không phải của loại xe). Mục này vốn là một câu hỏi tự đặt ra cho lần rà sau; nay đã có câu trả lời nên không còn là điểm cần lưu ý.
@@ -404,11 +404,11 @@ Hai hàm `...Assistants...` áp **ba** điều kiện đầu trừ trần 8h —
 - CRUD Bus, Station, User (tối giản), Trip.
 - FSM whitelist cho Trip.status, đồng bộ BusStatus theo lifecycle.
 - Validate ràng buộc: giờ lái 8h/ngày, nghỉ giữa chuyến 30 phút, bằng lái còn hạn, xe không bận/không bảo trì, bus prep buffer 1h, yêu cầu phụ xe cho chuyến >8h, yêu cầu nhiều tài xế cho chuyến >8h.
-- AI auto-assign tài nguyên (bus + driver + coDrivers + assistant) cho chuyến tăng cường.
+- Máy tự phân công tài nguyên (bus + driver + coDrivers + assistant) cho chuyến tăng cường.
 - Cơ chế phát hiện chuyến "hot" (occupancy >90%) với 3 cổng thời gian chống tạo trùng/tạo quá sớm/tạo theo spike ảo.
 - Soft-delete Trip với rule theo từng status.
 - REST API hỗ trợ form tạo trip lọc tài nguyên rảnh theo thời gian thực.
-- Dashboard & Analytics (đọc-only, xem mục 14): Operational KPIs (Pending Approvals, Upcoming Trips, Active Trips, Maintenance Alerts, AI Suggestions, Available Resources) + Strategic Analytics theo 6 tab (Fleet/Trips/Routes/Drivers/Demand/AI — tab Demand trước 2026-12-25 là Occupancy, LD-8), biểu đồ Chart.js. Không thêm entity/cột DB nào; không đổi business rule nào ngoài 1 method public wrapper tái sử dụng `TripService.getDrivingHoursForDate()`.
+- Dashboard & Analytics (đọc-only, xem mục 14): Operational KPIs (Pending Approvals, Upcoming Trips, Active Trips, Maintenance Alerts, chuyến tăng cường chờ duyệt, Available Resources) + Strategic Analytics theo 6 tab (Fleet/Trips/Routes/Drivers/Demand/Chuyến tăng cường — tab Demand trước 2026-12-25 là Occupancy, LD-8), biểu đồ Chart.js. Không thêm entity/cột DB nào; không đổi business rule nào ngoài 1 method public wrapper tái sử dụng `TripService.getDrivingHoursForDate()`.
 - **CRUD Tài xế** (Phase 1) — `DriverService`/`AdminDriverController`. Một form gộp tạo **cả `User` lẫn `Driver`** (role ép `ROLE_DRIVER`), vì `Driver` dùng `@MapsId` nên không thể tồn tại thiếu `User`. Guard: không cho vô hiệu hóa hoặc xóa tài xế đang còn chuyến chưa kết thúc. Hai trường `monthlyRestDays` và `totalDrivingHours24h` cố ý **không** đưa lên form: `monthlyRestDays` không được đọc ở bất kỳ đâu trong code (quy tắc "nghỉ đủ 2 ngày/tháng" của spec gốc cài ngày 2026-12-25, LD-13, đếm thẳng từ lịch chuyến — mục 6.8 — chứ không lưu), nên một ô nhập được sẽ ngụ ý một tác dụng không tồn tại; còn `totalDrivingHours24h` thì **có** tác dụng thật (`getDrivingHoursForDate()` cộng nó vào tổng giờ trong ngày) nhưng được ghi rõ trong `TripService` là dữ liệu mock seed, sau này sẽ do IoT/GPS bơm vào — nên cũng không phải trường cho Admin sửa.
 - **CRUD Tuyến đường** (Phase 1) — `RouteService`/`AdminRouteController`, có trình sửa nhiều điểm dừng động; `stopOrder` được đánh lại 1..n theo thứ tự gửi lên. Sửa điểm dừng là **xóa rồi dựng lại** chứ không update, vì PK của `RouteStation` là cặp `(routeId, stationId)` — đổi trạm nghĩa là đổi khóa chính. Chặn xóa tuyến đang có chuyến; chặn một tuyến đi qua cùng một trạm hai lần (giới hạn mô hình, không phải lựa chọn nghiệp vụ).
  *(2026-09-19, lỗi #21: `saveRoute()` — một upsert chọn nhánh theo `route.getId()` — được tách thành `createRoute(route, stationIds)` (từ chối entity đã có id, tripwire khuôn `saveBus()`) và `updateRoute(id, form, stationIds)` (nạp bản ghi theo id từ URL, chép `distanceKm`/`estimatedDuration`/`suitableBusType`, rồi xoá-dựng-lại lộ trình như trước). Merge nguyên object form không còn — nên cột form không gửi cũng không còn bị ghi đè thành NULL.)*
@@ -444,7 +444,7 @@ Hai hàm `...Assistants...` áp **ba** điều kiện đầu trừ trần 8h —
 
 ## 14. Module: Dashboard & Analytics (đọc-only reporting) — `DashboardController` (`/admin/analytics`)
 
-Bổ sung sau khi hệ thống AI Scheduling đã ổn định. Toàn bộ module này **chỉ đọc dữ liệu hiện có** — không thêm entity, không thêm cột DB, không thay đổi business rule nào trong `TripService`/FSM (ngoại trừ 1 method public wrapper thuần tái sử dụng, xem mục 14.4).
+Bổ sung sau khi phần tự động lập chuyến đã ổn định. Toàn bộ module này **chỉ đọc dữ liệu hiện có** — không thêm entity, không thêm cột DB, không thay đổi business rule nào trong `TripService`/FSM (ngoại trừ 1 method public wrapper thuần tái sử dụng, xem mục 14.4).
 
 ### 14.1. Cấu trúc
 - **Controller:** `DashboardController` (`/admin/analytics`) — duy nhất 1 `GET`, gọi `dashboardService.getOverview()`, render `admin/dashboard-analytics.html`. Tách riêng khỏi `AdminController` (vốn chỉ là trang chủ/shortcut đơn giản), theo đúng quy ước 1 controller/1 mối quan tâm đã có trong package `controller.admin`.
@@ -452,15 +452,15 @@ Bổ sung sau khi hệ thống AI Scheduling đã ổn định. Toàn bộ modul
 - **DTO package mới:** `giang.com.BusManagement.dto` (14 class) — `DashboardOverviewDto` là view-model gốc, gồm `OperationalKpisDto` (dải KPI cố định) và `StrategicAnalyticsDto` (nội dung 6 tab: `FleetStatsDto`, `TripStatsDto`, `RouteStatsDto`, `DriverStatsDto`, `AiStatsDto`, và số `hotTripsCount`; `OccupancyStatsDto` đã xoá ở LD-8), cộng các DTO phụ trợ (`TripPreviewDto`, `BusAlertDto`, `RoutePerformanceDto`, `DriverWorkloadDto`, `ChartSeriesDto` dùng chung cho mọi chart).
 
 ### 14.2. Operational KPIs (luôn hiển thị, không nằm trong tab)
-- **Pending Approvals** (tổng + số AI đã auto-assign vs cần thủ công) — tái sử dụng `TripService.getPendingTrips()`.
+- **Pending Approvals** (tổng + số máy đã phân công vs cần thủ công) — tái sử dụng `TripService.getPendingTrips()`.
 - **Upcoming Trips** (48h tới, status ACTIVE) — tái sử dụng `TripRepository.findByDepartureTimeBetweenAndStatus()` (đã tồn tại sẵn trong repo nhưng trước đó chưa nơi nào gọi tới).
 - **Active Trips** — tái sử dụng `TripRepository.countByStatus()`.
 - **Maintenance Alerts** (quá hạn / sắp đến hạn) — dùng lại `Bus.needsMaintenance()`/`Bus.isNearMaintenance(0)` nguyên vẹn, không tính lại ngưỡng bảo trì ở tầng khác.
-- **AI Suggestions Pending** — lấy bucket `PENDING_APPROVAL` từ `countAiSuggestionsByStatus()`. Truy vấn này (dùng chung với tab AI) chỉ đếm chuyến tăng cường có `createdAt < departureTime`: đề xuất thật, không tính lịch sử mô phỏng (lỗi #45, 2026-12-23).
+- **Chuyến tăng cường chờ duyệt** — lấy bucket `PENDING_APPROVAL` từ `countAiSuggestionsByStatus()`. Truy vấn này (dùng chung với tab Chuyến tăng cường) chỉ đếm chuyến tăng cường có `createdAt < departureTime`: đề xuất thật, không tính lịch sử mô phỏng (lỗi #45, 2026-12-23).
 - **Available Resources** — số xe `READY` + số tài xế `isActive`.
 
 ### 14.3. Strategic Analytics (6 tab Bootstrap)
-Fleet, Trips, Routes, Drivers, Nhu cầu (trước LD-8 là Occupancy), AI Recommendation — mỗi tab có card số liệu + bảng + 1 chart Chart.js (Bar hoặc Doughnut, load qua CDN), riêng tab Nhu cầu không có chart, dữ liệu lấy từ các query repository mới thêm (mục 10) hoặc tổng hợp trong `DashboardService` (không tính toán business rule mới, chỉ nhóm/đếm số liệu đã có).
+Fleet, Trips, Routes, Drivers, Nhu cầu (trước LD-8 là Occupancy), Chuyến tăng cường — mỗi tab có card số liệu + bảng + 1 chart Chart.js (Bar hoặc Doughnut, load qua CDN), riêng tab Nhu cầu không có chart, dữ liệu lấy từ các query repository mới thêm (mục 10) hoặc tổng hợp trong `DashboardService` (không tính toán business rule mới, chỉ nhóm/đếm số liệu đã có).
 
 **Ngưỡng dùng lại nguyên vẹn từ `TripService`, không định nghĩa lại:**
 - "Hot trip" = `occupancyRate > 0.90`, đúng ngưỡng `Trip.needsReinforcement()`.
@@ -472,12 +472,12 @@ Bootstrap tabs dùng `data-bs-toggle="tab"` thuần client-side (không gọi l�
 
 ### 14.4. Thay đổi kỹ thuật nhỏ để hỗ trợ Dashboard
 - `TripService`: thêm 1 method `public double getDrivingHoursForDate(Driver driver, LocalDateTime date)` — thuần delegate sang method `private` đã có sẵn (`excludeTripId = null`), không đổi logic nghiệp vụ nào của method gốc.
-- Không có thay đổi nào khác trong `TripService`, `BusService`, `StationService`, FSM, hay AI scheduler.
+- Không có thay đổi nào khác trong `TripService`, `BusService`, `StationService`, FSM, hay job quét chuyến.
 - 1 shortcut link mới trong `admin/dashboard.html` trỏ tới `/admin/analytics`, không đổi 6 shortcut cũ.
 
 ### 14.5. Giới hạn có chủ đích (đã thống nhất với người dùng khi thiết kế, không phải thiếu sót)
 - **Không có "Recent Activity" feed:** việc thêm cột mới chỉ để phục vụ Dashboard đã bị từ chối có chủ đích khi thiết kế, và quyết định đó vẫn giữ nguyên. *(Lý do ghi ban đầu — "không có cột `createdAt`/`updatedAt` nào" — nay đã lỗi thời: `Trip.createdAt` có từ Phase 0 và `Incident.reportedAt` có từ Phase 2. Nhưng chỉ hai cột đó thì vẫn không đủ phủ cho một feed hoạt động chung, và không entity nào có `updatedAt`.)* Nếu sau này cần lịch sử hoạt động thật, nên thiết kế Audit Log riêng, không sửa từng entity hiện có.
-- **Tỉ lệ xe có chuyến hôm nay / AI outcome breakdown chỉ là số của hiện tại**, không phải xu hướng lịch sử. *(Từ lỗi #54, 2026-12-26, tỉ lệ xe đếm xe có chuyến hôm nay — `TripRepository.countBusesWithTripBetween` — thay cho xe mang cờ `TRAVELING` lúc mở trang.)*
+- **Tỉ lệ xe có chuyến hôm nay / kết quả chuyến tăng cường chỉ là số của hiện tại**, không phải xu hướng lịch sử. *(Từ lỗi #54, 2026-12-26, tỉ lệ xe đếm xe có chuyến hôm nay — `TripRepository.countBusesWithTripBetween` — thay cho xe mang cờ `TRAVELING` lúc mở trang.)*
 - **Không có entity Ticket/Assistant/MaintenanceRecord riêng** — Dashboard suy ra toàn bộ số liệu liên quan từ field có sẵn trên `Trip`/`Bus`/`Driver` (assistant vẫn là `Driver` qua FK `Trip.assistant`, không phải entity riêng).
 
 ---
@@ -522,7 +522,7 @@ Sắp xếp **tăng dần** theo số giờ đã phân công (rảnh nhất lên
 
 ## 16. Module: Dự báo nhu cầu (Demand Forecast) — `ForecastController` (`/admin/analytics/forecast`)
 
-Thành phần **AI Prediction**, và là module **duy nhất có tính dự đoán** trong hệ thống — mọi module khác đều báo cáo chuyện đã xảy ra. Chỉ đọc. Viết lại ở GĐ5 của đợt thiết kế lại dự báo (2026-10-22, QĐ-16 trong `forecast_decisions.md`); mô hình cũ (tỉ lệ lấp đầy, hồi quy tuyến tính) không còn trong code.
+Thành phần **dự báo thống kê**, và là module **duy nhất có tính dự đoán** trong hệ thống — mọi module khác đều báo cáo chuyện đã xảy ra. Chỉ đọc. Viết lại ở GĐ5 của đợt thiết kế lại dự báo (2026-10-22, QĐ-16 trong `forecast_decisions.md`); mô hình cũ (tỉ lệ lấp đầy, hồi quy tuyến tính) không còn trong code.
 
 ### 16.1. Cấu trúc
 - **Controller:** `ForecastController` — 1 `GET`, không tham số, gọi `buildForecastPage()`. Chỉ inject Service. Từ CT7 (route pairs) inject thêm `PairPlanService` để đưa bảng 45 ngày **gom theo cặp tuyến** vào Model (`pairGroups`: hai chiều liền nhau, chiều rời bến nhà trước; cặp có đỉnh cao nhất lên trước; tuyến không có cặp ở cuối). Chỉ đổi thứ tự hiển thị.
@@ -708,7 +708,7 @@ Tái dùng `findBestAvailableDriver` cho từng thẻ khiến trang mất ~18,7s
 ### 18.8. Giới hạn có chủ đích
 - ~~**Lịch chạy thường lệ của những ngày tới chưa có trong DB** (dữ liệu mô phỏng dừng ở ngày cuối có dữ liệu), nên xe và tài xế của chuyến chính không bị trừ: một thẻ có thể chọn đúng chiếc xe sẽ chạy chuyến chính. Có từ Phase 7, GĐ6 giữ nguyên.~~ **Từ CT6 (2026-11-19)** lịch thường lệ được tạo ở `/admin/timetable` (§20); context của màn này nạp chuyến chính như mọi chuyến khác, nên xe và kíp của chúng là bận (DB thật: 18 thẻ đủ điều kiện / 7 thiếu → 17 / 8). Ngày nào chưa bấm "Tạo lịch" thì vẫn như cũ. Từ CT7 số ghế của chuyến chính cũng được trừ (mục 18.5).
 - ~~**Lịch phủ cả tuần thì hết tài xế cho chuyến thêm** (CM-24, mở):~~ **Đã sửa ở CT7c (2026-11-23):** chọn cả vòng một lần (mục 18.4b). Ghi chép cũ: trên bản sao DB thật sau "Tạo lịch" 27/11–03/12 chỉ còn 1/25 thẻ đủ điều kiện, cả bản trước CT7. Lịch gán phụ xe cho mọi chuyến, và luật vị trí hai phía xét riêng chuyến thêm, nên người rảnh ở Miền Đông mà chuyến kế tiếp lại đi từ Miền Đông bị loại — dù lượt về của vòng sẽ đưa họ về kịp. Đề xuất "chọn cả vòng một lần", chưa làm.
-- Chờ ở bến xa chưa tốn đồng nào (chưa có tham số tiền chờ — CM-8, CT9).
+- ~~Chờ ở bến xa chưa tốn đồng nào.~~ Từ CT9 (2026-11-25) vòng giữ xe có tiền chờ = (lương chờ × số tài xế + phí xe nằm bến) × giờ chờ thêm ÷ 24 (CM-8). Vòng tăng cường không có phụ xe (QĐ-24) nên không có lương phụ xe.
 - **Chậm theo số thẻ:** mỗi thẻ chọn xe, chọn tài xế và qua cổng SQL (~0,1 giây mỗi thẻ). Đo ngày 2026-10-23: 4,9–6,0 giây với 41 thẻ; tuần Tết số thẻ có thể gấp đôi.
 - Luật "sắp tới hạn bảo dưỡng" xét km của **từng chuyến riêng lẻ**, không cộng dồn các chuyến giữ chỗ của cùng một xe — giống hệt khi Admin tự xếp nhiều chuyến tương lai cho một xe.
 - MVP một tài xế chính: mọi tuyến dự báo được đều ≤ 8 giờ; chuyến dài cần tài xế phụ / phụ xe nằm ngoài bước này.

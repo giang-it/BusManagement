@@ -158,7 +158,7 @@ service (<code>requireUsernameAvailable</code>).</p>
 <p><strong>Vấn đề thật của nhà xe.</strong> Mỗi chuyến cần ít nhất một tài xế, và hệ thống chỉ được giao chuyến cho
 người <strong>đang làm việc</strong> và <strong>còn bằng lái vào ngày khởi hành</strong>. Màn Quản lý tài xế là nơi giữ hai
 thông tin đó cho đúng: số bằng, hạn bằng, kinh nghiệm, và công tắc &quot;Đang hoạt động&quot;. Mọi chức năng
-xếp người — form tạo chuyến, duyệt chuyến AI, gợi ý tài xế, bảng điều hành — đều đọc từ đây.</p>
+xếp người — form tạo chuyến, duyệt chuyến máy đề xuất, gợi ý tài xế, bảng điều hành — đều đọc từ đây.</p>
 <p>Không có màn này thì tài xế chỉ có nhờ dữ liệu seed (roadmap §5 Phase 1: <em>&quot;Driver CRUD does not
 currently exist — only seeded via <code>DataInitializer</code>&quot;</em>), không ai sửa được hạn bằng lái khi tài xế
 gia hạn, và không có cách cho một người nghỉ việc mà vẫn giữ lịch sử các chuyến họ đã lái.</p>
@@ -1614,7 +1614,7 @@ hề được băm; đúng ra là &quot;giữ nguyên mật khẩu cũ&quot;.</l
 <ul>
 <li><strong>Màn này ảnh hưởng tới:</strong><ul>
 <li>Validator và mọi đường xếp người (Bài 06–09): <code>isActive</code> và <code>isLicenseValid(ngày khởi hành)</code> ở
-<code>TripService.java:484-492</code> (AI chọn tài xế), <code>:1395-1403</code>, <code>:1419-1423</code>, <code>:1443-1450</code> (validator
+<code>TripService.java:484-492</code> (máy chọn tài xế), <code>:1395-1403</code>, <code>:1419-1423</code>, <code>:1443-1450</code> (validator
 tài xế chính / phụ / phụ xe), <code>:1620-1621</code>, <code>:1649-1650</code>, <code>:1721-1722</code>, <code>:1769-1770</code> (các dropdown).</li>
 <li>Giờ lái trong ngày: <code>totalDrivingHours24h</code> cộng vào khi xét <strong>hôm nay</strong> (<code>TripService.java:916-920</code>).</li>
 <li>Gợi ý tài xế (Bài 15): <code>DriverRecommendationService.java:85-93</code>.</li>

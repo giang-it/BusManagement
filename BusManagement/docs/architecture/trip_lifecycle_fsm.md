@@ -13,13 +13,13 @@ Every `Trip` holds a `TripStatus` field that progresses through a defined set of
 ## 2. States
 
 ### `PENDING_APPROVAL`
-- **Meaning:** Created by the AI scheduler, awaiting administrator review.
+- **Meaning:** Created by the machine (10-second job, nightly job or regular timetable), awaiting administrator review.
 - **When entered:** `createExtraTrip()` in the scheduled job, which since LD-12 (2026-12-25) also creates the companion leg of the round trip; and, since route pairs CT6 (2026-11-19), `RegularTimetableService.generate()` for a **regular** slot that no bus or crew standing at the start could be found for (CM-17) — such a trip is not an extra trip (`isExtraTrip = false`, no `originalTrip`) and carries no resources. Both are new rows, so neither is a transition.
-- **Side effects on entry:** None. Resources may be unassigned if AI could not allocate them.
+- **Side effects on entry:** None. Resources may be unassigned if the machine could not allocate them.
 
 ### `ACTIVE`
 - **Meaning:** Trip is live and open for ticket sales. `saleOpenedAt` is stamped once.
-- **When entered:** Manual trip creation (`createManualTrip` — also the door the regular timetable of CT6 saves its trips through, after the dry-run gates; the create form reaches it through `createTripFromForm`, which first refuses a departure that has already passed — defect #28, 2026-12-18), manual approval (`approveTrip`), or AI-confirm (`confirmAutoAssignedTrip`), and via `updateTripStatus`.
+- **When entered:** Manual trip creation (`createManualTrip` — also the door the regular timetable of CT6 saves its trips through, after the dry-run gates; the create form reaches it through `createTripFromForm`, which first refuses a departure that has already passed — defect #28, 2026-12-18), manual approval (`approveTrip`), or one-click confirm (`confirmAutoAssignedTrip`), and via `updateTripStatus`.
 - **Validation rules (on approval entry):** Full bus + staff validation runs before activating. See Section 8.
 - **Side effects on entry:** `saleOpenedAt = now()` if not already set.
 
@@ -113,7 +113,7 @@ Every `Trip` holds a `TripStatus` field that progresses through a defined set of
 
 ```mermaid
 stateDiagram-v2
-    [*] --> PENDING_APPROVAL : AI Scheduler (createExtraTrip)
+    [*] --> PENDING_APPROVAL : 10-second job (createExtraTrip)
     [*] --> ACTIVE : Admin creates manual trip
 
     PENDING_APPROVAL --> ACTIVE : Admin approves\n[validate bus + staff]
@@ -201,9 +201,9 @@ Because step 1 re-scans every `ACTIVE` trip on every 10-second tick, a trip that
 | `ACTIVE`                       | ✅ Yes                  |
 | `DEPARTED`                     | ✅ Yes                  |
 | `COMPLETED`                    | ✅ Yes                  |
-| `CANCELLED`                    | ❌ No — AI may re-suggest |
+| `CANCELLED`                    | ❌ No — may be suggested again |
 
-`CANCELLED` is deliberately left out of the blocking set. A cancelled extra trip means the earlier suggestion was rejected by the Admin or fell through (e.g. bus broke down, driver became unavailable) — the original capacity problem can still exist, so previously cancelled AI-suggested trips do not prevent future recommendations. The next scan is free to propose a fresh extra trip for the same original trip.
+`CANCELLED` is deliberately left out of the blocking set. A cancelled extra trip means the earlier suggestion was rejected by the Admin or fell through (e.g. bus broke down, driver became unavailable) — the original capacity problem can still exist, so previously cancelled suggested trips do not prevent future recommendations. The next scan is free to propose a fresh extra trip for the same original trip.
 
 ---
 

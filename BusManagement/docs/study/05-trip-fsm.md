@@ -12,7 +12,7 @@
 >
 > **Phạm vi.** Bài này **không có màn hình riêng**. Nó là một **bộ luật** sống trong `TripService`
 > (khoảng `TS:574-858`, cộng `:981-988`, `:1544-1548`, `:2022-2027`) mà bốn màn khác gọi vào: Bảng
-> điều hành (Bài 10), Danh sách / Sửa chuyến (Bài 07), Duyệt chuyến (Bài 09), và job AI (Bài 08). Ở
+> điều hành (Bài 10), Danh sách / Sửa chuyến (Bài 07), Duyệt chuyến (Bài 09), và job 10 giây (Bài 08). Ở
 > đây chỉ trace **phần FSM** của các màn đó; phần còn lại (validate, form, JS) thuộc bài của chúng.
 
 ---
@@ -31,7 +31,7 @@ nó. Kèm theo bảng luật là **tác dụng phụ** (*side effect* — "việ
 ô"): xe bắt đầu chạy thì đánh dấu xe `TRAVELING`; chuyến về bến thì trả xe về `READY` và **cộng số km
 của tuyến vào đồng hồ km (odometer) của xe**.
 
-Không có nó thì ai khổ? Người điều hành: xe đã về bến mà hệ thống vẫn coi là đang chạy, nên AI không
+Không có nó thì ai khổ? Người điều hành: xe đã về bến mà hệ thống vẫn coi là đang chạy, nên máy không
 xếp xe đó cho chuyến mới; đồng hồ km không tăng nên xe tới hạn bảo trì mà không ai biết.
 
 **Một kịch bản cụ thể** (số chuyến, biển số, km là minh hoạ). Sáng thứ Hai, chuyến #7 Hà Nội → Hải Phòng (120 km) đang bán vé. 6 giờ, chị
@@ -100,7 +100,7 @@ thái:
 
 ```mermaid
 stateDiagram-v2
-    [*] --> PENDING_APPROVAL : job AI tạo chuyến tăng cường
+    [*] --> PENDING_APPROVAL : job 10 giây tạo chuyến tăng cường
     [*] --> ACTIVE : Admin tạo chuyến thủ công
     PENDING_APPROVAL --> ACTIVE : Duyệt - validate xe và người, đóng dấu saleOpenedAt
     PENDING_APPROVAL --> CANCELLED : Từ chối
@@ -430,7 +430,7 @@ sequenceDiagram
 **Ranh giới transaction:** bước 1–4 là request GET (đọc). Bước 9–14 là **một** transaction; không có
 gì khác được ghi.
 
-**Hệ quả xa (Bài 08).** Nếu #8 là **chuyến tăng cường** AI tạo, `CANCELLED` không nằm trong tập "đã
+**Hệ quả xa (Bài 08).** Nếu #8 là **chuyến tăng cường** máy tạo, `CANCELLED` không nằm trong tập "đã
 đề xuất rồi" của `hasAlreadySuggested()` (`TS:1828-1835`; `trip_lifecycle_fsm.md` §6.1), nên lần quét
 10 giây kế tiếp có thể đề xuất một chuyến tăng cường mới cho cùng chuyến gốc — có chủ đích.
 
@@ -653,7 +653,7 @@ Sổ lỗi không ghi odometer **trước** lần hoàn thành hợp lệ, nên 
 `maintenanceThreshold = 5000` ⇒ ngưỡng "sắp đến hạn" = 5000 × 0,9 = **4500** (`Bus.java:59`, `:72-76`).
 Trước chuyến, `kmSinceLastMaintenance = 4200`. Tuyến 120 km.
 
-| | Sau khi hoàn thành | Xét chuyến kế tiếp 120 km: `isNearMaintenance(120)` = (kmSince + 120) ≥ 4500? | AI có chọn xe? (`TS:328-329`; từ CT7d máy còn cộng km đã xếp và quãng về bến nhà) |
+| | Sau khi hoàn thành | Xét chuyến kế tiếp 120 km: `isNearMaintenance(120)` = (kmSince + 120) ≥ 4500? | Máy có chọn xe? (`TS:328-329`; từ CT7d máy còn cộng km đã xếp và quãng về bến nhà) |
 |---|---|---|---|
 | Đúng (một lần) | 4200 + 120 = **4320** | 4320 + 120 = 4440 ≥ 4500? **Không** | **Có** |
 | Sai (hai lần) | 4200 + 240 = **4440** | 4440 + 120 = 4560 ≥ 4500? **Có** | **Không** — xe tốt bị loại |
@@ -837,7 +837,7 @@ repository, `@Transactional` để rollback).
 ### 9.5. Liên kết
 
 - **FSM ảnh hưởng tới:**
-  - Xếp xe của AI (Bài 08): chỉ xe `READY` là ứng viên (`busRepository.findByStatus(READY)`, `TS:318`);
+  - Xếp xe của máy (Bài 08): chỉ xe `READY` là ứng viên (`busRepository.findByStatus(READY)`, `TS:318`);
     lọc bảo trì theo km (`TS:328-329`; từ CT7d là km thật + km mọi chuyến chưa xong + quãng về — mục
     "BẢO TRÌ TRONG LỊCH" cuối `TripService`) đọc odometer mà FSM cộng.
   - Validator (Bài 06): xe `TRAVELING` không chuyến `DEPARTED` nào giải thích thì bị từ chối
@@ -874,7 +874,7 @@ repository, `@Transactional` để rollback).
 Năm trạng thái (`TripStatus.java:4`). Năm bước: `PENDING_APPROVAL → ACTIVE` (duyệt) hoặc
 `→ CANCELLED` (từ chối); `ACTIVE → DEPARTED` hoặc `→ CANCELLED`; `DEPARTED → COMPLETED`
 (`TS:575-585`). `COMPLETED`, `CANCELLED` là trạng thái cuối. Chuyến sinh ra ở `PENDING_APPROVAL` (do
-AI) hoặc thẳng `ACTIVE` (Admin tạo tay).
+máy) hoặc thẳng `ACTIVE` (Admin tạo tay).
 
 **2. (Thế nào) Bấm "Hoàn thành" thì code chạy qua đâu?**
 Form POST tới `/admin/dispatch/status`; `DispatchController.changeStatus()` kiểm đích nằm trong
@@ -896,7 +896,7 @@ thì phải tự validate — bảng điều hành thì bị allow-list cấm tr
 **5. (Nếu… thì sao) Admin bấm "Hoàn thành" hai lần?**
 Lần hai, `canTransition(COMPLETED, COMPLETED)` vẫn `true` nhưng guard `TS:736-738` `return` ngay, không
 cộng km. Trước bản sửa 2026-07-30, lần hai cộng thêm 120 km (tái hiện thật 1080 → 1200), làm
-`kmSinceLastMaintenance` sai và xe tốt bị AI loại. Test `completingAnAlreadyCompletedTrip_…` giữ luật này.
+`kmSinceLastMaintenance` sai và xe tốt bị máy loại. Test `completingAnAlreadyCompletedTrip_…` giữ luật này.
 
 **6. (Thế nào) Làm sao nút Hủy không hiện trên chuyến đang chạy?**
 Controller hỏi `allowedTransitionsFrom(status)` cho từng chuyến và chỉ thêm id vào `cancellableIds` khi
@@ -932,8 +932,8 @@ thì được chặn bằng hai guard ngoài FSM (#14, #15).
 
 ### 10.3. Điểm phải nói thật
 
-- **Rule-based, không phải AI.** FSM là bảng luật viết tay. Chữ "[AI]" trong log của job quét chuyến
-  chỉ là tên gọi; chuyến AI đề xuất cũng đi qua đúng FSM này.
+- **Rule-based, không phải AI.** FSM là bảng luật viết tay. Chuyến do máy đề xuất cũng đi
+  qua đúng FSM này.
 - **Không có đăng nhập / phân quyền, CSRF tắt** (roadmap §4). Ai mở được trang cũng đổi được trạng
   thái; các "POST tự chế" trong bài này gửi được chính vì thế.
 - **Thông điệp nhắc tới tính năng không tồn tại.** `deleteRefusalReason()` nói "hoàn vé và thông báo
@@ -960,7 +960,7 @@ thì được chặn bằng hai guard ngoài FSM (#14, #15).
    mình?
 5. Có những lối nào **truyền được** `ACTIVE` vào `updateTripStatus()` hôm nay, và mỗi lối được bảo vệ
    thế nào?
-6. Từ chối một chuyến tăng cường AI đề xuất. 10 giây sau chuyến gốc vẫn đông. Chuyện gì có thể xảy ra?
+6. Từ chối một chuyến tăng cường máy đề xuất. 10 giây sau chuyến gốc vẫn đông. Chuyện gì có thể xảy ra?
 7. Chuyến có `bus = null` được chuyển `DEPARTED`. Có lỗi không?
 
 **Bài tự trace.** Chuyến #11 đang `ACTIVE`, khởi hành sau 30 giờ, xe #4 `READY`. Admin mở Bảng điều

@@ -148,7 +148,7 @@ Route definitions. Departure and destination are derived from the ordered `route
 | `id`                  | `Long`      | PK, auto-increment  |                                                |
 | `distance_km`         | `Double`    | nullable            | Total route distance in kilometers             |
 | `estimated_duration`  | `Integer`   | nullable            | Estimated duration in minutes                  |
-| `suitable_bus_type_id`| `Integer`   | FK → `bus_types.id` | Optional **recommended** bus type — a preference, not a rule (Group C(a), 2026-09-23): no validator checks it; dropdowns list matching buses first, AI auto-assign picks a matching bus first and another type when none is free (defect #26, 2026-09-24). Its capacity is also the route's **standard bus** for Demand Forecast, Recommendation and What-if — the seats behind the 90 % threshold (fleet average capacity when null) |
+| `suitable_bus_type_id`| `Integer`   | FK → `bus_types.id` | Optional **recommended** bus type — a preference, not a rule (Group C(a), 2026-09-23): no validator checks it; dropdowns list matching buses first, auto-assignment picks a matching bus first and another type when none is free (defect #26, 2026-09-24). Its capacity is also the route's **standard bus** for Demand Forecast, Recommendation and What-if — the seats behind the 90 % threshold (fleet average capacity when null) |
 | `holiday_flow`        | `String`    | nullable; enum `HolidayFlow` stored by constant name — the column is a MySQL native `ENUM('LEAVING_HUB','TOWARD_HUB')` | Holiday passenger flow (forecast redesign, decision QĐ-8 in `docs/development/forecast_decisions.md`): `LEAVING_HUB` = carries passengers away from a labour hub (Hà Nội, TP.HCM), `TOWARD_HUB` = toward one, `NULL` = no flow. Optional, set by the Admin on the route form. Read by demand forecasting only: the history generator shapes each route's holidays by it (`HistorySimulation`), and `ForecastService` puts routes of the same flow in one group that learns its holiday multipliers together (null routes form their own group). No assignment, validation or pricing rule reads it. `ddl-auto=update` will not widen the `ENUM` if a constant is added — alter it by hand |
 
 **Relationships:**
@@ -188,14 +188,14 @@ Core transactional entity representing a scheduled bus dispatch.
 | `bus_id`              | `Long`          | FK → `buses.id`, nullable                |                                                 |
 | `driver_id`           | `Long`          | FK → `drivers.user_id`, nullable         | Main driver                                     |
 | `assistant_id`        | `Long`          | FK → `drivers.user_id`, nullable         | Bus assistant/conductor                         |
-| `original_trip_id`    | `Long`          | FK → `trips.id` (self-ref), nullable     | Set for AI-recommended extra trips              |
+| `original_trip_id`    | `Long`          | FK → `trips.id` (self-ref), nullable     | Set for machine-made extra trips                |
 | `departure_time`      | `LocalDateTime` | nullable                                 |                                                 |
 | `arrival_time_expected`| `LocalDateTime`| nullable                                 |                                                 |
 | `total_seats`         | `int`           | not null by primitive                    |                                                 |
 | `tickets_sold`        | `int`           | `DEFAULT 0`                              |                                                 |
 | `price`               | `BigDecimal`    | nullable, precision=10, scale=2          |                                                 |
 | `status`              | `String`        | Enum, native `ENUM`, default `PENDING_APPROVAL` |                                              |
-| `is_extra_trip`       | `boolean`       | `DEFAULT FALSE`                          | Set `true` for AI-suggested extra trips         |
+| `is_extra_trip`       | `boolean`       | `DEFAULT FALSE`                          | Set `true` for machine-made extra trips         |
 | `sale_opened_at`      | `LocalDateTime` | nullable                                 | Stamped when status first becomes `ACTIVE`      |
 | `created_at`          | `LocalDateTime` | nullable, `updatable = false`            | `@CreationTimestamp` — stamped by Hibernate on INSERT. Technical audit timestamp, distinct from the business-level `sale_opened_at`. Rows inserted before this column existed hold `NULL`. |
 | `is_deleted`          | `boolean`       | NOT NULL, `DEFAULT FALSE`                | Soft-delete flag                                |
@@ -270,13 +270,15 @@ Operating-cost rates the Recommendation Engine and the What-if screen use to est
 | `id`                   | `Long`          | PK, auto-increment               |                                                                       |
 | `fuel_cost_per_km`     | `BigDecimal`    | `DECIMAL(12,2)`, nullable in DDL | Multiplied by `routes.distance_km`. Default 6,000 đ/km when no row exists |
 | `driver_wage_per_hour` | `BigDecimal`    | `DECIMAL(12,2)`, nullable in DDL | Multiplied by trip duration (h) × required drivers. Default 50,000 đ/h |
+| `waiting_wage_per_day` | `BigDecimal`    | `DECIMAL(12,2)`, nullable        | CT9, CM-8: waiting wage per **driver** per day, multiplied by the number of drivers (machine-made loops carry no assistant). Default 333,000 đ, also read for a row saved before CT9 |
+| `bus_parking_per_day`  | `BigDecimal`    | `DECIMAL(12,2)`, nullable        | CT9, CM-8: parking per bus per day while it is held at the far end. Default 330,000 đ (provisional, no source) |
 | `updated_at`           | `LocalDateTime` | nullable                         | `@UpdateTimestamp` — stamped on insert and on every update; shown on the Recommendation page as "rates as of" |
 
 **Relationships:** none — a standalone configuration table.
 
 **Notes:**
 - **Exactly one row by contract.** `CostParameterService.getOrDefault()` reads the first row or returns an in-memory default object (no write-on-read); `save()` overwrites that first row and never inserts a second. The defaults live in the service, not in the database.
-- Both rates must be **> 0** (`CostParameterService.validate()`, defect #11): `0` would silently turn "profit" into "revenue" on two screens, and `RouteService` already refuses `distance_km <= 0`, the other factor of the same product.
+- All four rates must be **> 0** (`CostParameterService.validate()`, defect #11): `0` would silently turn "profit" into "revenue" on two screens, and `RouteService` already refuses `distance_km <= 0`, the other factor of the same product.
 - The Recommendation and What-if screens **recompute on every view and persist nothing**, so editing a rate is always safe. If a future phase ever persists a computed cost or profit, it must snapshot the rates used alongside the figure (Developer Note in `THESIS_ROADMAP.md`).
 
 ---
@@ -339,7 +341,7 @@ Stored by constant name in `trips.status`.
 
 | Value              | Description                                  |
 |--------------------|----------------------------------------------|
-| `PENDING_APPROVAL` | Created by AI scheduler, awaiting admin review |
+| `PENDING_APPROVAL` | Created by the 10-second job, the nightly job, or the regular timetable (no bus or crew found); awaiting admin review |
 | `ACTIVE`           | Approved/created; ticket sales open          |
 | `DEPARTED`         | Bus has left; trip is underway               |
 | `COMPLETED`        | Trip finished; bus returned to READY         |
@@ -521,6 +523,8 @@ erDiagram
         Long id PK
         Decimal fuelCostPerKm
         Decimal driverWagePerHour
+        Decimal waitingWagePerDay
+        Decimal busParkingPerDay
         Datetime updatedAt
     }
     buses ||--o{ incidents : "reported against"

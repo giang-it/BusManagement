@@ -323,7 +323,7 @@ server.port=8081
 ```
 
 ### `@Scheduled` jobs not running
-**Symptom:** No AI scheduling output in the logs.  
+**Symptom:** No `[Job đêm]` lines in the logs, and `[Job 10 giây]` lines never appear although a slot has sold more than 90% (idle scans log at DEBUG only).  
 **Cause:** `@EnableScheduling` is missing from the application class.  
 **Fix:** Verify that `BusManagementApplication.java` has the `@EnableScheduling` annotation. This is present in the current implementation.
 

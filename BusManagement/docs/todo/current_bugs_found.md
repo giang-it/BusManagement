@@ -4182,7 +4182,7 @@ JavaScript. DB thật: `CHECKSUM TABLE` 8 bảng giống hệt trước và sau.
   khung được thêm ghế; xác nhận, từ chối, hủy, xóa, sửa, đổi xe đều theo cả vòng; job đêm không rút vòng này; tổng duyệt 6
   đêm 0 vi phạm. Chín trang so giữa mã cũ và mã mới: giống hệt.
 
-## Lỗi #49, #50 ghi ngày 2026-12-25 — ĐÃ SỬA (commit `50a712e`, `d7bad76`, 2026-12-26, chưa push)
+## Lỗi #49, #50 ghi ngày 2026-12-25 — ĐÃ SỬA (commit `50a712e`, `d7bad76`, 2026-12-26)
 
 ### #49 — Luật "nghỉ ít nhất 2 ngày một tháng" của đề cương chưa từng được cài; lịch tháng 1/2027 có 24 người làm không nghỉ ngày nào
 - **Thấy khi rà soát trước báo cáo:** đề cương gốc I.2.b (không gán người chưa nghỉ đủ 2 ngày/tháng) và I.3.b (Dashboard hiện ai đủ,
@@ -4209,7 +4209,7 @@ JavaScript. DB thật: `CHECKSUM TABLE` 8 bảng giống hệt trước và sau.
   chạy nổi lịch đã có thì báo thẳng. Cùng kịch bản đó nay phủ 0 / 160 và nêu "Thiếu xe".
 - **Kiểm chứng:** `WhatIfCoverageTest`, `WhatIfSimulationServiceTest` (hai ca mới); số chuyến mỗi ngày khớp SQL riêng (18–31, trung bình 20,4).
 
-## Lỗi #51–#54 ghi ngày 2026-12-25 (rà soát trước báo cáo, mục B1–B4) — ĐÃ SỬA 2026-12-26 (commit `efc8367`, `d9a0cca`, `a020c8f`, chưa push)
+## Lỗi #51–#54 ghi ngày 2026-12-25 (rà soát trước báo cáo, mục B1–B4) — ĐÃ SỬA 2026-12-26 (commit `efc8367`, `d9a0cca`, `a020c8f`)
 
 ### #51 (B1) — Bấm Xuất phát, Hoàn thành được bất kỳ lúc nào, kể cả chuyến của tuần sau
 - **Thấy khi rà soát:** máy trạng thái chỉ xét **trạng thái**, không xét **giờ**. Chuyến còn 30 giờ nữa mới chạy vẫn bấm Xuất phát được;
@@ -4250,6 +4250,25 @@ JavaScript. DB thật: `CHECKSUM TABLE` 8 bảng giống hệt trước và sau.
 - **✅ Bản sửa:** `TripRepository.countBusesWithTripBetween`, mỗi xe đếm một lần, tính cả chuyến đêm qua còn chạy sang hôm nay và chuyến chờ
   duyệt đã có xe. Nhãn: "Tỉ lệ xe có chuyến hôm nay", kèm "12 / 26 xe, không tính chuyến đã hủy". Mẫu số là cả đội xe, kể cả xe đang sửa.
 - **Kiểm chứng:** `FleetStatusScreensTest`; trên bản sao DB thật màn hình 46,2% = 12 / 26 = câu SQL riêng.
+
+## Lỗi #55 ghi ngày 2026-12-26 — ĐÃ SỬA cùng ngày (commit `e7c13cd`)
+
+### #55 — Chữ trên màn hình nói khác việc hệ thống làm
+- **Thấy khi đọc lại code trước báo cáo:** bốn chỗ, đều là chữ, không chỗ nào sai số hay sai luật.
+  - **Biểu đồ trạng thái chuyến** (`DashboardService`) ghi `ACTIVE` là "Đang chạy", trong khi thẻ cùng trang ghi "Đang bán vé". 826 chuyến
+    "đang chạy" trong lúc không chuyến nào ở trên đường (`DEPARTED` = 0).
+  - **Trang Chờ duyệt** chỉ nêu một nguồn (khung bán quá 90%), trong khi đa số chuyến ở đó do job đêm lập từ dự báo; tiêu đề và hộp hỏi
+    "Từ chối" gọi cả chuyến thường lệ là "chuyến tăng cường".
+  - **Chữ "AI"** trên 4 màn, trong log và chú thích, trong khi phần tự động là luật viết sẵn và dự báo là mô hình thống kê.
+  - **Tiền chờ** ghi "× số người", code nhân số **tài xế**.
+- **Kiểm lại tiền chờ:** công thức đúng, chữ sai. Vòng đề xuất không có phụ xe (QĐ-24; CM-8 ghi "chỉ tính một người"), nên không thiếu lương
+  phụ xe. Không đổi phép tính nào.
+- **✅ Bản sửa:** nhãn `ACTIVE` là "Đang bán vé" ở cả hai chỗ; trang Chờ duyệt nêu đủ ba nguồn; "AI" thành "máy" / "tự động", tab và thẻ thành
+  "Chuyến tăng cường"; log của job quét mang `[Job 10 giây]`, cùng kiểu với `[Job đêm]`; "lương chờ × số tài xế", đơn vị "đ/tài xế/ngày".
+- **Cố ý giữ:** tên lớp, tên hàm, id HTML (`AiStatsDto`, `countAiSuggestionsByStatus`, `tab-ai`) và mã `TC_AI_*`: người dùng không thấy, đổi thì
+  gãy tham chiếu trong tài liệu. Ghi chép cũ (roadmap, sổ lỗi, nhật ký quyết định) giữ nguyên chữ "AI".
+- **Kiểm chứng:** cả bộ test 529, 0 lỗi, 1 bỏ qua. Trên bản sao DB thật: 15 màn không còn chữ "AI"; bốn loại chuyến chờ duyệt mỗi loại đúng một
+  lời giải thích; lương chờ 0 bị từ chối với câu mới. Không có test nào khoá chữ (chủ dự án sẽ dịch giao diện sang tiếng Anh).
 
 ## Ruling mới cho #29 (2026-12-18, tối): V3 thay cho luật cũ
 

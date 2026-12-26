@@ -8,7 +8,7 @@
 
 Bus Management System is a Spring Boot application for running a coach company's operations — fleet, routes, drivers, trips and incidents — with a decision-support layer on top: a demand forecast, reinforcement recommendations with cost and profit, and a what-if simulation. Everything is used by an administrator; there is no customer or driver portal and no login (see Current Status).
 
-The "AI" parts are **rule-based automation and statistics**, not machine learning: the 10-second scanner, the nightly job and auto-assignment apply business rules, and the demand forecast is a calendar Poisson regression written in plain Java. The historical data the forecast learns from, and the nightly customers, are **simulated** (see `BusManagement/docs/architecture/setup_guide.md` §4.3).
+Scheduling is **rule-based** and the demand forecast is **statistical**; nothing here is machine learning. The 10-second scanner, the nightly job and auto-assignment apply business rules, and the demand forecast is a calendar Poisson regression written in plain Java. The historical data the forecast learns from, and the nightly customers, are **simulated** (see `BusManagement/docs/architecture/setup_guide.md` §4.3).
 
 ---
 
@@ -135,4 +135,5 @@ Full instructions: `BusManagement/docs/architecture/setup_guide.md`.
 
 ## 👤 Author
 Developed by **Giang**  
-Pre-thesis Project — International University  
+Thesis Project — International University  
+*A Web-Based Bus Operations Management and Decision Support System with Rule-Based Scheduling and Statistical Demand Forecasting*  

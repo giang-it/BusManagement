@@ -1,0 +1,964 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bài 00 Toàn cảnh vận hành</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #F4F6F3;
+  --surface: #FFFFFF;
+  --ink: #17232D;
+  --muted: #58646E;
+  --line: #D8DED9;
+  --accent: #1D6A51;
+  --accent-soft: #E2EFE8;
+  --code-bg: #EDF1EE;
+  --code-ink: #1F2B33;
+  --warn: #8F5C0E;
+  --warn-soft: #FAF0DD;
+  --spring: #2D5AA3;
+  --spring-soft: #E4ECF8;
+  --hl-kw: #8A2E6B;
+  --hl-str: #1D6A51;
+  --hl-com: #6F7B74;
+  --hl-num: #9A4B10;
+  --hl-type: #2D5AA3;
+  --font-body: "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0F1518; --surface: #151D21; --ink: #E2E8E4; --muted: #9AA69F; --line: #263239;
+    --accent: #5BC49B; --accent-soft: #15302A; --code-bg: #1A2429; --code-ink: #DCE4DF;
+    --warn: #E2B25E; --warn-soft: #2D2415; --spring: #8DB2F2; --spring-soft: #1A2537;
+    --hl-kw: #E48FC6; --hl-str: #7FD1A9; --hl-com: #7C8A83; --hl-num: #F0A76A; --hl-type: #8DB2F2;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0F1518; --surface: #151D21; --ink: #E2E8E4; --muted: #9AA69F; --line: #263239;
+  --accent: #5BC49B; --accent-soft: #15302A; --code-bg: #1A2429; --code-ink: #DCE4DF;
+  --warn: #E2B25E; --warn-soft: #2D2415; --spring: #8DB2F2; --spring-soft: #1A2537;
+  --hl-kw: #E48FC6; --hl-str: #7FD1A9; --hl-com: #7C8A83; --hl-num: #F0A76A; --hl-type: #8DB2F2;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 16px; line-height: 1.65;
+  padding-inline: 16px;
+}
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shell {
+  max-width: 1180px; margin: 0 auto; padding-block: 28px 64px;
+  display: grid; grid-template-columns: 1fr; gap: 32px;
+}
+@media (min-width: 1000px) {
+  .shell { grid-template-columns: 250px minmax(0, 1fr); }
+  .toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 20px); align-self: start;
+         max-height: calc(100vh - 40px); overflow-y: auto; }
+  .toc details { display: contents; }
+  .toc summary { display: none; }
+}
+.toc { font-size: 14px; }
+.toc summary { cursor: pointer; font-weight: 600; padding-block: 6px; }
+.toc .label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; border-left: 2px solid var(--line); }
+.toc a { display: block; padding: 4px 10px; color: var(--muted); text-decoration: none; margin-left: -2px; border-left: 2px solid transparent; }
+.toc a:hover { color: var(--ink); border-left-color: var(--accent); }
+main { min-width: 0; max-width: 820px; }
+header.lesson { padding-bottom: 20px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+.chip { display: inline-block; font-family: var(--font-mono); font-size: 12px; letter-spacing: .04em;
+        color: var(--accent); background: var(--accent-soft); padding: 3px 10px; border-radius: 999px; }
+h1 { font-size: clamp(26px, 4vw, 36px); line-height: 1.2; margin: 12px 0 0; text-wrap: balance; font-weight: 700; }
+h2 { font-size: 24px; line-height: 1.3; margin: 48px 0 12px; padding-top: 12px; border-top: 1px solid var(--line); text-wrap: balance; }
+h3 { font-size: 18px; margin: 30px 0 8px; text-wrap: balance; }
+h4 { font-size: 16px; margin: 22px 0 6px; }
+p, li { max-width: 72ch; }
+ul, ol { padding-left: 22px; }
+li + li { margin-top: 4px; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 32px 0; }
+code { font-family: var(--font-mono); font-size: .88em; background: var(--code-bg); color: var(--code-ink);
+       padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.code-wrap { overflow-x: auto; margin: 14px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--code-bg); }
+pre.code { margin: 0; padding: 14px 16px; font-size: 13.5px; line-height: 1.55; }
+pre.code code { background: none; padding: 0; font-size: inherit; overflow-wrap: normal; white-space: pre; }
+.hljs-keyword, .hljs-meta, .hljs-selector-tag, .hljs-built_in { color: var(--hl-kw); }
+.hljs-string, .hljs-attr, .hljs-template-variable { color: var(--hl-str); }
+.hljs-comment, .hljs-quote { color: var(--hl-com); font-style: italic; }
+.hljs-number, .hljs-literal { color: var(--hl-num); }
+.hljs-title, .hljs-type, .hljs-name, .hljs-tag { color: var(--hl-type); }
+.table-wrap { overflow-x: auto; margin: 14px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; background: var(--accent-soft); white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+td { font-variant-numeric: tabular-nums; }
+.callout { margin: 16px 0; padding: 12px 16px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; }
+.callout p { margin: 6px 0; }
+.diagram { margin: 18px 0; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); overflow-x: auto; }
+.diagram pre.mermaid { margin: 0; background: none; text-align: center; font-family: var(--font-body); }
+.tag { display: inline-block; font-family: var(--font-mono); font-size: 11px; font-weight: 600; letter-spacing: .04em;
+       padding: 1px 6px; border-radius: 4px; vertical-align: 1px; white-space: nowrap; }
+.tag-code { color: var(--accent); background: var(--accent-soft); }
+.tag-spring { color: var(--spring); background: var(--spring-soft); }
+.tag-guess { color: var(--warn); background: var(--warn-soft); }
+details { margin: 20px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 4px 16px; }
+details > summary { cursor: pointer; font-weight: 600; padding-block: 10px; color: var(--accent); }
+details[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+strong { font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+
+<div class="shell">
+  <nav class="toc" aria-label="Mục lục">
+    <details>
+      <summary>Mục lục</summary>
+      <p class="label">Mục lục</p>
+      <ol>
+<li><a href="#1-du-an-nay-lam-gi-noi-trong-30-giay">1. Dự án này làm gì — nói trong 30 giây</a></li>
+<li><a href="#2-ban-do-lon-mot-vong-khep-kin">2. Bản đồ lớn: một vòng khép kín</a></li>
+<li><a href="#3-cac-man-hinh-admin-dung-trong-cau-chuyen">3. Các màn hình Admin dùng trong câu chuyện</a></li>
+<li><a href="#4-cau-chuyen-mot-tuan-o-ben-mien-dong">4. Câu chuyện: một tuần ở bến Miền Đông</a></li>
+<li><a href="#5-ai-lam-gi-may-hay-admin">5. Ai làm gì: máy hay Admin</a></li>
+<li><a href="#6-bang-con-so-moc-de-nho-khi-bao-ve">6. Bảng con số mốc (để nhớ khi bảo vệ)</a></li>
+<li><a href="#7-cam-bay-va-gioi-han-phai-noi-ro">7. Cạm bẫy và giới hạn phải nói rõ</a></li>
+<li><a href="#8-doc-tiep">8. Đọc tiếp</a></li>
+      </ol>
+    </details>
+  </nav>
+  <main>
+    <header class="lesson">
+      <span class="chip">BÀI 00 · TOÀN CẢNH</span>
+      <h1>Bài 00 — Toàn cảnh: một vòng vận hành từ đầu đến cuối</h1>
+    </header>
+<aside class="callout"><p>Bài tổng quan, viết ngày 2026-11-27, sau CT9 (code ở <code>origin/temp</code> = <code>9866d0e</code>). Bài này <strong>không đi
+sâu</strong> vào chức năng nào. Nó kể một câu chuyện liền mạch: Admin mở web, xem dự báo, máy lập sẵn chuyến
+tăng cường, Admin duyệt, xe chạy, số khách thật quay về thành dữ liệu cho lần dự báo sau. Mỗi bước
+ghi rõ màn hình nào, máy làm gì bên trong, và chỗ nào để đọc sâu hơn.</p>
+<p>Nhãn: <span class="tag tag-code">CODE</span> đọc thẳng từ code · <span class="tag tag-guess">SUY LUẬN</span> người viết suy ra hoặc số minh hoạ, không phải số đo.</p>
+<p><strong>Số liệu thật</strong> trong câu chuyện lấy từ lần chủ dự án test CT8 và CT9 trên DB thật ngày 25/11
+(<code>docs/development/route_pairs_progress.md</code> mục 1, <code>route_pairs_decisions.md</code> QĐ-24, QĐ-25). Ngày
+25/11/2026 là thứ Tư, 28/11 là thứ Bảy, 29/11 là Chủ nhật.</p>
+<p>Viết tắt: <code>…/</code> = <code>src/main/java/giang/com/BusManagement/</code>, <code>TS</code> = <code>…/service/TripService.java</code>.</p>
+</aside>
+<hr>
+<h2 id="1-du-an-nay-lam-gi-noi-trong-30-giay">1. Dự án này làm gì — nói trong 30 giây</h2>
+<p>Một nhà xe khách có bến nhà ở <strong>Bến xe Miền Đông</strong> (Sài Gòn), chạy <strong>3 cặp tuyến hai chiều</strong>, mỗi
+chiều 3 chuyến một ngày lúc <strong>06:00, 12:00, 18:00</strong> [CODE <code>…/domain/RegularTimetable.java</code>].</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Cặp tuyến</th>
+<th>Id tuyến (đi / về)</th>
+<th>Quãng đường</th>
+<th>Thời gian</th>
+<th>Loại xe gợi ý</th>
+<th>Giá vé lịch sử</th>
+</tr>
+</thead><tbody><tr>
+<td>Miền Đông ↔ Đà Lạt</td>
+<td>2 / 12</td>
+<td>300 km</td>
+<td>6 giờ</td>
+<td>Giường nằm 40</td>
+<td>300.000đ</td>
+</tr>
+<tr>
+<td>Miền Đông ↔ Cần Thơ</td>
+<td>5 / 13</td>
+<td>180 km</td>
+<td>3,5 giờ</td>
+<td>Ghế ngồi 50</td>
+<td>180.000đ</td>
+</tr>
+<tr>
+<td>Miền Đông ↔ Vũng Tàu</td>
+<td>10 / 11</td>
+<td>100 km</td>
+<td>2 giờ</td>
+<td>Limousine 22</td>
+<td>100.000đ</td>
+</tr>
+</tbody></table></div>
+<p>Giá vé lịch sử = 1.000đ/km, làm tròn tới 10.000đ [CODE <code>…/config/HistoricalDataBackfill.java</code>
+<code>priceFor</code>]. Quãng đường, thời gian và loại xe là dữ liệu trên DB thật (QĐ-19, CT2).</p>
+<p>Đội xe: <strong>20 xe và 36 tài xế</strong>, tất cả có bến nhà Miền Đông (CT5a).</p>
+<p><strong>Hệ thống làm một việc chính:</strong> biết trước khung giờ nào sẽ đông, rồi lập sẵn chuyến tăng cường
+(cả xe, tài xế, đường về của xe) để Admin chỉ việc bấm <strong>Xác nhận</strong> hay <strong>Từ chối</strong>. Xe chạy xong thì
+số khách thật thành dữ liệu cho lần dự báo sau. Vòng cứ thế lặp lại.</p>
+<p>Theo roadmap §1, dự án có ba trụ cột:</p>
+<ol>
+<li><strong>Vận hành</strong> (~70–80%): xe, tài xế, bến, tuyến, chuyến, điều độ, kiểm tra luật, sự cố, thống kê.</li>
+<li><strong>Hỗ trợ quyết định</strong> (~20–30%): dự báo, đề xuất tăng cường, tính lãi/lỗ, What-if, đề xuất
+thay xe, đề xuất tài xế.</li>
+<li><strong>Cổng khách hàng</strong> (Phase 9): <strong>chưa làm</strong>. Vì vậy app không bán vé; số vé hoặc do Admin gõ tay,
+hoặc do bước &quot;vận hành mô phỏng&quot; của job đêm điền (mục 4, bước 9).</li>
+</ol>
+<p>Hai điều phải nói đúng khi bảo vệ (roadmap §2, §4):</p>
+<ul>
+<li>Phần máy tự làm là <strong>luật viết sẵn</strong> (rule-based), không phải học máy. Riêng dự báo là một <strong>mô hình
+thống kê</strong> (hồi quy Poisson theo lịch), viết tay bằng Java, không dùng thư viện ML.</li>
+<li>Lịch sử mà dự báo học là <strong>dữ liệu mô phỏng</strong>: 26.670 chuyến từ 01/01/2023 tới 16/11/2026, do bộ
+sinh của dự án tạo ra (CT4).</li>
+</ul>
+<hr>
+<h2 id="2-ban-do-lon-mot-vong-khep-kin">2. Bản đồ lớn: một vòng khép kín</h2>
+<p>Đọc sơ đồ theo chiều mũi tên. Ô viền đậm là chỗ <strong>Admin phải bấm</strong>. Các ô còn lại máy tự làm hoặc chỉ
+để xem.</p>
+<figure class="diagram"><pre class="mermaid">flowchart TD
+    A["Danh mục: bến, tuyến, xe, tài xế, tham số chi phí"]:::admin
+    B["Lịch thường lệ 06/12/18 cho 45 ngày tới"]
+    C["Chuyến chính đang mở bán (ACTIVE)"]
+    D["Xe chạy: Xuất phát rồi Hoàn thành"]
+    E["Chuyến đã hoàn thành (COMPLETED) kèm số khách thật"]
+    F["Dự báo: khung nào sẽ đông, cần mấy chuyến"]
+    G["Đề xuất: mỗi chuyến thêm một thẻ, kèm xe, tài xế, đường về, lãi cả vòng"]
+    H["Job đêm: biến thẻ có lãi thành vòng chờ duyệt (D+3 tới D+45)"]
+    I["Admin duyệt: Xác nhận hoặc Từ chối cả vòng"]:::admin
+    J["Job 10 giây: vé thật bán quá 90% thì tạo chuyến tăng cường chờ duyệt"]
+    K["What-if và Kế hoạch cặp tuyến: chỉ để xem"]
+
+    A --&gt; B --&gt; C --&gt; D --&gt; E --&gt; F --&gt; G --&gt; H --&gt; I --&gt; C
+    C -. vé bán quá nhanh .-&gt; J --&gt; I
+    F -.-&gt; K
+    G -.-&gt; K
+
+    classDef admin stroke-width:3px</pre></figure>
+<p>Có <strong>bốn cửa</strong> tạo ra một chuyến. Hiểu bảng này là hiểu được nửa dự án:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Cửa</th>
+<th>Khi nào</th>
+<th>Ai kích hoạt</th>
+<th>Chuyến sinh ra ở trạng thái</th>
+<th>Ai chọn xe, tài xế</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>Lịch thường lệ</strong></td>
+<td>Admin bấm &quot;Tạo lịch&quot;, hoặc job đêm giữ lịch đủ 45 ngày</td>
+<td>Admin hoặc job đêm</td>
+<td><code>ACTIVE</code> (mở bán luôn); không tìm được xe thì <code>PENDING_APPROVAL</code></td>
+<td>Máy</td>
+</tr>
+<tr>
+<td><strong>Vòng dự báo</strong></td>
+<td>Job đêm, cho các ngày D+3…D+45</td>
+<td>Job đêm (01:00, lúc app khởi động, nút &quot;Chạy ngay&quot;)</td>
+<td><code>PENDING_APPROVAL</code></td>
+<td>Máy chọn sẵn, Admin xác nhận</td>
+</tr>
+<tr>
+<td><strong>Job 10 giây</strong></td>
+<td>Vé thật của khung bán quá 90%</td>
+<td>Máy, mỗi 10 giây</td>
+<td><code>PENDING_APPROVAL</code></td>
+<td>Máy chọn sẵn; không được thì Admin chọn tay</td>
+</tr>
+<tr>
+<td><strong>Tạo tay</strong></td>
+<td>Bất cứ lúc nào</td>
+<td>Admin, form Tạo chuyến</td>
+<td><code>ACTIVE</code></td>
+<td>Admin (form gợi ý)</td>
+</tr>
+</tbody></table></div>
+<p>Nguồn: <code>RegularTimetableService</code>, <code>ForecastLoopService</code>, <code>TS.scanAndSuggestExtraTrips</code>,
+<code>AdminTripManagementController</code> <span class="tag tag-code">CODE</span>.</p>
+<p><strong>Dự báo nhìn trước, job 10 giây bắt cái bất ngờ.</strong> Dự báo thấy trước những gì lặp lại: cuối tuần,
+dịp lễ, chiều đi trước Tết. Job 10 giây chỉ nhìn vé thật đã bán, nên bắt được những gì dự báo không
+thấy, ví dụ một đoàn khách đặt cả xe. Từ CT8c, job 10 giây tính tỉ lệ trên <strong>cả khung</strong> (mọi chuyến
+đang bán của khung, kể cả vòng dự báo đã duyệt), nên hai cửa không tạo trùng cho cùng một nhu cầu.</p>
+<hr>
+<h2 id="3-cac-man-hinh-admin-dung-trong-cau-chuyen">3. Các màn hình Admin dùng trong câu chuyện</h2>
+<p>App chạy ở <code>http://localhost:8080</code>. Trang chủ của Admin là <code>/admin/dashboard</code>. Trang này chỉ có nút
+tới các chức năng chính, chia ba nhóm: Danh mục, Vận hành, Hỗ trợ quyết định. Màn phụ (Lịch thường lệ,
+Hàng chờ duyệt, Kế hoạch cặp tuyến, What-if…) mở từ trang chính của nó. Đăng nhập đang tắt có chủ
+đích: <code>SecurityConfig</code> cho qua hết (roadmap §4).</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Màn</th>
+<th>Địa chỉ</th>
+<th>Dùng để</th>
+<th>Ghi DB?</th>
+</tr>
+</thead><tbody><tr>
+<td>Xe, Tài xế, Bến, Tuyến</td>
+<td><code>/admin/buses</code>, <code>/admin/drivers</code>, <code>/admin/stations</code>, <code>/admin/routes</code></td>
+<td>Khai báo danh mục</td>
+<td>Có</td>
+</tr>
+<tr>
+<td>Tham số chi phí</td>
+<td><code>/admin/cost-parameters</code></td>
+<td>Giá nhiên liệu/km, lương giờ lái, lương chờ, phí xe nằm bến</td>
+<td>Có</td>
+</tr>
+<tr>
+<td>Lịch thường lệ</td>
+<td><code>/admin/timetable</code></td>
+<td>Nút &quot;Tạo lịch&quot; cho N ngày (mặc định 45, tối đa 46)</td>
+<td>Có</td>
+</tr>
+<tr>
+<td>Dự báo nhu cầu</td>
+<td><code>/admin/analytics/forecast</code></td>
+<td>Bảng 45 ngày xem từng tuần, biểu đồ 90 ngày, hệ số lễ, tự chấm điểm</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>Đề xuất tăng cường</td>
+<td><code>/admin/analytics/recommendation</code></td>
+<td>Thẻ chuyến thêm, lãi cả vòng; khung &quot;Job đêm&quot; với nút &quot;Chạy ngay&quot;</td>
+<td>Chỉ nút &quot;Chạy ngay&quot;</td>
+</tr>
+<tr>
+<td>Kế hoạch cặp tuyến</td>
+<td><code>/admin/analytics/pair-plan</code></td>
+<td>Mỗi cặp một bảng theo ngày: xe nào chạy giờ nào, xe nào bị giữ ở bến xa</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>What-if</td>
+<td><code>/admin/analytics/what-if</code></td>
+<td>&quot;Nếu khách tăng X% thì sao?&quot;</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>Hàng chờ duyệt</td>
+<td><code>/admin/trips/pending</code></td>
+<td>Danh sách chuyến <code>PENDING_APPROVAL</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td>Duyệt một chuyến</td>
+<td><code>/admin/trips/approve/{id}</code></td>
+<td>Xác nhận 1 click, chọn tay, hoặc từ chối</td>
+<td>Có</td>
+</tr>
+<tr>
+<td>Bảng điều hành</td>
+<td><code>/admin/dispatch</code></td>
+<td>Nút Xuất phát, Hoàn thành, Hủy</td>
+<td>Có</td>
+</tr>
+<tr>
+<td>Sự cố</td>
+<td><code>/admin/incidents</code></td>
+<td>Ghi sự cố thay tài xế</td>
+<td>Có</td>
+</tr>
+<tr>
+<td>Thống kê, đề xuất thay xe, đề xuất tài xế</td>
+<td><code>/admin/analytics</code>, <code>…/vehicle-replacement</code>, <code>…/driver-recommendation</code></td>
+<td>Báo cáo</td>
+<td>Không</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="4-cau-chuyen-mot-tuan-o-ben-mien-dong">4. Câu chuyện: một tuần ở bến Miền Đông</h2>
+<p>Đây là câu chuyện đã thật sự diễn ra trên DB thật ngày 25/11/2026, kể lại theo thứ tự Admin gặp.</p>
+<figure class="diagram"><pre class="mermaid">sequenceDiagram
+    actor Admin
+    participant Web as Màn hình
+    participant Job as Job đêm
+    participant FC as Dự báo
+    participant RE as Đề xuất
+    participant DB
+
+    Admin-&gt;&gt;Web: Tạo lịch 27/11 tới 03/12
+    Web-&gt;&gt;DB: 125 chuyến mở bán, 1 chuyến chờ phân công, 3 ngày bảo trì
+    Note over Job: 15:32 ngày 25/11, app khởi động, job chạy bù
+    Job-&gt;&gt;DB: Đóng 6 chuyến đã chạy xong
+    Job-&gt;&gt;FC: Dự báo 7 ngày tới
+    FC--&gt;&gt;Job: T7 28/11 18:00 đi Đà Lạt đông, CN 29/11 12:00 về đông
+    Job-&gt;&gt;RE: Dựng kế hoạch tăng cường
+    RE--&gt;&gt;Job: Vòng giữ xe 11A-111.11, lãi cả vòng 6.174.074đ
+    Job-&gt;&gt;DB: Tạo vòng chờ duyệt 51616 và 51618, rút 51610 và 51614
+    Admin-&gt;&gt;Web: Mở Dự báo, Đề xuất, Kế hoạch cặp tuyến
+    Admin-&gt;&gt;Web: Hàng chờ duyệt, Xác nhận vòng 51616
+    Web-&gt;&gt;DB: Cả hai lượt thành ACTIVE, mở bán
+    Admin-&gt;&gt;Web: Từ chối vòng 51618
+    Web-&gt;&gt;DB: Cả hai lượt thành CANCELLED, khung đó không được đề xuất lại
+    Note over Job,DB: Các đêm sau: đóng chuyến đã chạy, dữ liệu mới vào dự báo</pre></figure>
+<h3 id="buoc-0-chuan-bi-lam-mot-lan">Bước 0 — Chuẩn bị (làm một lần)</h3>
+<p>Admin khai báo bến, tuyến, xe, tài xế. Ba chỗ dễ bỏ sót:</p>
+<ul>
+<li><strong>Tuyến chiều ngược.</strong> Máy ghép cặp bằng cách đảo bến đi và bến đến. Tuyến không có đúng một tuyến
+chiều ngược thì không có lịch thường lệ (CM-6).</li>
+<li><strong>Chiều dịp lễ</strong> (<code>Route.holidayFlow</code>): tuyến &quot;rời TP lớn&quot; hay &quot;về TP lớn&quot;. Trước Tết khách rời Sài
+Gòn, sau Tết khách quay lại; dự báo học hệ số lễ riêng cho từng chiều (QĐ-8).</li>
+<li><strong>Bến nhà</strong> của xe và tài xế (CT5a). Máy chỉ chọn xe và người <strong>đang đứng ở bến xuất phát</strong>, tính
+theo chuyến cuối cùng của họ (luật vị trí, CT5b).</li>
+</ul>
+<p>Tham số chi phí mặc định [CODE <code>CostParameterService</code>]: nhiên liệu <strong>6.000đ/km</strong>, lương lái
+<strong>50.000đ/giờ</strong>, lương chờ <strong>333.000đ/tài xế/ngày</strong>, phí xe nằm bến <strong>330.000đ/ngày</strong>.</p>
+<p>Từ đó, chi phí một lượt Miền Đông → Đà Lạt [CODE <code>LoopEconomics.tripCost</code>]:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Khoản</th>
+<th>Phép tính</th>
+<th>Tiền</th>
+</tr>
+</thead><tbody><tr>
+<td>Nhiên liệu</td>
+<td>300 km × 6.000đ</td>
+<td>1.800.000đ</td>
+</tr>
+<tr>
+<td>Lương lái</td>
+<td>6 giờ × 50.000đ</td>
+<td>300.000đ</td>
+</tr>
+<tr>
+<td><strong>Một lượt</strong></td>
+<td></td>
+<td><strong>2.100.000đ</strong></td>
+</tr>
+</tbody></table></div>
+<p>Một chuyến chở đủ 40 khách thu 40 × 300.000đ = 12.000.000đ. Chuyến thêm thì không đầy: nó chỉ chở
+phần khách <strong>tràn</strong> ra khỏi chuyến chính. Vì vậy nó có thể lỗ (bước 4).</p>
+<h3 id="buoc-1-admin-bam-tao-lich-dem-24-rang-sang-25-11-00-15">Bước 1 — Admin bấm &quot;Tạo lịch&quot; (đêm 24 rạng sáng 25/11, 00:15)</h3>
+<p><em>(Ví dụ này chạy ngày 25/11/2026, khi lịch còn dài 7 ngày. Từ 25/12/2026 lịch dài 45 ngày — LD-1; cách làm y như vậy, chỉ nhiều ngày hơn.)</em></p>
+<p>Màn <code>/admin/timetable</code>, chọn từ 27/11, 7 ngày, bấm <strong>Tạo lịch</strong>. Kết quả thật: <strong>125 chuyến mở bán +
+1 chuyến chờ phân công</strong>, và 3 ngày bảo trì (xe 29A-001.14 ngày 27/11, .03 ngày 29/11, .04 ngày 30/11).</p>
+<p>Con số khớp: 6 tuyến × 3 giờ × 7 ngày = <strong>126 khung</strong>, và 125 + 1 = 126.</p>
+<p>Máy làm gì [CODE <code>RegularTimetableService</code>]:</p>
+<ol>
+<li>Xếp <strong>mọi khung của mọi tuyến trên cùng một trục giờ, sớm trước</strong>. Chuyến vừa xếp được giữ chỗ tạm,
+nên chuyến sau biết xe đã đi đâu. Nhờ vậy xe tự chạy thành <strong>vòng đi–về</strong>: xe lên Đà Lạt lúc 06:00
+thì 12:00 hay 18:00 được xếp chạy về.</li>
+<li>Khung nào đã có chuyến chính thì bỏ qua, nên bấm lại không tạo trùng.</li>
+<li>Xe sắp chạm mốc km bảo trì thì được đặt <strong>một ngày bảo trì</strong> ở bến nhà; hôm đó xe không chạy (CT7d). Lịch 45 ngày thì một xe có 2–4 ngày như thế, km đếm lại từ 0 sau mỗi ngày (LD-5).</li>
+<li>Mỗi chuyến đi qua <strong>cổng kiểm tra luật</strong> (Bài 06) rồi lưu <code>ACTIVE</code>, tức mở bán.</li>
+<li>Không ai đứng đúng bến, hay cổng từ chối, thì vẫn tạo chuyến nhưng ở <code>PENDING_APPROVAL</code>, chưa có xe,
+để Admin chọn tay. Đó là &quot;1 chuyến chờ phân công&quot;.</li>
+</ol>
+<p>Cổng kiểm tra luật là <strong>một chỗ duy nhất</strong> mà mọi cửa đều đi qua (<code>validateBusForTrip</code>,
+<code>validateStaffForTrip</code> trong <code>TS</code>). Xe: không bận, không quá hoặc sắp chạm ngưỡng bảo trì, đủ ghế cho
+số vé mở bán. Người: còn bằng lái vào ngày khởi hành, không bận, không vượt <strong>8 giờ lái mỗi ngày</strong>,
+nghỉ ít nhất <strong>30 phút</strong> giữa hai chuyến; chuyến trên 8 giờ phải có phụ xe <span class="tag tag-code">CODE</span>.</p>
+<h3 id="buoc-2-job-dem-chay-25-11-15-32-luc-app-khoi-dong">Bước 2 — Job đêm chạy (25/11, 15:32, lúc app khởi động)</h3>
+<p>Job đêm chạy lúc <strong>01:00</strong> mỗi đêm. Vì app chạy trên máy cá nhân và đêm thường tắt, nó còn <strong>chạy bù
+một lần khi app khởi động</strong>, và Admin có thể bấm <strong>&quot;Chạy ngay&quot;</strong> trên màn Đề xuất [CODE
+<code>NightlyDispatchService</code>]. Chạy lại bao nhiêu lần cũng an toàn.</p>
+<p>Khi thiếu lịch từ hai ngày trở lên (lần đầu, hay máy tắt nhiều đêm), job xếp bù <strong>từng ngày một</strong>: lịch của một ngày,
+rồi vòng tăng cường của ngày đó, rồi mới sang ngày kế. Nếu xếp hết lịch trước thì xe của ngày đông đã bị giữ mất
+(LD-11).</p>
+<p>Ba bước, mỗi bước một transaction riêng; bước nào lỗi thì ghi lại, bước sau vẫn chạy:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>#</th>
+<th>Bước</th>
+<th>Làm gì</th>
+<th>Kết quả thật ngày 25/11</th>
+</tr>
+</thead><tbody><tr>
+<td>1</td>
+<td>Vận hành mô phỏng</td>
+<td>Chuyến đã tới giờ đến thì đóng: điền số khách mô phỏng, đi đúng FSM <code>ACTIVE → DEPARTED → COMPLETED</code>, cộng km vào xe. Chuyến chờ duyệt đã qua giờ mà không ai duyệt thì <code>CANCELLED</code></td>
+<td>Đóng 6 chuyến</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Lịch thường lệ</td>
+<td>Giữ lịch đủ tới D+45, trước 25/12/2026 là D+7 (khung đã có thì bỏ qua)</td>
+<td>Không thêm gì (lịch đã tạo ở bước 1)</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Vòng dự báo</td>
+<td>Gọi dự báo và đề xuất, rồi tạo, giữ hoặc rút các vòng chờ duyệt cho D+3…D+45 (khi đó: D+7)</td>
+<td>Tạo #51616, #51618; rút #51610, #51614; giữ #51612</td>
+</tr>
+</tbody></table></div>
+<p>Bước 1 tồn tại vì app không bán vé và không ai bấm &quot;Hoàn thành&quot;. Thiếu nó thì dự báo không bao giờ có
+quan sát mới, và Bảng điều hành đầy chuyến &quot;trễ giờ&quot; (CM-23).</p>
+<p>Bước 3 là chỗ dự báo <strong>biến thành chuyến thật</strong>. Phần còn lại của câu chuyện giải thích nó.</p>
+<h3 id="buoc-3-admin-mo-man-du-bao">Bước 3 — Admin mở màn Dự báo</h3>
+<p><code>/admin/analytics/forecast</code>. Trang hiện <strong>18 chuỗi</strong> (6 tuyến × 3 giờ), mỗi chuỗi là một <strong>khung</strong>:
+một tuyến, một giờ khởi hành. Con số dự báo là <strong>số khách muốn đi</strong> của khung, không phải tỉ lệ lấp
+đầy, nên Tết làm nhu cầu gấp đôi thì hiện ra gấp đôi (QĐ-2).</p>
+<p>Trang có bốn khối: bảng <strong>45 ngày</strong>, xem từng tuần (dùng cho lịch và đề xuất), biểu đồ <strong>90 ngày</strong> (xem trước), bảng <strong>hệ số
+lễ</strong> theo chiều tuyến, và khối <strong>tự chấm điểm</strong>: trên DB thật sau CT4, sai số 16,5%, tốt hơn cách đoán
+thô &quot;trung bình 4 tuần cùng thứ&quot; (SN4) là 17,9%.</p>
+<p><strong>Luật &quot;khung đông&quot;</strong> [CODE <code>ForecastService.isHot</code>, <code>tripsNeeded</code>]:</p>
+<ul>
+<li>Khung <strong>đông</strong> khi nhu cầu dự báo &gt; <strong>90%</strong> số ghế của xe chuẩn của tuyến.</li>
+<li>Khung đông cần <strong>max(2, ⌈nhu cầu ÷ ghế⌉)</strong> chuyến; khung không đông cần 1 (QĐ-18).</li>
+</ul>
+<p>Ví dụ với Đà Lạt, xe chuẩn 40 giường <span class="tag tag-guess">SUY LUẬN — số minh hoạ</span>:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Nhu cầu dự báo</th>
+<th>÷ 40</th>
+<th>Đông?</th>
+<th>Cần mấy chuyến</th>
+<th>Chuyến thêm</th>
+</tr>
+</thead><tbody><tr>
+<td>30</td>
+<td>0,75</td>
+<td>Không</td>
+<td>1</td>
+<td>0</td>
+</tr>
+<tr>
+<td>38</td>
+<td>0,95</td>
+<td>Có</td>
+<td>max(2, 1) = 2</td>
+<td>1</td>
+</tr>
+<tr>
+<td>85</td>
+<td>2,13</td>
+<td>Có</td>
+<td>max(2, 3) = 3</td>
+<td>2</td>
+</tr>
+</tbody></table></div>
+<p>Ngày 25/11, hai ô của cặp Đà Lạt được tô đỏ: <strong>thứ Bảy 28/11 18:00 Miền Đông → Đà Lạt</strong> và <strong>Chủ nhật
+29/11 12:00 Đà Lạt → Miền Đông</strong>. Khách đi chơi cuối tuần: tối thứ Bảy lên, trưa Chủ nhật về. [SUY
+LUẬN] Ta biết hai khung này đông vì job đã tạo chuyến thêm cho chúng, mà thẻ chỉ có khi khung cần hơn
+một chuyến. Con số dự báo chính xác của hai ô không được ghi lại trong tài liệu.</p>
+<p>Bên trong [CODE <code>SlotDemandModel</code>]: mỗi khung được giải thích bằng mức trung bình, <strong>thứ trong tuần</strong>,
+<strong>xu hướng</strong>, và <strong>hệ số dịp lễ</strong> học chung theo chiều tuyến. Khung <strong>bán hết vé</strong> chỉ cho biết &quot;nhu
+cầu ≥ số ghế&quot;, nên mô hình chạy <strong>EM 5 vòng</strong> để ước lượng phần khách bị từ chối. Chỉ chuyến
+<code>COMPLETED</code> được học. Mô hình chỉ khớp lại khi lịch sử thay đổi; mở lại trang mà dữ liệu y nguyên thì
+dùng lại kết quả cũ. Đọc sâu: <strong>Bài 14</strong>.</p>
+<h3 id="buoc-4-admin-mo-man-de-xuat-tang-cuong">Bước 4 — Admin mở màn Đề xuất tăng cường</h3>
+<p><code>/admin/analytics/recommendation</code>. Màn này <strong>không tự dự báo</strong> và <strong>không tự đặt luật</strong>. Nó ghép ba thứ
+đã có: dự báo (bước 3), bộ chọn xe/tài xế của <code>TripService</code>, và cổng kiểm tra luật [CODE
+<code>RecommendationService</code>, roadmap §3].</p>
+<p><strong>Mỗi chuyến thêm còn thiếu là một thẻ.</strong> Khung cần N chuyến, đã có M chuyến chưa hủy, thì có N − M
+thẻ. Trên mỗi thẻ: xe đề xuất, tài xế đề xuất, số khách kỳ vọng, <strong>lượt đi kèm</strong>, doanh thu, chi phí
+và <strong>lãi cả vòng</strong>.</p>
+<p><strong>Vì sao là &quot;cả vòng&quot;?</strong> Xe tăng cường rời bến nhà thì phải quay về. Có bốn kiểu lượt đi kèm [CODE
+<code>LoopLegKind</code>]:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Kiểu</th>
+<th>Khi nào</th>
+<th>Ví dụ</th>
+</tr>
+</thead><tbody><tr>
+<td>Về ngay</td>
+<td>Chuyến thêm rời bến nhà</td>
+<td>Lên Đà Lạt 18:00 T7, về bằng khung 06:00 CN, gần như rỗng</td>
+</tr>
+<tr>
+<td>Đưa xe tới</td>
+<td>Chuyến thêm về bến nhà, mà ở bến xa không có xe rảnh</td>
+<td>Một xe lên Đà Lạt 18:00 T7 gần như rỗng, để 12:00 CN chạy chuyến thêm về</td>
+</tr>
+<tr>
+<td>Không cần</td>
+<td>Xe đang đứng sẵn ở bến xa</td>
+<td>Xe nhà đang rảnh ở Đà Lạt chạy chuyến thêm về</td>
+</tr>
+<tr>
+<td>Giữ xe</td>
+<td>Chuyến thêm đi và một chuyến thêm về sau đó của cùng cặp, chạy bằng một xe, một kíp; xe chờ ở bến xa</td>
+<td>Ví dụ thật ngay dưới đây</td>
+</tr>
+</tbody></table></div>
+<p>Thẻ xếp theo lãi cả vòng <strong>giảm dần</strong>. Thẻ nào đủ điều kiện thì xe và tài xế của nó được <strong>giữ chỗ
+tạm</strong>, nên thẻ sau không chọn trùng. Cả danh sách là một kế hoạch chạy được cùng lúc. Thẻ <strong>lỗ</strong> vẫn
+hiện (gắn nhãn &quot;lỗ dự kiến&quot;); chạy hay không là việc của Admin.</p>
+<h4 id="vi-du-that-vong-giu-xe-51616">Ví dụ thật: vòng giữ xe #51616</h4>
+<p>Lúc đầu máy có <strong>hai vòng riêng</strong>, mỗi vòng có một lượt gần như rỗng:</p>
+<ul>
+<li><strong>#51610:</strong> lên Đà Lạt 18:00 T7 28/11 (chuyến thêm), về 06:00 CN 29/11 (lượt về ngay, gần rỗng).</li>
+<li><strong>#51614:</strong> lên Đà Lạt 18:00 T7 28/11 (lượt đưa xe tới, gần rỗng), về 12:00 CN 29/11 (chuyến thêm).</li>
+</ul>
+<p>Hai vòng = bốn lượt chạy, hai lượt gần như rỗng. Tổng lãi hai vòng: <strong>2,21 triệu</strong>.</p>
+<p>CT9 nhận ra: chỉ cần <strong>một xe</strong> lên chuyến thêm tối thứ Bảy, <strong>chờ ở Đà Lạt</strong>, rồi về bằng chuyến thêm
+trưa Chủ nhật. Job rút #51610 và #51614, tạo <strong>vòng giữ xe #51616</strong>: xe <strong>11A-111.11</strong>, một tài xế,
+không phụ xe (tuyến 6 giờ không bắt buộc).</p>
+<figure class="diagram"><pre class="mermaid">gantt
+    title Vòng giữ xe 51616, xe 11A-111.11
+    dateFormat YYYY-MM-DD HH:mm
+    axisFormat %d/%m %H:%M
+    section Xe 11A-111.11
+    Chạy Miền Đông lên Đà Lạt, chuyến thêm     :a1, 2026-11-28 18:00, 6h
+    Đợi khung về sớm nhất 06h00                 :a2, after a1, 6h
+    Chờ thêm (tính tiền chờ)                    :crit, a3, after a2, 6h
+    Chạy Đà Lạt về Miền Đông, chuyến thêm       :a4, after a3, 6h</pre></figure>
+<p>Đọc dòng thời gian:</p>
+<ul>
+<li>18:00 T7 xe rời Miền Đông, 00:00 CN tới Đà Lạt.</li>
+<li>Khung về sớm nhất là <strong>06:00 CN</strong>: nếu &quot;về ngay&quot; thì xe đi lúc đó [CODE <code>LoopEconomics.earliestReturn</code>].</li>
+<li>Xe ở lại tới <strong>12:00 CN</strong>, tức <strong>chờ thêm 6 giờ</strong> so với về ngay. Chỉ 6 giờ này bị tính tiền chờ.</li>
+<li>12:00 CN xe chạy chuyến thêm về, 18:00 CN tới Miền Đông.</li>
+<li>Tài xế lái 6 giờ ngày 28/11 và 6 giờ ngày 29/11, mỗi ngày dưới 8 giờ.</li>
+</ul>
+<p>Tiền của vòng:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Khoản</th>
+<th>Phép tính</th>
+<th>Tiền</th>
+<th>Nguồn</th>
+</tr>
+</thead><tbody><tr>
+<td>Chi phí hai lượt</td>
+<td>2 × 2.100.000đ</td>
+<td>4.200.000đ</td>
+<td><span class="tag tag-code">CODE</span></td>
+</tr>
+<tr>
+<td>Tiền chờ</td>
+<td>(333.000đ × 1 tài xế + 330.000đ) × 6 ÷ 24</td>
+<td>165.750đ</td>
+<td><span class="tag tag-code">CODE</span> công thức CM-8</td>
+</tr>
+<tr>
+<td><strong>Lãi cả vòng</strong></td>
+<td>do job tính</td>
+<td><strong>6.174.074đ</strong></td>
+<td>số thật</td>
+</tr>
+<tr>
+<td>Doanh thu suy ngược</td>
+<td>6.174.074 + 4.200.000 + 165.750</td>
+<td>≈ 10.539.824đ</td>
+<td><span class="tag tag-guess">SUY LUẬN</span></td>
+</tr>
+<tr>
+<td>Số khách kỳ vọng của cả hai chuyến thêm</td>
+<td>10.539.824 ÷ 300.000đ</td>
+<td>≈ 35 khách</td>
+<td><span class="tag tag-guess">SUY LUẬN</span>, giả định giá 300.000đ</td>
+</tr>
+</tbody></table></div>
+<p>So với hai vòng riêng: <strong>6,17 triệu thay cho 2,21 triệu</strong>. Phần lợi gần bằng hai lượt rỗng không phải
+chạy (2 × 2,1 = 4,2 triệu), trừ 165.750đ tiền chờ.</p>
+<p>Máy chỉ ghép khi lãi vòng giữ lớn hơn lãi hai vòng riêng [CODE <code>LoopEconomics.pairHolds</code>], và chờ tối
+đa <strong>7 ngày</strong>. Luật gốc của chủ dự án (QĐ-25): giữ xe ở bến xa khi tiền chờ còn lại nhỏ hơn lợi ích
+của việc chờ. Lợi ích tối đa là <strong>2 × chi phí một chiều</strong>, vì chờ đắt hơn mức đó thì cho xe về rỗng
+rồi sau gửi xe khác lên còn rẻ hơn. Với Đà Lạt: 4,2 triệu ÷ 663.000đ/ngày ≈ 6,3 ngày chờ là hết lời.</p>
+<h3 id="buoc-5-admin-xem-ke-hoach-cap-tuyen-tuy-chon">Bước 5 — Admin xem Kế hoạch cặp tuyến (tuỳ chọn)</h3>
+<p><code>/admin/analytics/pair-plan</code>. Trang này <strong>không tính gì mới</strong>, chỉ sắp xếp lại chuyến đã có, thẻ đề
+xuất và dự báo thành một bảng cho mỗi cặp, mỗi ngày: hai chiều đặt cạnh nhau ở mỗi giờ 06/12/18, mỗi xe
+một hàng, chuyến thêm có dấu ★ kèm lượt đi kèm [CODE <code>PairPlanService</code>].</p>
+<p>Câu hỏi của thầy hướng dẫn mà trang trả lời: <strong>&quot;nhìn vào là thấy chiều nào được tăng cường, xe lấy từ
+đâu, đi rồi về thế nào, cả vòng lãi bao nhiêu&quot;</strong>. Với #51616, mục &quot;xe được giữ ở bến xa&quot; ghi xe
+11A-111.11 chờ ở Đà Lạt ngày 29/11.</p>
+<h3 id="buoc-6-admin-thu-what-if-tuy-chon">Bước 6 — Admin thử What-if (tuỳ chọn)</h3>
+<p><code>/admin/analytics/what-if</code>. Admin hỏi &quot;nếu khách tăng 120% (hay giảm 70%) thì sao?&quot;. Máy nhân nhu cầu
+dự báo với hệ số đó rồi tính lại: bao nhiêu khung đông, cần bao nhiêu chuyến thêm, đội xe có đủ không,
+lãi bao nhiêu. Phép ghép vòng giữ xe giống hệt màn Đề xuất (CT9a).</p>
+<p>What-if <strong>chỉ ước lượng ở mức thống kê</strong>. Nó cố ý không chạy lại bộ chọn xe trên một đội xe giả định,
+vì đó là thay đổi rủi ro nhất mà roadmap đã loại (§3).</p>
+<h3 id="buoc-7-admin-duyet">Bước 7 — Admin duyệt</h3>
+<p><code>/admin/trips/pending</code>. Hàng chờ có cả chuyến của <strong>job đêm</strong> (nhãn &quot;🔁 Vòng dự báo #id&quot;) lẫn của <strong>job
+10 giây</strong> và chuyến lịch thường lệ chưa có xe.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Admin bấm</th>
+<th>Điều xảy ra</th>
+<th>Ví dụ thật</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>Xác nhận</strong> (chuyến máy đã chọn đủ xe và tài xế)</td>
+<td>Cổng kiểm tra luật <strong>chạy lại một lần nữa</strong>, rồi <strong>cả vòng</strong> thành <code>ACTIVE</code>: mở bán, đóng dấu giờ mở bán</td>
+<td>Xác nhận #51616: hai lượt <code>ACTIVE</code></td>
+</tr>
+<tr>
+<td><strong>Duyệt tay</strong> (chuyến chưa có xe)</td>
+<td>Admin chọn xe, tài xế, phụ xe trong dropdown; người ở bến khác có ghi chú; cổng kiểm tra rồi <code>ACTIVE</code></td>
+<td>Duyệt #51493 (Đà Lạt → Miền Đông 12:00 27/11) bằng xe .15 và tài xế 18, người duy nhất ở Đà Lạt rảnh giờ đó</td>
+</tr>
+<tr>
+<td><strong>Từ chối cả vòng</strong></td>
+<td>Mọi lượt thành <code>CANCELLED</code>. Máy hiểu là Admin đã nói &quot;không&quot; cho khung đó, nên <strong>không đề xuất lại</strong></td>
+<td>Từ chối #51618 (Cần Thơ): hai lượt <code>CANCELLED</code></td>
+</tr>
+</tbody></table></div>
+<p>Phân biệt hai kiểu &quot;bỏ&quot; [CODE <code>ForecastLoopService</code>]:</p>
+<ul>
+<li><strong>Máy tự rút</strong> một vòng chưa ai duyệt khi dự báo giảm, hoặc khi chỉ còn dưới <strong>72 giờ</strong> (không kịp bán
+vé). Đó là <strong>xoá mềm</strong>, nên dự báo tăng lại thì khung vẫn được đề xuất lại.</li>
+<li><strong>Admin từ chối</strong> thì là <code>CANCELLED</code>, và khung đó bị bỏ qua từ đó về sau.</li>
+</ul>
+<p>Vì sao kiểm tra lại lúc xác nhận? Giữa đêm tạo vòng và sáng bấm duyệt, tài xế có thể đã bị xếp việc
+khác, xe có thể đã vào xưởng. Chọn xong rồi kiểm tra lại là khuôn có từ trước trong
+<code>confirmAutoAssignedTrip</code> (roadmap §3).</p>
+<h3 id="buoc-8-ve-ban-ra-job-10-giay-canh-chung">Bước 8 — Vé bán ra, job 10 giây canh chừng</h3>
+<p>Chuyến <code>ACTIVE</code> đang mở bán. Vì chưa có cổng khách hàng, số vé được Admin gõ ở form sửa chuyến.</p>
+<p>Mỗi <strong>10 giây</strong>, <code>TS.scanAndSuggestExtraTrips</code> xét từng khung đang bán. Nó tạo một chuyến tăng cường
+khi <strong>đủ cả năm điều kiện</strong> <span class="tag tag-code">CODE</span>:</p>
+<ol>
+<li>tổng vé ÷ tổng ghế của <strong>cả khung</strong> &gt; <strong>90%</strong>;</li>
+<li>chuyến chính chưa khởi hành;</li>
+<li>còn ít nhất <strong>72 giờ</strong> tới giờ đi (kịp bán vé cho chuyến mới);</li>
+<li>đã mở bán ít nhất <strong>48 giờ</strong> (tránh đợt vé ảo lúc mới mở), trừ khi đã ≥ <strong>95%</strong>;</li>
+<li>khung chưa có chuyến tăng cường nào đang chờ duyệt.</li>
+</ol>
+<p>Chuyến tạo ra đi <strong>sau chuyến chính 30 phút</strong>, ở <code>PENDING_APPROVAL</code>. Máy chọn một xe và một tài xế cho
+<strong>cả vòng đi và về</strong> (LD-12, 2026-12-25) và đề xuất luôn lượt đi kèm; chọn không được thì để Admin chọn
+tay. Chúng vào cùng Hàng chờ duyệt ở bước 7, mang nhãn &quot;Vòng theo vé bán&quot;; duyệt một lượt là duyệt cả vòng.</p>
+<p>Ví dụ <span class="tag tag-guess">SUY LUẬN — số minh hoạ</span>: khung 06:00 thứ Sáu Miền Đông → Vũng Tàu, xe Limousine 22 chỗ, đã bán
+21 vé, còn 4 ngày, mới mở bán 30 giờ. 21 ÷ 22 = 95,5% ≥ 95%, nên bỏ qua điều kiện 48 giờ. Máy tạo
+chuyến 06:30 đi Vũng Tàu và lượt 12:00 về Miền Đông, cùng một xe, chờ duyệt.</p>
+<h3 id="buoc-9-ngay-chay-bang-dieu-hanh">Bước 9 — Ngày chạy: Bảng điều hành</h3>
+<p><code>/admin/dispatch</code> chia chuyến 48 giờ tới thành ba nhóm: <strong>đang chạy</strong>, <strong>trễ giờ</strong> (tới giờ mà chưa
+bấm xuất phát), <strong>sắp khởi hành</strong>. Mỗi chuyến có ba nút [CODE <code>DispatchController</code>]:</p>
+<figure class="diagram"><pre class="mermaid">stateDiagram-v2
+    [*] --&gt; PENDING_APPROVAL: Job đêm, job 10 giây, lịch thiếu xe
+    [*] --&gt; ACTIVE: Lịch thường lệ, Admin tạo tay
+    PENDING_APPROVAL --&gt; ACTIVE: Admin Xác nhận hoặc Duyệt tay
+    PENDING_APPROVAL --&gt; CANCELLED: Admin Từ chối, hoặc quá giờ chưa duyệt
+    ACTIVE --&gt; DEPARTED: Nút Xuất phát
+    ACTIVE --&gt; CANCELLED: Nút Hủy
+    DEPARTED --&gt; COMPLETED: Nút Hoàn thành
+    COMPLETED --&gt; [*]
+    CANCELLED --&gt; [*]</pre></figure>
+<ul>
+<li><strong>Xuất phát</strong> (<code>DEPARTED</code>): xe chuyển sang đang chạy.</li>
+<li><strong>Hoàn thành</strong> (<code>COMPLETED</code>): xe về sẵn sàng, odometer cộng quãng đường tuyến.</li>
+<li><strong>Hủy</strong> (<code>CANCELLED</code>): chuyến dừng bán; số vé đã bán được giữ nguyên.</li>
+</ul>
+<p>Bảng điều hành <strong>không có nút kích hoạt</strong>: mọi đường tới <code>ACTIVE</code> từ chờ duyệt phải qua màn Duyệt, nơi
+cổng kiểm tra luật chạy (lỗi #10). Các chuyển trạng thái do FSM trong <code>TS.updateTripStatus</code> kiểm, chỉ
+cho đúng các mũi tên ở sơ đồ. Đọc sâu: <strong>Bài 05</strong>.</p>
+<p>Nếu không ai bấm, bước &quot;vận hành mô phỏng&quot; của job đêm làm thay đêm hôm sau (bước 2).</p>
+<p>Có sự cố dọc đường (hỏng xe, tai nạn…), Admin ghi ở <code>/admin/incidents</code> thay cho tài xế, vì app không có
+cổng cho tài xế (roadmap §4).</p>
+<h3 id="buoc-10-sau-khi-chay-vong-khep-lai">Bước 10 — Sau khi chạy: vòng khép lại</h3>
+<p>Một chuyến <code>COMPLETED</code> kéo theo ba việc:</p>
+<ul>
+<li><strong>Dự báo có thêm một quan sát.</strong> Lần tới mở màn Dự báo, hay job đêm chạy, mô hình thấy lịch sử đổi và
+khớp lại. Đây là mũi tên từ E về F trên sơ đồ mục 2.</li>
+<li><strong>Km của xe tăng.</strong> Gần mốc bảo trì thì lịch thường lệ tự đặt ngày bảo trì (bước 1). Màn <strong>Đề xuất
+thay xe</strong> xếp hạng xe nên thay trước theo điểm = 70% độ hao mòn (tổng km trọn đời, không phải km từ
+lần bảo trì cuối) + 30% độ tin cậy (số sự cố hỏng xe và tai nạn) [CODE <code>VehicleReplacementService</code>].</li>
+<li><strong>Giờ lái của tài xế</strong> được tính vào ngày khởi hành. Màn <strong>Đề xuất tài xế</strong> gợi ý ai còn rảnh giờ.</li>
+</ul>
+<p>Đêm sau, job đêm lại chạy. Vòng lặp tiếp tục.</p>
+<hr>
+<h2 id="5-ai-lam-gi-may-hay-admin">5. Ai làm gì: máy hay Admin</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Việc</th>
+<th>Máy tự làm</th>
+<th>Admin phải làm</th>
+</tr>
+</thead><tbody><tr>
+<td>Khai báo bến, tuyến, xe, tài xế, tham số</td>
+<td></td>
+<td>✔</td>
+</tr>
+<tr>
+<td>Tạo lịch thường lệ lần đầu</td>
+<td></td>
+<td>✔ bấm &quot;Tạo lịch&quot;</td>
+</tr>
+<tr>
+<td>Giữ lịch đủ 45 ngày</td>
+<td>✔ job đêm</td>
+<td></td>
+</tr>
+<tr>
+<td>Dự báo nhu cầu</td>
+<td>✔ khi mở trang hoặc khi job đêm chạy</td>
+<td>Chỉ xem</td>
+</tr>
+<tr>
+<td>Lập chuyến tăng cường theo dự báo</td>
+<td>✔ job đêm, D+3…D+45, chỉ thẻ có lãi</td>
+<td>Xác nhận / Từ chối</td>
+</tr>
+<tr>
+<td>Rút vòng khi dự báo giảm hoặc quá hạn duyệt</td>
+<td>✔</td>
+<td></td>
+</tr>
+<tr>
+<td>Bắt khung bán vé bất ngờ quá nhanh</td>
+<td>✔ job 10 giây</td>
+<td>Xác nhận / Duyệt tay / Từ chối</td>
+</tr>
+<tr>
+<td>Chọn xe, tài xế</td>
+<td>✔ đề xuất sẵn</td>
+<td>Có thể chọn khác ở màn Duyệt</td>
+</tr>
+<tr>
+<td>Kiểm tra luật</td>
+<td>✔ mọi cửa, và lại lúc duyệt</td>
+<td></td>
+</tr>
+<tr>
+<td>Xuất phát / Hoàn thành / Hủy</td>
+<td>✔ vận hành mô phỏng, đêm hôm sau</td>
+<td>✔ Bảng điều hành</td>
+</tr>
+<tr>
+<td>Ghi sự cố</td>
+<td></td>
+<td>✔</td>
+</tr>
+</tbody></table></div>
+<p><strong>Máy không bao giờ tự mở bán một chuyến tăng cường.</strong> Chuyến tăng cường nào cũng qua tay Admin. Chỉ
+chuyến thường lệ mới được máy mở bán thẳng, vì đó là lịch cố định của nhà xe.</p>
+<hr>
+<h2 id="6-bang-con-so-moc-de-nho-khi-bao-ve">6. Bảng con số mốc (để nhớ khi bảo vệ)</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Con số</th>
+<th>Ý nghĩa</th>
+<th>Chỗ trong code</th>
+</tr>
+</thead><tbody><tr>
+<td>06:00, 12:00, 18:00</td>
+<td>Giờ chạy thường lệ, cả hai chiều</td>
+<td><code>RegularTimetable.DEPARTURE_HOURS</code></td>
+</tr>
+<tr>
+<td>45 ngày</td>
+<td>Tầm lên lịch: lịch thường lệ, thẻ đề xuất, What-if, vòng dự báo</td>
+<td><code>ForecastService.FORECAST_HORIZON_DAYS</code></td>
+</tr>
+<tr>
+<td>90 ngày</td>
+<td>Biểu đồ xem trước trên màn Dự báo</td>
+<td><code>ForecastService.PREVIEW_DAYS</code></td>
+</tr>
+<tr>
+<td>28 ngày</td>
+<td>Số ngày quan sát tối thiểu để một khung được dự báo</td>
+<td><code>ForecastService.MIN_OBSERVED_DAYS</code></td>
+</tr>
+<tr>
+<td>&gt; 90%</td>
+<td>Ngưỡng &quot;đông&quot;, một định nghĩa cho cả vé thật lẫn dự báo</td>
+<td><code>Trip.exceedsReinforcementThreshold</code>, <code>ForecastService.isHot</code></td>
+</tr>
+<tr>
+<td>max(2, ⌈d ÷ ghế⌉)</td>
+<td>Số chuyến một khung đông cần</td>
+<td><code>ForecastService.tripsNeeded</code></td>
+</tr>
+<tr>
+<td>72 giờ</td>
+<td>Hạn tạo chuyến thêm; hạn duyệt vòng dự báo (D+3)</td>
+<td><code>TripService.MIN_HOURS_BEFORE_DEPARTURE</code></td>
+</tr>
+<tr>
+<td>48 giờ / 95%</td>
+<td>Job 10 giây: phải mở bán đủ lâu, trừ khi đã rất đông</td>
+<td><code>MIN_SALE_OPEN_HOURS</code>, <code>INSTANT_HOT_THRESHOLD</code></td>
+</tr>
+<tr>
+<td>+30 phút</td>
+<td>Giờ đi của chuyến tăng cường do job 10 giây tạo</td>
+<td><code>TripService.createExtraTrip</code></td>
+</tr>
+<tr>
+<td>8 giờ/ngày</td>
+<td>Giờ lái tối đa của một tài xế; chuyến trên 8 giờ cần phụ xe</td>
+<td><code>TripService</code>, <code>LoopEconomics.MAX_DAILY_DRIVING_HOURS</code></td>
+</tr>
+<tr>
+<td>30 phút / 1 giờ</td>
+<td>Nghỉ tối thiểu của người / thời gian chuẩn bị xe giữa hai chuyến</td>
+<td><code>MIN_REST_BETWEEN_TRIPS_MINUTES</code>, <code>BUS_PREP_BUFFER_HOURS</code></td>
+</tr>
+<tr>
+<td>01:00</td>
+<td>Giờ hẹn của job đêm</td>
+<td><code>dispatch.nightly.cron</code></td>
+</tr>
+<tr>
+<td>7 ngày</td>
+<td>Lịch sử cũ hơn chừng này thì job đêm không tự tạo vòng</td>
+<td><code>ForecastLoopService.MAX_STALE_DAYS</code></td>
+</tr>
+<tr>
+<td>7 ngày</td>
+<td>Thời gian giữ xe ở bến xa tối đa (3 cặp ngắn)</td>
+<td><code>LoopEconomics.MAX_HOLD_DAYS</code></td>
+</tr>
+<tr>
+<td>46 ngày</td>
+<td>Trần một lần bấm &quot;Tạo lịch&quot;: hôm nay cộng 45 ngày</td>
+<td><code>RegularTimetableService.MAX_DAYS</code></td>
+</tr>
+<tr>
+<td>5 vòng</td>
+<td>Số vòng EM của mô hình dự báo</td>
+<td><code>SlotDemandModel.EM_ROUNDS</code></td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="7-cam-bay-va-gioi-han-phai-noi-ro">7. Cạm bẫy và giới hạn phải nói rõ</h2>
+<ul>
+<li><strong>Mở app là ghi vào DB.</strong> Từ CT8, mỗi lần app khởi động job đêm chạy bù: đóng chuyến, thêm lịch, tạo
+hoặc rút vòng. Muốn mở app chỉ để xem trên DB thật thì chạy với <code>-Ddispatch.nightly.enabled=false</code>.</li>
+<li><strong>App tắt hơn 7 ngày</strong> thì lịch sử cũ quá 7 ngày, job đêm thôi tự tạo vòng (chỉ rút theo hạn duyệt)
+cho tới khi dữ liệu được bổ sung (CM-10).</li>
+<li><strong>Số khách là mô phỏng</strong>, cả lịch sử lẫn vé mà job đêm điền. Sai số tự chấm 16,5% là sai số trên dữ
+liệu mô phỏng.</li>
+<li><strong>Lãi trên thẻ là kỳ vọng</strong>, tính theo phân phối nhu cầu của mô hình, không phải số vé chắc chắn
+bán được.</li>
+<li><strong>What-if và Đề xuất lệch nhau 212.985đ</strong> trên DB thật ở mức 100%. Đã truy ra: màn Đề xuất tính khách
+tràn theo số ghế của xe được chọn, What-if theo xe chuẩn (giới hạn đã ghi ở QĐ-22). Đề xuất đóng như
+một giới hạn đã biết (CM-36) đang chờ chủ dự án chốt.</li>
+<li><strong>Không có đăng nhập, không có cổng khách hàng, không có cổng tài xế.</strong> Đều là phạm vi đã loại hoặc
+chưa làm (roadmap §4, Phase 9).</li>
+</ul>
+<hr>
+<h2 id="8-doc-tiep">8. Đọc tiếp</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>Muốn hiểu sâu</th>
+<th>Bài</th>
+</tr>
+</thead><tbody><tr>
+<td>Spring MVC, controller, service, repository là gì</td>
+<td>00a, 00b</td>
+</tr>
+<tr>
+<td>Xe, bến, tuyến, tài xế</td>
+<td>01, 02, 03, 04</td>
+</tr>
+<tr>
+<td>Vòng đời chuyến (FSM) và trạng thái xe</td>
+<td>05</td>
+</tr>
+<tr>
+<td>Cổng kiểm tra luật (8 giờ lái, bằng lái, bảo trì, vị trí)</td>
+<td>06</td>
+</tr>
+<tr>
+<td>Mô hình dự báo, tính tay</td>
+<td>14</td>
+</tr>
+<tr>
+<td>Job 10 giây, màn Duyệt, Bảng điều hành, Đề xuất, What-if</td>
+<td>08, 09, 10, 17, 18 (chưa viết)</td>
+</tr>
+<tr>
+<td>Lý do của từng quyết định</td>
+<td><code>docs/development/forecast_decisions.md</code>, <code>route_pairs_decisions.md</code></td>
+</tr>
+</tbody></table></div>
+
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>
+  try {
+    document.querySelectorAll('pre.code code').forEach(function (el) {
+      if (window.hljs) window.hljs.highlightElement(el);
+    });
+  } catch (e) { /* tô màu là tiện ích, lỗi thì để code thường */ }
+
+  // Sơ đồ Mermaid: artifact trên claude.ai tự vẽ. Khi mở file cục bộ (file://)
+  // thì tự nạp thư viện Mermaid từ CDN để vẽ.
+  (function () {
+    if (location.protocol !== 'file:') return;
+    var s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js';
+    s.onload = function () {
+      var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      window.mermaid.initialize({ startOnLoad: false, theme: dark ? 'dark' : 'default', securityLevel: 'loose' });
+      window.mermaid.run({ querySelector: 'pre.mermaid' });
+    };
+    document.head.appendChild(s);
+  })();
+</script>

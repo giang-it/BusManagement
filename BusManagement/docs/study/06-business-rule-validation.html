@@ -222,7 +222,7 @@ buộc: Xe … sẽ SẮP/QUÁ ngưỡng bảo trì (5000km) sau chuyến này�
 </tr>
 <tr>
 <td>Lớp &quot;không-mời&quot;</td>
-<td><code>TS:1576-1778</code> (dropdown), <code>:308-332</code> + <code>:472-523</code> (AI), <code>TripRestController.java:47-88</code> (API form Tạo)</td>
+<td><code>TS:1576-1778</code> (dropdown), <code>:308-332</code> + <code>:472-523</code> (máy), <code>TripRestController.java:47-88</code> (API form Tạo)</td>
 <td>Lọc trước những gì validator sẽ từ chối</td>
 </tr>
 <tr>
@@ -314,7 +314,7 @@ buộc: Xe … sẽ SẮP/QUÁ ngưỡng bảo trì (5000km) sau chuyến này�
     subgraph OFFER["Lớp không-mời - lọc trước"]
         API["API form Tạo&lt;br/&gt;...ForTimeRange"]
         DD["Dropdown Duyệt, Sửa&lt;br/&gt;getAvailable...ForTrip"]
-        AI["AI tự phân công&lt;br/&gt;findBestAvailableBus, Driver"]
+        AUTO["Máy tự phân công&lt;br/&gt;findBestAvailableBus, Driver"]
     end
     subgraph GATE["Lớp chặn thật - TripService"]
         VB["validateBusForTrip&lt;br/&gt;6 luật xe"]
@@ -335,7 +335,7 @@ buộc: Xe … sẽ SẮP/QUÁ ngưỡng bảo trì (5000km) sau chuyến này�
     VB &amp; VS --&gt; H --&gt; R
     API -.-&gt;|cùng luật, chạy trước| H
     DD -.-&gt; H
-    AI -.-&gt; H</pre></figure>
+    AUTO -.-&gt; H</pre></figure>
 <p>Thứ tự kiểm (<strong>fail-fast</strong> — <em>&quot;gặp lỗi đầu tiên là dừng, không kiểm tiếp&quot;</em>):</p>
 <figure class="diagram"><pre class="mermaid">flowchart TD
     B1["Xe REPAIRING?"] --&gt; B2["Xe TRAVELING mà không chuyến DEPARTED nào giải thích?"]
@@ -369,7 +369,7 @@ Từ 2026-12-25 (LD-13) còn một luật nữa cho <strong>mọi vai</strong>, 
 <strong>2 ngày nghỉ trong tháng</strong> (<code>requireRestDays()</code>, cách đếm ở <code>RestDayRule</code>). Chỉ hỏi khi chuyến lấy
 đi một ngày nghỉ. Ví dụ: tháng 1 có 31 ngày, đã làm 29 ngày thì nhận thêm chuyến vào một trong 29
 ngày đó được, vào ngày thứ 30 thì không.</li>
-<li><strong>Hai lớp bảo vệ.</strong> Dropdown, API form Tạo và AI lọc trước (lớp không-mời) — nguyên tắc &quot;một
+<li><strong>Hai lớp bảo vệ.</strong> Dropdown, API form Tạo và máy lọc trước (lớp không-mời) — nguyên tắc &quot;một
 chiều&quot;: lớp mời <strong>không được rộng hơn</strong> validator. Validator là lớp chặn thật duy nhất.</li>
 </ol>
 <hr>
@@ -1088,8 +1088,8 @@ chặt hơn của máy: vị trí hai phía, km và ngày bảo trì của cả 
 <code>updateManualTrip()</code>. Validator không đổi: người vẫn lưu được chuyến có xe đang ở bến khác (CM-5 B — mềm cho người).</li>
 <li><strong>Xác nhận AUTO</strong> — <code>[approve-form.html, nút Xác nhận]</code> → <code>ATC.confirmAutoAssigned()</code> →
 <code>confirmAutoAssignedTrip()</code> <code>TS:999-1037</code>: <code>requirePendingApproval</code> → xe/tài xế khác <code>null</code> →
-hai validator <strong>trên chính tài nguyên AI đã chọn</strong> (<code>:1018-1019</code>) → kích hoạt. Đây là &quot;double-check&quot;:
-AI chọn bằng bộ lọc lúc tạo đề xuất, validator kiểm lại lúc Admin bấm — có thể cách nhau nhiều ngày.</li>
+hai validator <strong>trên chính tài nguyên máy đã chọn</strong> (<code>:1018-1019</code>) → kích hoạt. Đây là &quot;double-check&quot;:
+máy chọn bằng bộ lọc lúc tạo đề xuất, validator kiểm lại lúc Admin bấm — có thể cách nhau nhiều ngày.</li>
 <li><strong>Duyệt thủ công thành công</strong> — như §4 nhưng qua hết luật ⇒ <code>changeStatusToActive</code> → <code>save</code> →
 &quot;✅ Chuyến xe #… đã được phân công và kích hoạt thành công!&quot; → <code>/admin/trips/pending</code>.</li>
 <li><strong>Lấy danh sách cho form Tạo</strong> — <code>[JS trip-create-form.html:482-484, fetch GET /api/admin/trips/available-resources?departure=…&amp;arrival=…]</code> → <code>TripRestController</code> <code>:47-86</code>: giờ
@@ -1099,7 +1099,7 @@ trả JSON <code>buses</code>/<code>drivers</code>/<code>assistants</code> → J
 <li><strong>Dropdown màn Duyệt / Sửa</strong> — <code>getAvailableBusesForTrip</code>, <code>…DriversForTrip</code>, <code>…AssistantsForTrip</code>
 (<code>TS:1576-1658</code>), có <code>excludeTripId = tripId</code>. Màn Sửa <strong>cưỡng bức thêm</strong> xe đang gán vào danh sách
 dù nó không còn hợp lệ (<code>ATM:314-318</code>) — để Admin thấy mình đang dùng xe nào. Từ 🟣#3 (2026-12-18) ô người của màn Sửa cũng dùng hai danh sách này, cộng người đang giữ đúng vai đó (<code>withAssigned</code>, <code>ATM:327-331</code>); trước đó nó đổ mọi hồ sơ tài xế, kể cả người bị khoá. Từ lỗi #47 (2026-12-23) danh sách xe bỏ xe ít chỗ hơn số vé đã bán.</li>
-<li><strong>AI tự phân công</strong> — từ LD-12 (2026-12-25), job 10 giây chọn cả vòng đi và về bằng <code>LoopChooser</code>, và mỗi lượt qua cổng
+<li><strong>Máy tự phân công</strong> — từ LD-12 (2026-12-25), job 10 giây chọn cả vòng đi và về bằng <code>LoopChooser</code>, và mỗi lượt qua cổng
 dry-run. Chuyến chỉ có một lượt thì vẫn: <code>@Scheduled</code> → <code>createExtraTrip()</code> → <code>autoAssignResources()</code> →
 <code>findBestAvailableBus()</code> <code>TS:308-332</code> (xe <code>READY</code>, không bận, không chạm ngưỡng bảo dưỡng; đúng loại
 tuyến xếp trước, rồi ít km nhất) và <code>findBestAvailableDriver()</code> <code>:472-523</code> (ưu tiên bằng còn hạn<aside class="callout"><p>7 ngày, ít giờ lái nhất). Nhánh một lượt này <strong>không</strong> gọi validator; validator chạy khi Admin xác nhận (Bài 08).</p>
@@ -1144,19 +1144,19 @@ mời rồi bị từ chối lúc lưu.</p>
 </tr>
 <tr>
 <td>Không chạm ngày bảo trì dự kiến của xe (CT7d)</td>
-<td>mọi ô chọn và AI: <code>onPlannedMaintenanceDay</code> (<code>TS:1595</code>, <code>:1691</code>)</td>
+<td>mọi ô chọn và máy: <code>onPlannedMaintenanceDay</code> (<code>TS:1595</code>, <code>:1691</code>)</td>
 <td><code>TS:1269-1271</code></td>
 <td>Giữ — cùng một hàm</td>
 </tr>
 <tr>
 <td>Xe không chạm 90% ngưỡng sau chuyến</td>
-<td>AI và dropdown Duyệt/Sửa: km từ lần bảo trì + km tuyến (từ CT7d <code>reachesNearMaintenance</code>, km tính từ 0 sau ngày bảo trì dự kiến; AI cộng thêm km đã xếp và quãng về); <strong>API form Tạo: km tại giờ đi + km của tuyến đã chọn</strong> (bản ba tham số <code>getAvailableBusesForTimeRange(…, route)</code>, từ lỗi #30)</td>
+<td>Máy và dropdown Duyệt/Sửa: km từ lần bảo trì + km tuyến (từ CT7d <code>reachesNearMaintenance</code>, km tính từ 0 sau ngày bảo trì dự kiến; máy cộng thêm km đã xếp và quãng về); <strong>API form Tạo: km tại giờ đi + km của tuyến đã chọn</strong> (bản ba tham số <code>getAvailableBusesForTimeRange(…, route)</code>, từ lỗi #30)</td>
 <td><code>TS:1363-1368</code></td>
 <td>Giữ — lỗi #30 đã sửa 2026-12-18; trước đó API chỉ xét km tại giờ đi, nên mời xe mà bước lưu chắc chắn từ chối với tuyến dài</td>
 </tr>
 <tr>
 <td>Số ghế ≤ sức chứa (#22)</td>
-<td>form Tạo điền sẵn và khoá ô số ghế theo <code>data-capacity</code>; form Sửa điền theo xe mới khi đổi xe, vẫn sửa được, bán ít hơn số chỗ thì được nhắc (lỗi #47); AI và màn Duyệt <strong>đặt</strong> số ghế = sức chứa (<code>TS:1074</code>)</td>
+<td>form Tạo điền sẵn và khoá ô số ghế theo <code>data-capacity</code>; form Sửa điền theo xe mới khi đổi xe, vẫn sửa được, bán ít hơn số chỗ thì được nhắc (lỗi #47); máy và màn Duyệt <strong>đặt</strong> số ghế = sức chứa (<code>TS:1074</code>)</td>
 <td><code>TS:1296-1301</code></td>
 <td>Giữ</td>
 </tr>
@@ -1180,7 +1180,7 @@ mời rồi bị từ chối lúc lưu.</p>
 </tr>
 <tr>
 <td>Không một người hai vai</td>
-<td>AI loại trừ người đã chọn (<code>TS:486-487</code>)</td>
+<td>Máy loại trừ người đã chọn (<code>TS:486-487</code>)</td>
 <td><code>TS:1355-1385</code></td>
 <td>—</td>
 </tr>
@@ -1198,7 +1198,7 @@ mời rồi bị từ chối lúc lưu.</p>
 </tr>
 <tr>
 <td>Tài xế ≤ 8h/ngày</td>
-<td>dropdown dùng <code>driverShareHours()</code> — phần chia ở <strong>số người tối thiểu</strong> (<code>TS:1811-1814</code>); AI chia cho số người nó định gán</td>
+<td>dropdown dùng <code>driverShareHours()</code> — phần chia ở <strong>số người tối thiểu</strong> (<code>TS:1811-1814</code>); máy chia cho số người nó định gán</td>
 <td><code>TS:1409-1414</code>, <code>:1433-1438</code></td>
 <td>Giữ — lỗi #12 đã sửa; test quét 9 thời lượng × 6 mức nhân sự</td>
 </tr>
@@ -1210,9 +1210,9 @@ mời rồi bị từ chối lúc lưu.</p>
 </tr>
 <tr>
 <td>Xe / người đang ở bến xuất phát, và chuyến kế tiếp đi từ bến tới (QĐ-23, CT5b)</td>
-<td>AI <strong>lọc cứng</strong> (<code>TS:327</code>, <code>:499</code>; luật <code>LocationRule.fits</code>); dropdown Duyệt/Sửa/Tạo <strong>mời tất cả</strong>, đúng bến xếp đầu (<code>TS:1597</code>, <code>:1628</code>, <code>:1656</code>), người/xe khác kèm &quot;⚠ đang ở …&quot;</td>
+<td>Máy <strong>lọc cứng</strong> (<code>TS:327</code>, <code>:499</code>; luật <code>LocationRule.fits</code>); dropdown Duyệt/Sửa/Tạo <strong>mời tất cả</strong>, đúng bến xếp đầu (<code>TS:1597</code>, <code>:1628</code>, <code>:1656</code>), người/xe khác kèm &quot;⚠ đang ở …&quot;</td>
 <td><strong>Không có</strong> — cố ý (CM-5 cách B)</td>
-<td>Giữ — dropdown mời đúng bằng validator, AI hẹp hơn</td>
+<td>Giữ — dropdown mời đúng bằng validator, máy hẹp hơn</td>
 </tr>
 <tr>
 <td>Giờ đến bắt buộc, ghế ≥ 1, giá ≥ 0</td>
@@ -1641,7 +1641,7 @@ bệnh: &quot;đã quá hạn&quot; khác &quot;sẽ sắp quá hạn&quot;.</p>
 <p><strong>Lỗi #1 — bằng lái xét theo hôm nay (2026-07-20).</strong> <code>Driver.isLicenseValid()</code> so với
 <code>LocalDate.now()</code>. Chuyến 2027-01-01 vẫn duyệt được cho tài xế hết bằng 2026-08-01. <em>Hiểu sai:</em> &quot;còn
 hạn&quot; là thuộc tính của <strong>tài xế</strong>, trong khi thật ra là thuộc tính của <strong>cặp tài xế – ngày chạy</strong>.
-Bằng chứng ý định ban đầu: tầng ưu tiên của AI đã so với <code>departure + 7 ngày</code>, chỉ bộ lọc gốc chưa
+Bằng chứng ý định ban đầu: tầng ưu tiên của máy đã so với <code>departure + 7 ngày</code>, chỉ bộ lọc gốc chưa
 sửa theo. <em>Sửa:</em> overload <code>isLicenseValid(LocalDate)</code>, cả 6 chỗ trong <code>TripService</code> truyền ngày khởi
 hành. Một ngày sau (2026-07-21, Decision A), phụ xe cũng bị bắt kiểm bằng lái theo ngày khởi hành —
 trước đó validator chỉ kiểm hoạt động + bận cho phụ xe.</p>
@@ -1657,9 +1657,9 @@ riêng <code>getAvailableAssistantsForTimeRange()</code>.</p>
 <code>excludeTripId.equals(trip.getId())</code> dưới tên biến <code>travelingForThisTrip</code> — một câu về <strong>chuyến</strong>
 mang tên một khẳng định về <strong>xe</strong>. Cùng một xe <code>TRAVELING</code>: form Tạo từ chối, màn Duyệt nhận. <em>Bài học
 ghi trong roadmap:</em> đo bán kính của guard <strong>trước</strong> khi khuyến nghị hướng sửa.</p>
-<p><strong>Lỗi #22 — số ghế không bao giờ được so với sức chứa (2026-09-19).</strong> AI chép số ghế chuyến gốc
+<p><strong>Lỗi #22 — số ghế không bao giờ được so với sức chứa (2026-09-19).</strong> Máy chép số ghế chuyến gốc
 <strong>trước</strong> khi chọn xe; chuyến 6 (DEPARTED) bán 40 ghế trên xe 22 chỗ. <em>Sửa:</em> luật thứ 6 của
-<code>validateBusForTrip</code>, và AI/màn Duyệt đặt số ghế theo xe được chọn. <strong>#26</strong> (2026-09-24) là hệ quả:
+<code>validateBusForTrip</code>, và máy/màn Duyệt đặt số ghế theo xe được chọn. <strong>#26</strong> (2026-09-24) là hệ quả:
 màn Duyệt đánh ★ cho xe mà #22 chắc chắn từ chối, vì số ghế tạm còn sót — sửa bằng cách cho
 <code>approveTrip()</code> đặt số ghế = sức chứa xe được chọn.</p>
 <h3 id="9-3-cam-bay-va-diem-la-ghi-lai-khong-sua">9.3. Cạm bẫy và điểm lạ (ghi lại, không sửa)</h3>
@@ -1676,7 +1676,7 @@ km tuyến, với lý do &quot;chưa biết tuyến&quot; — sai, vì JS buộc
 Phá nguyên tắc một chiều với tuyến dài (tuyến 9, 4.500 km: mọi xe). Nay bản ba tham số trừ thêm km
 của tuyến, đúng luật validator.</li>
 <li><strong>&quot;Cần ruling&quot;: giờ khởi hành trong quá khứ vẫn tạo / duyệt được</strong> — không lối nào kiểm
-<code>departureTime &gt; now</code> (chỉ job AI có cổng này). <strong>Ruling 2026-12-18:</strong> chặn ở lối Tạo
+<code>departureTime &gt; now</code> (chỉ job 10 giây có cổng này). <strong>Ruling 2026-12-18:</strong> chặn ở lối Tạo
 (<code>createTripFromForm</code>, <code>TS:3225</code>), không chặn ở form Sửa — chuyến đang bán bị trễ vẫn phải đổi được xe. Luật
 không nằm trong <code>createManualTrip</code> vì lịch thường lệ cũng lưu qua đó và đã tự bỏ khung đã qua theo giờ lúc bắt
 đầu chạy. Lối Duyệt vẫn như cũ.</li>
@@ -1711,7 +1711,7 @@ hạn, không phải bảo dưỡng.</li>
 chuyến mới ≤ 8 giờ&quot; — code dùng <strong>phần chia</strong> (<code>TS:479-480</code>), không phải thời lượng.</li>
 <li><code>trip_lifecycle_fsm.md</code> §7 ghi luật bằng lái là <code>licenseExpiryDate &lt;= today</code> — code xét ngày khởi
 hành (đã nêu ở Bài 05).</li>
-<li><code>Proj_functions_summary.md</code> mục 7.6 về fallback bảo trì của AI — đã biết là lệch code (LUẬT CHUNG).</li>
+<li><code>Proj_functions_summary.md</code> mục 7.6 về fallback bảo trì của máy — đã biết là lệch code (LUẬT CHUNG).</li>
 <li>Sổ lỗi #28 trích <code>createManualTrip()</code> ở <code>TripService:1006</code> — số dòng của ảnh chụp 2026-09-24; nay ở
 <code>TS:1128</code>.</li>
 </ul>
@@ -1764,7 +1764,7 @@ hành (đã nêu ở Bài 05).</li>
 </tr>
 <tr>
 <td><code>TripServiceSeatCapacityTest</code> (<code>:108</code>–<code>:214</code>, 9 test)</td>
-<td>30 &gt; 22 bị từ chối kèm số trong câu báo; = 22 và &lt; 22 qua; xe không loại ⇒ bỏ qua; đường throw cùng luật; AI và màn Duyệt đặt số ghế theo xe; không nhận xe nhỏ hơn số vé đã bán</td>
+<td>30 &gt; 22 bị từ chối kèm số trong câu báo; = 22 và &lt; 22 qua; xe không loại ⇒ bỏ qua; đường throw cùng luật; máy và màn Duyệt đặt số ghế theo xe; không nhận xe nhỏ hơn số vé đã bán</td>
 </tr>
 <tr>
 <td><code>TripServiceDriverShareTest</code> (9 test, JUnit thuần)</td>
@@ -1865,8 +1865,8 @@ Xe cần một giờ dọn dẹp, người cần ba mươi phút nghỉ, nên kh
 bắt đầu thì <strong>không</strong> coi là trùng (§8.3).</p>
 <h3 id="10-3-diem-phai-noi-that">10.3. Điểm phải nói thật</h3>
 <ul>
-<li><strong>Rule-based, không phải AI.</strong> Toàn bộ là luật viết tay. Chữ &quot;AI&quot; trong <code>findBestAvailableBus/Driver</code>
-và log &quot;[AI]&quot; chỉ là tên gọi; AI chọn bằng chính các hàm kiểm này.</li>
+<li><strong>Rule-based, không phải AI.</strong> Toàn bộ là luật viết tay. Máy chọn xe và người
+(<code>findBestAvailableBus/Driver</code>) bằng chính các hàm kiểm này.</li>
 <li><strong><code>totalDrivingHours24h</code> là giờ nền mock</strong>, chỉ cộng khi xét <strong>hôm nay</strong>, không tự reset (không có
 cron — roadmap §4); comment nói về &quot;IoT/GPS&quot; là hướng tương lai, hệ thống không có GPS (<code>TS:905-915</code>).</li>
 <li><strong>Không có đăng nhập / CSRF tắt</strong> — các &quot;POST tự chế&quot; trong bài gửi được chính vì thế.</li>
@@ -1954,7 +1954,7 @@ chuyến đang sửa không trùng chính nó.</li>
 phụ xe 0h, giờ nền mock chỉ khi xét hôm nay; đúng 8.0 vẫn qua.</li>
 <li><strong>Dry-run (Phase 3)</strong> chỉ là vỏ bọc, bắt đúng <code>IllegalArgumentException</code>, trả một lý do; dùng làm cổng
 cuối của màn Gợi ý.</li>
-<li><strong>Hai lớp bảo vệ, một chiều</strong>: dropdown/API/AI chỉ được hẹp hơn validator. Đã đóng 2026-12-18: #28 (kiểm
+<li><strong>Hai lớp bảo vệ, một chiều</strong>: dropdown/API/máy chỉ được hẹp hơn validator. Đã đóng 2026-12-18: #28 (kiểm
 dữ liệu đầu vào ở service, giờ đi đã qua bị chặn ở lối Tạo), #30 (API form Tạo), 🟣#3 (ô người của form Sửa
 dùng danh sách đã lọc).</li>
 </ol>

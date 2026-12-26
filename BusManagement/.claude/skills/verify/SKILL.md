@@ -184,8 +184,8 @@ Optional FK fields bind empty-string → `null` via `DomainClassConverter`
   the repository bean, so a bad property path (`existsByDriverUserId` against
   `@MapsId`) fails as `PropertyReferenceException`. Green context = names valid.
   It still says nothing about behaviour — go drive it.
-- **Log spam — fixed 2026-08-13, defect #4.** The AI extra-trip scheduler used to
-  print `[AI] Chuyến #N: …` every 10s while idle and drown real output. Those four
+- **Log spam — fixed 2026-08-13, defect #4.** The 10-second extra-trip job used to
+  print `[AI] Chuyến #N: …` (prefix `[Job 10 giây]` since 2026-12-26) every 10s while idle and drown real output. Those four
   scan-path lines are now `log.debug` (`TripService` uses `@Slf4j`), so the default
   run is quiet. To get them back while debugging the scheduler:
   `-Dlogging.level.giang.com.BusManagement.service.TripService=DEBUG`. The eight

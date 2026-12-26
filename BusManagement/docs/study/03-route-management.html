@@ -1671,7 +1671,7 @@ cho sửa chuyến đã khởi hành), nhưng vẫn mở qua <strong>entity tuy�
 2026-09-23: cảnh báo, không chặn. Thêm <code>TripRepository.countByRouteIdAndStatus</code>, <code>updateRoute()</code> đổi
 kiểu trả về thành <code>String</code>, và khung <code>alert-warning</code> cho <code>route-list.html</code>.</li>
 </ul>
-<p><strong>Group C(a) và #26 — loại xe của tuyến.</strong> Trước 2026-09-23, AI và dropdown Duyệt/Sửa <strong>lọc cứng</strong>
+<p><strong>Group C(a) và #26 — loại xe của tuyến.</strong> Trước 2026-09-23, máy và dropdown Duyệt/Sửa <strong>lọc cứng</strong>
 theo <code>suitableBusType</code> trong khi form Tạo và validator không xét — chuyến 3492 tạo được bằng xe 9 ghế
 nhưng form Sửa chỉ mời Limousine. Nay là gợi ý ở mọi nơi: <code>preferredTypeThenLeastWorn()</code>
 (<code>TripService.java:343-344</code>) xếp xe đúng loại lên đầu. Phần này học kỹ ở Bài 06/07.</p>
@@ -1716,8 +1716,8 @@ tắt <code>spring.jpa.open-in-view</code> (grep <code>src/</code> không thấy
 danh sách là <strong>tránh N+1</strong>, không phải tránh exception — trừ khi gọi từ job nền / <code>CommandLineRunner</code>.</li>
 <li>Roadmap §9:1233 và javadoc <code>CostParameterService.java:57</code> còn gọi tên hàm cũ
 <code>RouteService.saveRoute()</code>; từ bản sửa #21 hàm đó đã tách thành <code>createRoute()</code>/<code>updateRoute()</code>.</li>
-<li><code>Proj_functions_summary.md:31</code> ghi <code>getSuitableBusType()</code> <em>&quot;không có AI logic dù docstring nói
-có&quot;</em> — docstring đã được sửa ngày 2026-09-23 (<code>Route.java:53-66</code>), nay không còn hứa gì.</li>
+<li><code>Proj_functions_summary.md:31</code> từng ghi docstring của <code>getSuitableBusType()</code> hứa nhiều hơn code làm;
+docstring đã sửa ngày 2026-09-23 (<code>Route.java:53-66</code>), câu trong tài liệu sửa ngày 2026-12-26.</li>
 <li><code>docs/testing/test_case.md</code> <strong>không có</strong> nhóm test tay cho màn tuyến (các tiền tố hiện có: BUS,
 STA, TRIP, APR, FSM, AI, INC, DEL, FC, RC, VR, SEC).</li>
 </ul>
@@ -1853,7 +1853,7 @@ loại xe, đổi lộ trình, kéo theo 416 chuyến (lỗi #21). Nay <code>cre
 <code>IllegalArgumentException</code> ngay đầu hàm (<code>RouteService.java:73-77</code>); test
 <code>createRoute_refusesAnEntityThatAlreadyHasAnId…</code> khẳng định tuyến nạn nhân không đổi.</p>
 <p><strong>10. (Cái gì) Loại xe phù hợp của tuyến có bắt buộc không?</strong>
-Không — là <strong>gợi ý</strong>. Không validator nào kiểm. Các dropdown chọn xe và AI xếp xe đúng loại lên đầu
+Không — là <strong>gợi ý</strong>. Không validator nào kiểm. Các dropdown chọn xe và máy xếp xe đúng loại lên đầu
 rồi mới tới loại khác (<code>TripService.preferredTypeThenLeastWorn()</code> <code>:343</code>). Rủi ro thật của xe khác
 loại — bán quá số ghế — do luật #22 chặn. Chủ dự án chốt 2026-09-23 và 2026-09-24 (javadoc
 <code>Route.java:53-61</code>).</p>
@@ -1866,8 +1866,8 @@ guard xoá và bốn luật validate (đã kiểm bằng chạy app thật lúc 
 <li><strong>Không có đăng nhập / phân quyền, CSRF tắt</strong> (roadmap §4): ai vào được URL là sửa/xoá tuyến được.
 Xoá bằng GET — xem Bài 01 §9.2 vì sao mục này đã bị rút khỏi sổ lỗi.</li>
 <li><strong>Loại xe chỉ là gợi ý</strong>, không phải luật.</li>
-<li><strong>Comment còn dùng chữ &quot;AI&quot;</strong> cho phần tự xếp xe (javadoc <code>Route.java:59</code>) — đó là thuật toán theo
-luật, không phải học máy.</li>
+<li><strong>Phần máy tự xếp xe là thuật toán theo luật</strong> (<code>findBestAvailableBus</code>, javadoc <code>Route.java:59</code>), không
+phải học máy.</li>
 <li><strong>Lịch sử chuyến là mô phỏng</strong> (profile <code>backfill</code>) và chỉ dùng tuyến ≤ 8 giờ; các tuyến dài không có
 dữ liệu dự báo.</li>
 <li><strong>Sửa km khi xe đang chạy chỉ được cảnh báo</strong>, và <strong>sửa lộ trình làm đổi nhãn của chuyến lịch sử</strong>.</li>

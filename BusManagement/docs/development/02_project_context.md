@@ -5,7 +5,7 @@
 *   **Documentation is a secondary summary.** This document acts as an overview. If any conflict or discrepancy arises between this document and the source code, you must follow the code.
 
 ## 2. Project Purpose
-The **Bus Management System** is a Spring Boot application designed to manage bus fleets, routes, drivers, and schedule trip operations. Its core feature is a **Smart Scheduling & AI Recommendation engine** that automatically flags high-occupancy trips, schedules extra trips, and assigns conflict-free buses and drivers based on operational rules. On top of the operations sits a read-only **Decision Support** layer (Section 11): driver recommendation, demand forecast, reinforcement recommendation with cost and profit, vehicle replacement ranking and what-if simulation. "AI" in this codebase means rule-based automation and, for the forecast, a hand-written statistical model — not machine learning.
+The **Bus Management System** is a Spring Boot application designed to manage bus fleets, routes, drivers, and schedule trip operations. Its core feature is a **rule-based Scheduling & Recommendation engine** that automatically flags high-occupancy trips, schedules extra trips, and assigns conflict-free buses and drivers based on operational rules. On top of the operations sits a read-only **Decision Support** layer (Section 11): driver recommendation, demand forecast, reinforcement recommendation with cost and profit, vehicle replacement ranking and what-if simulation. All automation is rule-based and the forecast is a hand-written statistical model — not machine learning.
 
 ## 3. Tech Stack
 *   **Backend Framework:** Java, Spring Boot
@@ -34,7 +34,7 @@ The application follows a standard Layered Architecture. The root package is `gi
 *   **Current State:** User authentication and authorization checks are **intentionally deferred** to a later phase. 
 *   **AI Developer Constraint:** Do NOT assume that JWT, OAuth2, or role-based check contexts exist. Do NOT attempt to read `SecurityContextHolder.getContext().getAuthentication()` or build code around authenticated user sessions. The security layer is currently set to permit all requests, and any future authentication setup is outside the scope of current tasks.
 
-## 7. Smart AI Scheduling & Resource Allocation
+## 7. Automatic Scheduling & Resource Allocation
 *   **Scheduler Responsibility:** The system uses a background task manager to automatically scan for "hot" active trips (e.g., based on business rules and time-to-departure conditions) and recommend extra trips.
 *   **Auto-Assignment Rules:**
     *   **Buses:** Must be in a ready status, not busy in overlapping trip timeframes (including a preparation buffer), and must have sufficient odometer capacity remaining before reaching their maintenance threshold.
@@ -90,7 +90,7 @@ Always inspect the current implementation in the codebase first. If a rule or fe
 ## 10. Dashboard & Analytics (Reporting)
 *   **Purpose:** A read-only reporting page for the Administrator, built entirely from data already produced by the modules above. It does not introduce new business rules, entities, or database columns.
 *   **Entry point:** `GET /admin/analytics` (`DashboardController`), backed by `DashboardService` (`@Transactional(readOnly = true)`).
-*   **Structure:** Two groups — **Operational KPIs** (Pending Approvals, Upcoming Trips, Active Trips, Maintenance Alerts, AI Suggestions Pending, Available Resources; always visible) and **Strategic Analytics** (Fleet, Trips, Routes, Drivers, Occupancy, AI Recommendation; shown in Bootstrap tabs), each backed by DTOs in `giang.com.BusManagement.dto`.
+*   **Structure:** Two groups — **Operational KPIs** (Pending Approvals, Upcoming Trips, Active Trips, Maintenance Alerts, Extra Trips Pending, Available Resources; always visible) and **Strategic Analytics** (Fleet, Trips, Routes, Drivers, Demand, Extra Trips; shown in Bootstrap tabs), each backed by DTOs in `giang.com.BusManagement.dto`.
 *   **AI Developer Constraint:** This module reuses existing thresholds verbatim — e.g., the 90% "hot trip" occupancy threshold from `Trip.needsReinforcement()`, and the 7-day "license expiring soon" window already used in `TripService`'s driver auto-assignment. Do not invent new thresholds for Dashboard metrics; if a KPI has no existing basis in the code, treat it as unsupported rather than approximating it.
 *   **Known, deliberate gap:** No "Recent Activity"/audit-trail widget exists — it was explicitly declined for this feature. (The original reason given, "no entity has creation/update timestamps", stopped being true in Phase 0/Phase 2; the decision to decline the widget still stands on its own.) Do not assume such a field exists or add one without being asked.
 

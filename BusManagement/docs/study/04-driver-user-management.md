@@ -23,7 +23,7 @@
 **Vấn đề thật của nhà xe.** Mỗi chuyến cần ít nhất một tài xế, và hệ thống chỉ được giao chuyến cho
 người **đang làm việc** và **còn bằng lái vào ngày khởi hành**. Màn Quản lý tài xế là nơi giữ hai
 thông tin đó cho đúng: số bằng, hạn bằng, kinh nghiệm, và công tắc "Đang hoạt động". Mọi chức năng
-xếp người — form tạo chuyến, duyệt chuyến AI, gợi ý tài xế, bảng điều hành — đều đọc từ đây.
+xếp người — form tạo chuyến, duyệt chuyến máy đề xuất, gợi ý tài xế, bảng điều hành — đều đọc từ đây.
 
 Không có màn này thì tài xế chỉ có nhờ dữ liệu seed (roadmap §5 Phase 1: *"Driver CRUD does not
 currently exist — only seeded via `DataInitializer`"*), không ai sửa được hạn bằng lái khi tài xế
@@ -668,7 +668,7 @@ hết hạn là sự kiện thật phải ghi được. Nếu làm, hình dạng
 
 - **Màn này ảnh hưởng tới:**
   - Validator và mọi đường xếp người (Bài 06–09): `isActive` và `isLicenseValid(ngày khởi hành)` ở
-    `TripService.java:484-492` (AI chọn tài xế), `:1395-1403`, `:1419-1423`, `:1443-1450` (validator
+    `TripService.java:484-492` (máy chọn tài xế), `:1395-1403`, `:1419-1423`, `:1443-1450` (validator
     tài xế chính / phụ / phụ xe), `:1620-1621`, `:1649-1650`, `:1721-1722`, `:1769-1770` (các dropdown).
   - Giờ lái trong ngày: `totalDrivingHours24h` cộng vào khi xét **hôm nay** (`TripService.java:916-920`).
   - Gợi ý tài xế (Bài 15): `DriverRecommendationService.java:85-93`.

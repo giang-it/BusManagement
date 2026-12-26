@@ -156,7 +156,7 @@ này thì:</p>
 <ul>
 <li>người xếp lịch có thể gán một chiếc xe đã chạy quá hạn bảo dưỡng vào chuyến đi xa;</li>
 <li>không ai biết xe nào đang nằm xưởng;</li>
-<li>các màn phía sau (xếp chuyến, AI chọn xe, Dashboard, Đề xuất thay xe) <strong>không có dữ liệu để
+<li>các màn phía sau (xếp chuyến, máy chọn xe, Dashboard, Đề xuất thay xe) <strong>không có dữ liệu để
 làm việc</strong> — tất cả đều đọc bảng <code>buses</code> mà màn này ghi vào.</li>
 </ul>
 <p>Nói gọn: đây là <strong>&quot;sổ hồ sơ đội xe&quot;</strong>. Nó đơn giản (thêm / xem / sửa / xóa), nhưng mọi chức năng
@@ -393,7 +393,7 @@ chưa kết thúc (lỗi #15); không cho <strong>hạ</strong> loại xe xuốn
 nhỏ hơn km bảo trì cuối, ngưỡng &gt; 0.</li>
 <li><strong>Xóa là xóa cứng</strong> (<code>DELETE</code>), nên bị chặn nếu xe đã từng có chuyến hoặc có sự cố — vì DB đã
 tắt kiểm tra khóa ngoại, service là lớp chặn duy nhất.</li>
-<li><strong>Màn này là nguồn dữ liệu của cả hệ thống:</strong> <code>validateBusForTrip</code>, AI chọn xe, Dashboard,
+<li><strong>Màn này là nguồn dữ liệu của cả hệ thống:</strong> <code>validateBusForTrip</code>, máy chọn xe, Dashboard,
 Đề xuất thay xe, What-if đều đọc ba con số km và <code>status</code> mà nó ghi.</li>
 <li><strong>Bến nhà là bắt buộc</strong> (QĐ-23, CM-12; thêm ở CT5a ngày 2026-11-17):<ul>
 <li>Form có ô &quot;Bến Nhà&quot; (<code>required</code>). <code>validate()</code> cũng từ chối khi trống, cả lúc tạo lẫn lúc sửa.</li>
@@ -1649,7 +1649,7 @@ tầng controller (dự án không dùng MockMvc — Bài 00b §6). Các ca này
 <h3 id="9-5-lien-ket">9.5. Liên kết</h3>
 <ul>
 <li><strong>Màn này ảnh hưởng tới:</strong> <code>validateBusForTrip</code> (chức năng 06 — đọc <code>status</code>, ba con số km, sức
-chứa); AI chọn xe <code>findBestAvailableBus</code> (08 — chỉ lấy xe <code>READY</code>, xếp theo km kể từ bảo trì);
+chứa); máy chọn xe <code>findBestAvailableBus</code> (08 — chỉ lấy xe <code>READY</code>, xếp theo km kể từ bảo trì);
 Dashboard (12 — đếm theo <code>status</code>, cảnh báo bảo trì); Đề xuất thay xe (16 — 70% điểm theo
 odometer); What-if (18 — đếm xe <code>READY</code>, sức chứa); form Tuyến (03 — dùng chung
 <code>findAllBusTypes()</code>, <code>AdminRouteController.java:110</code>); form Sự cố (11 — dropdown xe).</li>
@@ -1667,7 +1667,7 @@ bản ghi cũ rồi chép từng field, ô số để trống nghĩa là giữ n
 xoá mất số km trọn đời. Mọi thao tác ghi kiểm bốn luật về số km, và có hai ràng buộc với lịch
 chuyến: không cho đưa xe đi bảo trì khi còn chuyến chưa kết thúc, không cho hạ loại xe xuống dưới
 số ghế đang bán. Xóa là xóa cứng nên bị chặn nếu xe đã có chuyến hoặc sự cố; xe cũ được &quot;nghỉ hưu&quot;
-bằng trạng thái bảo trì. Dữ liệu màn này là đầu vào của kiểm tra luật, AI chọn xe và Dashboard.</p>
+bằng trạng thái bảo trì. Dữ liệu màn này là đầu vào của kiểm tra luật, máy chọn xe và Dashboard.</p>
 </aside>
 <h3 id="10-2-cau-hoi-hoi-dong-goi-y-tra-loi">10.2. Câu hỏi hội đồng + gợi ý trả lời</h3>
 <p><strong>1. (Cái gì) Chức năng Quản lý xe gồm những gì?</strong>
@@ -1828,7 +1828,7 @@ báo. Để trống ô Odometer (giữ nguyên) hoặc gõ đúng 12000; đặt 
 <hr>
 <h2 id="tom-tat-5-dieu-quan-trong-nhat">Tóm tắt 5 điều quan trọng nhất</h2>
 <ol>
-<li>Màn Quản lý xe là <strong>nguồn dữ liệu</strong> cho kiểm tra luật, AI chọn xe, Dashboard, Đề xuất thay xe —
+<li>Màn Quản lý xe là <strong>nguồn dữ liệu</strong> cho kiểm tra luật, máy chọn xe, Dashboard, Đề xuất thay xe —
 ba con số km và <code>status</code> nó ghi quyết định xe nào được xếp chuyến.</li>
 <li><strong>Tạo ≠ Sửa</strong>: <code>saveBus()</code> chỉ tạo (tripwire id), <code>updateBus(id, form)</code> nạp bản ghi cũ, chép từng
 field, ô số trống = giữ nguyên (lỗi #16).</li>
