@@ -177,7 +177,7 @@ class TripServiceValidationDryRunTest {
 
     /**
      * Ca dữ liệu LỆCH: xe mang cờ TRAVELING mà không chuyến nào đang chạy. Đúng
-     * tình trạng của xe seed 51B-DAG.CH (TC_FSM_007) và của bất kỳ xe nào bị đặt
+     * tình trạng của xe seed 51B-001.19 (TC_FSM_007) và của bất kỳ xe nào bị đặt
      * tay sang TRAVELING. Fail-closed: không xếp lịch trên trạng thái không nhất
      * quán.
      */

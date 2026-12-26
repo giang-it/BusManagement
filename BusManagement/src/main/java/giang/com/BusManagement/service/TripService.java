@@ -1005,6 +1005,7 @@ public class TripService {
         // IoT/GPS thật,
         // giá trị này sẽ được nạp thông qua một API cập nhật độc lập từ thiết bị giám
         // sát hành trình.
+        // Từ 2026-12-26 dữ liệu mẫu để 0 cho mọi người (a4_data_cleanup.md): giờ giả loại người mà không màn nào nói vì sao.
         // -----------------------------------------------------------------------------------
         if (date.toLocalDate().equals(LocalDateTime.now().toLocalDate())) {
             Double baseHours = driver.getTotalDrivingHours24h();
@@ -2717,7 +2718,7 @@ public class TripService {
     // đang lưu, như trước — máy chặt hơn cổng, không bao giờ lỏng hơn.
     // Ai đặt ngày M: bộ lập lịch thường lệ (planDueMaintenance), khi một xe đúng loại của tuyến đang ở bến
     // nhà, mọi luật khác cho chạy, chỉ luật km chặn. Xe đang sát / quá hạn NGAY LÚC NÀY theo km thật (như các
-    // xe mẫu "Xe Sắp Bảo Trì", "Xe Quá Bảo Trì") thì vẫn như cũ: Admin bảo trì rồi ghi nhận.
+    // xe mẫu 51B-001.16, 51B-001.17) thì vẫn như cũ: Admin bảo trì rồi ghi nhận.
     //
     // NHIỀU NGÀY BẢO TRÌ (LD-5, lịch 45 ngày): một xe có thể có ngày M1 < M2 < M3. Các luật trên giữ nguyên câu chữ,
     // áp cho từng ngày: R1 cho mọi ngày; R2 km tính lại từ 0 sau MỖI ngày; R3 "cùng đoạn" là đoạn giữa hai ngày bảo

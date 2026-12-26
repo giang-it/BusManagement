@@ -65,100 +65,97 @@ public class DataInitializer implements CommandLineRunner {
         createUser("admin", "Admin Hệ Thống", Role.ROLE_ADMIN);
 
         // =====================================================================
-        // 3. TÀI XẾ — Tên mô tả rõ trạng thái để dễ nhìn trên giao diện
+        // 3. TÀI XẾ — Cùng tên người với DB thật sau đợt dọn dữ liệu thử
+        //    (docs/development/data_cleanup/a4_data_cleanup.md). Giờ lái chỉ đến từ chuyến, không có giờ giả.
         // =====================================================================
 
-        // Nhóm A: Tài xế rảnh 0h — AI thoải mái gán
-        Driver txRanh1 = createDriver("tx_ranh1", "TX Rảnh 0h (A1)", "B2-001", 5, 0.0);
-        Driver txRanh2 = createDriver("tx_ranh2", "TX Rảnh 0h (A2)", "B2-002", 8, 0.0);
-        Driver txRanh3 = createDriver("tx_ranh3", "TX Rảnh 0h (A3)", "B2-003", 3, 0.0);
-        Driver txRanh4 = createDriver("tx_ranh4", "TX Rảnh 0h (A4)", "B2-004", 6, 0.0);
-        Driver txRanh5 = createDriver("tx_ranh5", "TX Rảnh 0h (A5)", "B2-005", 10, 0.0);
-        Driver txRanh6 = createDriver("tx_ranh6", "TX Rảnh 0h (A6)", "B2-006", 4, 0.0);
-        Driver txRanh7 = createDriver("tx_ranh7", "TX Rảnh 0h (A7)", "B2-007", 7, 0.0);
-        Driver txRanh8 = createDriver("tx_ranh8", "TX Rảnh 0h (A8)", "B2-008", 2, 0.0);
-        Driver txRanh9 = createDriver("tx_ranh9", "TX Rảnh 0h (A9)", "B2-009", 7, 0.0);
-        Driver txRanh10 = createDriver("tx_ranh10", "TX Rảnh 0h (A10)", "B2-010", 5, 0.0);
-        Driver txRanh11 = createDriver("tx_ranh11", "TX Rảnh 0h (A11)", "B2-011", 7, 0.0);
-        Driver txRanh12 = createDriver("tx_ranh12", "TX Rảnh 0h (A12)", "B2-012", 5, 0.0);
-        Driver txRanh13 = createDriver("tx_ranh13", "TX Rảnh 0h (A13)", "B2-013", 7, 0.0);
-        Driver txRanh14 = createDriver("tx_ranh14", "TX Rảnh 0h (A14)", "B2-014", 4, 0.0);
-        Driver txRanh15 = createDriver("tx_ranh15", "TX Rảnh 0h (A15)", "B2-015", 7, 0.0);
-        Driver txRanh16 = createDriver("tx_ranh16", "TX Rảnh 0h (A16)", "B2-016", 0, 0.0);
-        Driver txRanh17 = createDriver("tx_ranh17", "TX Rảnh 0h (A17)", "B2-017", 0, 0.0);
-        Driver txRanh18 = createDriver("tx_ranh18", "TX Rảnh 0h (A18)", "B2-018", 0, 0.0);
-        Driver txRanh19 = createDriver("tx_ranh19", "TX Rảnh 0h (A19)", "B2-019", 0, 0.0);
-        Driver txRanh20 = createDriver("tx_ranh20", "TX Rảnh 0h (A20)", "B2-020", 0, 0.0);
+        // Nhóm A: Tài xế đang hoạt động
+        Driver txRanh1 = createDriver("tx_ranh1", "Adam Baker", "B2-024", 5);
+        Driver txRanh2 = createDriver("tx_ranh2", "Brian Cole", "B2-002", 8);
+        Driver txRanh3 = createDriver("tx_ranh3", "Charles Dean", "B2-003", 3);
+        Driver txRanh4 = createDriver("tx_ranh4", "Daniel Evans", "B2-004", 6);
+        Driver txRanh5 = createDriver("tx_ranh5", "Edward Foster", "B2-005", 10);
+        Driver txRanh6 = createDriver("tx_ranh6", "Frank Gibson", "B2-006", 4);
+        Driver txRanh7 = createDriver("tx_ranh7", "Grace Harris", "B2-007", 7);
+        Driver txRanh8 = createDriver("tx_ranh8", "Henry Irving", "B2-008", 2);
+        Driver txRanh9 = createDriver("tx_ranh9", "Ian Jackson", "B2-009", 7);
+        Driver txRanh10 = createDriver("tx_ranh10", "Jack Kelly", "B2-010", 5);
+        Driver txRanh11 = createDriver("tx_ranh11", "Kevin Lambert", "B2-011", 7);
+        Driver txRanh12 = createDriver("tx_ranh12", "Liam Mason", "B2-012", 5);
+        Driver txRanh13 = createDriver("tx_ranh13", "Martha Nolan", "B2-013", 7);
+        Driver txRanh14 = createDriver("tx_ranh14", "Nathan Owens", "B2-014", 4);
+        Driver txRanh15 = createDriver("tx_ranh15", "Oliver Parker", "B2-015", 7);
+        Driver txRanh16 = createDriver("tx_ranh16", "Peter Quinn", "B2-016", 0);
+        Driver txRanh17 = createDriver("tx_ranh17", "Robert Russell", "B2-017", 0);
+        Driver txRanh18 = createDriver("tx_ranh18", "Samuel Turner", "B2-018", 0);
+        Driver txRanh19 = createDriver("tx_ranh19", "Thomas Underwood", "B2-019", 0);
+        Driver txRanh20 = createDriver("tx_ranh20", "Victoria Vance", "B2-020", 0);
+        Driver txDaLai4h = createDriver("tx_4h", "William Webb", "B2-031", 5);
+        Driver txDaLai6h = createDriver("tx_6h", "Aaron York", "B2-032", 5);
+        Driver txDaLai7h = createDriver("tx_7h", "Benjamin Shaw", "B2-033", 5);
+        Driver txDaLai1h = createDriver("tx_1h", "Calvin Price", "B2-001", 5);
+        Driver txDaLai2h = createDriver("tx_2h", "David Miller", "B2-034", 5);
+        Driver txDaLai3h = createDriver("tx_3h", "Erica Palmer", "B2-035", 5);
+        Driver txDaLai5h = createDriver("tx_5h", "Felix Morgan", "B2-036", 5);
+        Driver txDaLai8h = createDriver("tx_8h", "Gordon Hayes", "B2-037", 5);
+        Driver txSatNguong = createDriver("tx_sat8h", "Harold Fisher", "B2-038", 12);
+        Driver txQua8h_1 = createDriver("tx_qua8h_1", "Isaac Porter", "B2-021", 5);
+        Driver txQua8h_2 = createDriver("tx_qua8h_2", "Jason Reed", "B2-022", 5);
+        Driver txQua8h_3 = createDriver("tx_qua8h_3", "Alex John", "B2-023", 5);
 
-        // Nhóm B: Tài xế đã lái một số giờ
-        Driver txDaLai4h = createDriver("tx_4h", "TX Đã lái 4h", "B2-010", 5, 4.0);
-        Driver txDaLai6h = createDriver("tx_6h", "TX Đã lái 6h", "B2-011", 5, 6.0);
-        Driver txDaLai7h = createDriver("tx_7h", "TX Đã lái 7h", "B2-012", 5, 7.0);
-        Driver txDaLai1h = createDriver("tx_1h", "TX Đã lái 1h", "B2-001", 5, 1.0);
-        Driver txDaLai2h = createDriver("tx_2h", "TX Đã lái 2h", "B2-002", 5, 2.0);
-        Driver txDaLai3h = createDriver("tx_3h", "TX Đã lái 3h", "B2-003", 5, 3.0);
-        Driver txDaLai5h = createDriver("tx_5h", "TX Đã lái 5h", "B2-004", 5, 5.0);
-        Driver txDaLai8h = createDriver("tx_8h", "TX Đã lái 8h", "B2-006", 5, 8.0);
-
-        // Nhóm C: Tài xế sát ngưỡng / quá 8h — AI KHÔNG ĐƯỢC gán
-        Driver txSatNguong = createDriver("tx_sat8h", "TX Sát 8h (7.9h)", "B2-020", 12, 7.9);
-        Driver txQua8h_1 = createDriver("tx_qua8h_1", "TX Quá 8h (9h)", "B2-021", 5, 9.0);
-        Driver txQua8h_2 = createDriver("tx_qua8h_2", "TX Quá 8h (10h)", "B2-022", 5, 10.0);
-        Driver txQua8h_3 = createDriver("tx_qua8h_3", "TX Quá 8h (11h)", "B2-023", 5, 11.0);
-
-        // Nhóm D: Tài xế bị khóa — AI tuyệt đối không gán
-        Driver txBiKhoa = createDriver("tx_khoa", "TX Bị Khóa", "B2-030", 10, 0.0);
+        // Nhóm B: Tài xế bị khóa — AI tuyệt đối không gán
+        Driver txBiKhoa = createDriver("tx_khoa", "Kenneth Wood", "B2-030", 10);
         txBiKhoa.setIsActive(false);
         driverRepository.save(txBiKhoa);
 
-        // Nhóm E: Tài xế bằng lái sắp hết hạn (còn 1 ngày) — AI cảnh báo
-        Driver txHetHanBL = createDriver("tx_hethan", "TX Bằng Lái Sắp Hết", "B2-040", 8, 2.0);
+        // Nhóm C: Tài xế bằng lái sắp hết hạn (còn 1 ngày) — AI cảnh báo
+        Driver txHetHanBL = createDriver("tx_hethan", "Leonard Stone", "B2-040", 8);
         txHetHanBL.setLicenseExpiryDate(java.time.LocalDate.now().plusDays(1));
         driverRepository.save(txHetHanBL);
 
-        // Nhóm F: Tài xế bằng lái ĐÃ hết hạn — AI phải loại hoàn toàn
-        Driver txHetHanHoanToan = createDriver("tx_expired", "TX Bằng Lái Đã Hết", "B2-041", 6, 0.0);
+        // Nhóm D: Tài xế bằng lái ĐÃ hết hạn — AI phải loại hoàn toàn
+        Driver txHetHanHoanToan = createDriver("tx_expired", "Michael Grant", "B2-041", 6);
         txHetHanHoanToan.setLicenseExpiryDate(java.time.LocalDate.now().minusDays(5));
         driverRepository.save(txHetHanHoanToan);
 
-        // Nhóm G: Tài xế mới tinh (0 kinh nghiệm)
-        Driver txMoiTinh = createDriver("tx_moi", "TX Mới 0 Năm KN", "B2-050", 0, 0.0);
+        // Nhóm E: Tài xế mới tinh (0 kinh nghiệm)
+        Driver txMoiTinh = createDriver("tx_moi", "Nora Bennett", "B2-050", 0);
 
         // =====================================================================
-        // 4. XE KHÁCH — Tên mô tả rõ trạng thái
+        // 4. XE KHÁCH — Tình trạng của từng xe ghi ở chú thích, không ghi vào biển số hay hãng xe
         // =====================================================================
 
         // Xe sẵn sàng, odo thấp → AI ưu tiên
-        Bus xeSanSang1 = createBus("29A-001.01", "Thaco-Mới", limousine, BusStatus.READY, 500.0);
-        Bus xeSanSang2 = createBus("29A-001.02", "Thaco-Mới", limousine, BusStatus.READY, 800.0);
-        Bus xeSanSang3 = createBus("29A-001.03", "Thaco-Mới", giuongNam, BusStatus.READY, 600.0);
-        Bus xeSanSang4 = createBus("29A-001.04", "Thaco-Mới", giuongNam, BusStatus.READY, 700.0);
-        Bus xeSanSang5 = createBus("29A-001.05", "Thaco-Mới", gheNgoi, BusStatus.READY, 300.0);
-        Bus xeSanSang6 = createBus("29A-001.06", "Thaco-Mới6", gheNgoi, BusStatus.READY, 30.0);
-        Bus xeSanSang7 = createBus("29A-001.07", "Thaco-Mới7", gheNgoi, BusStatus.READY, 40.0);
-        Bus xeSanSang8 = createBus("29A-001.08", "Thaco-Mới8", gheNgoi, BusStatus.READY, 50.0);
-        Bus xeSanSang9 = createBus("29A-001.09", "Thaco-Mới9", gheNgoi, BusStatus.READY, 60.0);
-        Bus xeSanSang10 = createBus("29A-001.10", "Thaco-Mới10", limousine, BusStatus.READY, 70.0);
-        Bus xeSanSang11 = createBus("29A-001.11", "Thaco-Mới11", limousine, BusStatus.READY, 80.0);
-        Bus xeSanSang12 = createBus("29A-001.12", "Thaco-Mới12", limousine, BusStatus.READY, 90.0);
-        Bus xeSanSang13 = createBus("29A-001.13", "Thaco-Mới13", limousine, BusStatus.READY, 100.0);
-        Bus xeSanSang14 = createBus("29A-001.14", "Thaco-Mới14", giuongNam, BusStatus.READY, 110.0);
-        Bus xeSanSang15 = createBus("29A-001.15", "Thaco-Mới15", giuongNam, BusStatus.READY, 120.0);
+        Bus xeSanSang1 = createBus("29A-001.01", "Thaco", limousine, BusStatus.READY, 500.0);
+        Bus xeSanSang2 = createBus("29A-001.02", "Thaco", limousine, BusStatus.READY, 800.0);
+        Bus xeSanSang3 = createBus("29A-001.03", "Thaco", giuongNam, BusStatus.READY, 600.0);
+        Bus xeSanSang4 = createBus("29A-001.04", "Thaco", giuongNam, BusStatus.READY, 700.0);
+        Bus xeSanSang5 = createBus("29A-001.05", "Thaco", gheNgoi, BusStatus.READY, 300.0);
+        Bus xeSanSang6 = createBus("29A-001.06", "Thaco", gheNgoi, BusStatus.READY, 30.0);
+        Bus xeSanSang7 = createBus("29A-001.07", "Thaco", gheNgoi, BusStatus.READY, 40.0);
+        Bus xeSanSang8 = createBus("29A-001.08", "Thaco", gheNgoi, BusStatus.READY, 50.0);
+        Bus xeSanSang9 = createBus("29A-001.09", "Thaco", gheNgoi, BusStatus.READY, 60.0);
+        Bus xeSanSang10 = createBus("29A-001.10", "Thaco", limousine, BusStatus.READY, 70.0);
+        Bus xeSanSang11 = createBus("29A-001.11", "Thaco", limousine, BusStatus.READY, 80.0);
+        Bus xeSanSang12 = createBus("29A-001.12", "Thaco", limousine, BusStatus.READY, 90.0);
+        Bus xeSanSang13 = createBus("29A-001.13", "Thaco", limousine, BusStatus.READY, 100.0);
+        Bus xeSanSang14 = createBus("29A-001.14", "Thaco", giuongNam, BusStatus.READY, 110.0);
+        Bus xeSanSang15 = createBus("29A-001.15", "Thaco", giuongNam, BusStatus.READY, 120.0);
 
         // Xe sát ngưỡng bảo trì (4995km / 5000km) → Đi thêm > 5km là quá ngưỡng
-        Bus xeSatBaoTri = createBus("51B-SAT.BT", "Xe Sát Bảo Trì", limousine, BusStatus.READY, 4995.0);
+        Bus xeSatBaoTri = createBus("51B-001.16", "Thaco", limousine, BusStatus.READY, 4995.0);
 
         // Xe đã quá ngưỡng bảo trì (6000km / 5000km) → AI fallback + cảnh báo
-        Bus xeQuaBaoTri = createBus("51B-QUA.BT", "Xe Quá Bảo Trì", giuongNam, BusStatus.READY, 6000.0);
+        Bus xeQuaBaoTri = createBus("51B-001.17", "Thaco", giuongNam, BusStatus.READY, 6000.0);
 
         // Xe đang sửa chữa → AI phải né
-        Bus xeDangSua = createBus("51B-SUA.XE", "Xe Đang Sửa", giuongNam, BusStatus.REPAIRING, 1000.0);
+        Bus xeDangSua = createBus("51B-001.18", "Thaco", giuongNam, BusStatus.REPAIRING, 1000.0);
 
         // Xe đang trên đường → AI không gán cho chuyến trùng giờ
-        Bus xeDangChay = createBus("51B-DAG.CH", "Xe Đang Chạy", giuongNam, BusStatus.TRAVELING, 2000.0);
+        Bus xeDangChay = createBus("51B-001.19", "Thaco", giuongNam, BusStatus.TRAVELING, 2000.0);
 
         // Xe mới tinh (Odo 0)
-        Bus xeMoiTinh = createBus("51B-MOI.00", "Xe Mới Tinh", limousine, BusStatus.READY, 0.0);
+        Bus xeMoiTinh = createBus("51B-001.20", "Thaco", limousine, BusStatus.READY, 0.0);
 
         // =====================================================================
         // 5. TRẠM & TUYẾN ĐƯỜNG
@@ -304,13 +301,13 @@ public class DataInitializer implements CommandLineRunner {
         return userRepository.save(u);
     }
 
-    private Driver createDriver(String user, String name, String license, int exp, double hours) {
+    private Driver createDriver(String user, String name, String license, int exp) {
         User u = createUser(user, name, Role.ROLE_DRIVER);
         Driver d = new Driver();
         d.setUser(u);
         d.setLicenseNumber(license);
         d.setExperienceYears(exp);
-        d.setTotalDrivingHours24h(hours);
+        d.setTotalDrivingHours24h(0.0);
         d.setIsActive(true);
         d.setLicenseExpiryDate(java.time.LocalDate.now().plusYears(1)); // Bằng lái còn hạn 1 năm
         return driverRepository.save(d);
