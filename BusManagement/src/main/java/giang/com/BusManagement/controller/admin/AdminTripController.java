@@ -28,7 +28,7 @@ public class AdminTripController {
 
     /**
      * Hiển thị tất cả chuyến tăng cường đang chờ Admin xác nhận (PENDING_APPROVAL).
-     * Mỗi chuyến cho thấy AI đã phân công sẵn chưa hay cần xử lý thủ công.
+     * Mỗi chuyến cho thấy máy đã phân công sẵn chưa hay cần xử lý thủ công.
      */
     @GetMapping("/pending")
     public String viewPendingTrips(Model model) {
@@ -52,9 +52,9 @@ public class AdminTripController {
      * Hiển thị trang phê duyệt một chuyến tăng cường.
      *
      * Có 2 chế độ:
-     * - AUTO MODE: AI đã phân công sẵn (bus + driver không null) → Admin chỉ cần
+     * - AUTO MODE: máy đã phân công sẵn (bus + driver không null) → Admin chỉ cần
      * confirm 1 click.
-     * - MANUAL MODE: AI không tìm được tài nguyên → Hiển thị dropdown cho Admin
+     * - MANUAL MODE: máy không tìm được tài nguyên → Hiển thị dropdown cho Admin
      * chọn.
      */
     @GetMapping("/approve/{id}")
@@ -86,7 +86,7 @@ public class AdminTripController {
         model.addAttribute("isAutoAssigned", isAutoAssigned);
 
         if (!isAutoAssigned) {
-            // MANUAL MODE: Chỉ load danh sách khi AI không tự phân công được
+            // MANUAL MODE: Chỉ load danh sách khi máy không tự phân công được
             List<Driver> availableDrivers = tripService.getAvailableDriversForTrip(id);
             List<Driver> availableAssistants = tripService.getAvailableAssistantsForTrip(id);
             model.addAttribute("availableBuses", tripService.getAvailableBusesForTrip(id));
@@ -141,11 +141,11 @@ public class AdminTripController {
     }
 
     // =========================================================================
-    // 3. XÁC NHẬN CHUYẾN ĐÃ ĐƯỢC AI PHÂN CÔNG (1-CLICK)
+    // 3. XÁC NHẬN CHUYẾN ĐÃ ĐƯỢC MÁY PHÂN CÔNG (1-CLICK)
     // =========================================================================
 
     /**
-     * Admin xác nhận chuyến AI đã phân công đầy đủ → kích hoạt ngay (ACTIVE).
+     * Admin xác nhận chuyến máy đã phân công đầy đủ → kích hoạt ngay (ACTIVE).
      * Không cần chọn gì thêm.
      */
     @PostMapping("/confirm")
@@ -172,7 +172,7 @@ public class AdminTripController {
     }
 
     // =========================================================================
-    // 4. PHÊ DUYỆT THỦ CÔNG (khi AI không tự phân công được)
+    // 4. PHÊ DUYỆT THỦ CÔNG (khi máy không tự phân công được)
     // =========================================================================
 
     /**
@@ -221,7 +221,7 @@ public class AdminTripController {
     // =========================================================================
 
     /**
-     * Admin từ chối / hủy chuyến tăng cường (AI đề xuất nhưng không cần thiết).
+     * Admin từ chối / hủy chuyến tăng cường (máy đề xuất nhưng không cần thiết).
      */
     @PostMapping("/reject/{id}")
     public String rejectTrip(@PathVariable Long id, RedirectAttributes redirectAttributes) {

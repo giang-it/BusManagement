@@ -59,7 +59,7 @@ public class CostParameters {
 
     /**
      * Route pairs CT9 (QĐ-26, CM-8) — TIỀN CHỜ khi xe tăng cường được giữ ở bến xa chờ chở khách chiều về
-     * (vòng giữ xe, CM-29): lương chờ của mỗi người trong kíp (đồng/người/ngày; kíp ở lại cùng xe và vẫn nhận
+     * (vòng giữ xe, CM-29): lương chờ của mỗi tài xế (đồng/tài xế/ngày; vòng không có phụ xe; tài xế ở lại cùng xe, vẫn nhận
      * lương cơ bản) và phí xe nằm bến (đồng/xe/ngày). Tính theo giờ chờ. Hai cột cho phép null, thêm bằng
      * ddl-auto=update: dòng cấu hình có từ trước đọc ra giá trị mặc định cho tới khi Admin bấm Lưu
      * (CostParameterService.getOrDefault).

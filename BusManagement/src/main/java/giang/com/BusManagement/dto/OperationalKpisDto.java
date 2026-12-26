@@ -33,7 +33,7 @@ public class OperationalKpisDto {
     private long maintenanceNearCount;
     private List<BusAlertDto> maintenanceAlertsPreview;
 
-    // AI Suggestions đang chờ xử lý (tập con của Pending Approvals, isExtraTrip = true)
+    // Chuyến tăng cường máy đề xuất, đang chờ duyệt (tập con của Pending Approvals, isExtraTrip = true)
     private long aiSuggestionsPendingCount;
 
     // Available Resources

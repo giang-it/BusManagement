@@ -29,7 +29,7 @@ class LoopEconomicsTest {
     private static final BigDecimal FUEL = new BigDecimal("6000");
     private static final BigDecimal WAGE = new BigDecimal("50000");
     private static final double NB_SIZE = 80.0;
-    /** Tiền chờ mặc định (CM-8): 333.000đ/người/ngày + 330.000đ/xe/ngày = 663.000đ một ngày. */
+    /** Tiền chờ mặc định (CM-8): 333.000đ/tài xế/ngày + 330.000đ/xe/ngày = 663.000đ một ngày. */
     private static final BigDecimal WAITING = new BigDecimal("333000");
     private static final BigDecimal PARKING = new BigDecimal("330000");
 
@@ -161,7 +161,7 @@ class LoopEconomicsTest {
     // Vòng giữ xe — route pairs CT9 (CM-8, CM-29…CM-32)
     // =====================================================================
 
-    /** Tiền chờ = (lương chờ × số người + phí nằm bến) × giờ ÷ 24, làm tròn tới đồng; thiếu tham số thì 0. */
+    /** Tiền chờ = (lương chờ × số tài xế + phí nằm bến) × giờ ÷ 24, làm tròn tới đồng; thiếu tham số thì 0. */
     @Test
     void waitCost_isWageTimesCrewPlusParking_perHour() {
         LoopEconomics economics = economics(Map.of(), Map.of(), 1.0);

@@ -69,7 +69,7 @@ public class RecommendationViewDto {
     // --- Route pairs CT9 (CM-8, CM-29) ---
     /** Số thẻ giữ xe: một xe và một kíp chạy chuyến thêm đi, chờ ở bến xa, rồi chạy chuyến thêm về. */
     private int heldLoopCount;
-    /** Lương chờ đồng/người/ngày và phí xe nằm bến đồng/ngày đang dùng cho tiền chờ. */
+    /** Lương chờ đồng/tài xế/ngày và phí xe nằm bến đồng/ngày đang dùng cho tiền chờ. */
     private BigDecimal costWaitingWagePerDay;
     private BigDecimal costParkingPerDay;
 }

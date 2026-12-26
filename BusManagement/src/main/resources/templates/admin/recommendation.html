@@ -64,7 +64,7 @@
                 cho hai vòng mà mỗi vòng có một lượt gần như rỗng — chỉ khi lãi cả vòng giữ, sau tiền chờ, lớn hơn lãi
                 của hai vòng riêng. Thẻ đó gánh hai chuyến thêm.
                 Chi phí là <strong>ước tính theo tham số cấu hình</strong> (nhiên liệu/km × quãng đường + lương/giờ ×
-                thời lượng × số tài xế; tiền chờ = lương chờ × số người + phí xe nằm bến, theo giờ chờ thêm),
+                thời lượng × số tài xế; tiền chờ = lương chờ × số tài xế + phí xe nằm bến, theo giờ chờ thêm; vòng đề xuất không có phụ xe),
                 <strong>không phải chi phí thật</strong> —
                 <a th:href="@{/admin/cost-parameters}">chỉnh tham số chi phí</a>.
                 <span th:if="${view.costFuelPerKm != null and view.costWagePerHour != null}" class="d-block mt-1">
@@ -73,7 +73,7 @@
                     lương
                     <strong th:text="${#numbers.formatDecimal(view.costWagePerHour, 1, 'COMMA', 0, 'POINT')} + 'đ/giờ'">—</strong><span
                         th:if="${view.costWaitingWagePerDay != null and view.costParkingPerDay != null}">, lương chờ
-                    <strong th:text="${#numbers.formatDecimal(view.costWaitingWagePerDay, 1, 'COMMA', 0, 'POINT')} + 'đ/người/ngày'">—</strong>,
+                    <strong th:text="${#numbers.formatDecimal(view.costWaitingWagePerDay, 1, 'COMMA', 0, 'POINT')} + 'đ/tài xế/ngày'">—</strong>,
                     phí xe nằm bến
                     <strong th:text="${#numbers.formatDecimal(view.costParkingPerDay, 1, 'COMMA', 0, 'POINT')} + 'đ/ngày'">—</strong></span>.
                 </span>
@@ -150,7 +150,7 @@
                                 đã từ chối vòng dự báo.
                             </div>
                             <ul class="mb-0 ps-3">
-                                <li th:each="loop : ${nightly.loopsCreated}" th:text="'🤖 Tạo vòng ' + ${loop}"></li>
+                                <li th:each="loop : ${nightly.loopsCreated}" th:text="'Tạo vòng ' + ${loop}"></li>
                                 <li th:each="loop : ${nightly.loopsWithdrawnByForecast}"
                                     th:text="'Rút (dự báo không còn cần) vòng ' + ${loop}"></li>
                                 <li th:each="loop : ${nightly.loopsWithdrawnByDeadline}"

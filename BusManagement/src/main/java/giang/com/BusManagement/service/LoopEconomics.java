@@ -110,7 +110,7 @@ final class LoopEconomics {
 
     /**
      * @param demandFactor hệ số nhân vào nhu cầu dự báo (1.0 ở màn Đề xuất; kịch bản What-if thì khác)
-     * @param waitingWagePerDay lương chờ đồng/người/ngày, busParkingPerDay phí xe nằm bến đồng/ngày (CT9, CM-8)
+     * @param waitingWagePerDay lương chờ đồng/tài xế/ngày, busParkingPerDay phí xe nằm bến đồng/ngày (CT9, CM-8)
      */
     LoopEconomics(Map<Long, Map<Integer, BigDecimal>> prices, Map<String, SlotDemand> demandBySlot,
             Map<String, SlotTrips> tripsBySlot, double nbSize, double demandFactor, BigDecimal fuelCostPerKm,
@@ -277,7 +277,7 @@ final class LoopEconomics {
     // về ngay và lượt đưa xe tới chỉ chở khách còn tràn), vòng giữ chạy hai lượt đều có khách, đổi lại tiền chờ.
     // Quyết bằng tiền, ở mức KẾ HOẠCH (xe chuẩn, chưa chọn xe), để màn Đề xuất và What-if ghép đúng như nhau:
     //   - tiền chờ (CM-30, W-b) = phần chờ THÊM so với lần về ngay sớm nhất (earliestReturn) × (lương chờ ×
-    //     số người của kíp + phí xe nằm bến) ÷ 24 giờ;
+    //     số tài xế + phí xe nằm bến) ÷ 24 giờ; vòng tăng cường không có phụ xe (QĐ-24);
     //   - lãi vòng giữ = tiền vé hai chuyến thêm − chi phí hai lượt − tiền chờ;
     //   - lãi tăng thêm = lãi vòng giữ − lãi của hai vòng riêng mà nó thay (chỉ phần dương: vòng lỗ thì không
     //     chạy riêng). Chỉ ghép khi lãi tăng thêm > 0, đôi tăng nhiều nhất trước (CM-32);
@@ -346,9 +346,9 @@ final class LoopEconomics {
                 if (waitHours > MAX_HOLD_DAYS * 24.0) {
                     continue;
                 }
-                int crew = Math.max(requiredDrivers(durationMinutes(out.route()) / 60.0),
+                int drivers = Math.max(requiredDrivers(durationMinutes(out.route()) / 60.0),
                         requiredDrivers(durationMinutes(in.route()) / 60.0));
-                BigDecimal wait = waitCost(waitHours, crew);
+                BigDecimal wait = waitCost(waitHours, drivers);
                 BigDecimal profit = out.tripRevenue().add(in.tripRevenue()).subtract(out.tripCost())
                         .subtract(in.tripCost()).subtract(wait);
                 BigDecimal separate = positive(out.plannedProfit()).add(positive(in.plannedProfit()));
@@ -376,13 +376,13 @@ final class LoopEconomics {
     }
 
     /**
-     * Tiền chờ của hours giờ (CM-8, CM-30): (lương chờ × số người của kíp + phí xe nằm bến) × giờ ÷ 24, làm
-     * tròn tới đồng. Tham số thiếu thì bỏ thành phần đó, như tripCost.
+     * Tiền chờ của hours giờ (CM-8, CM-30): (lương chờ × số tài xế + phí xe nằm bến) × giờ ÷ 24, làm tròn
+     * tới đồng. Tham số thiếu thì bỏ thành phần đó, như tripCost.
      */
-    BigDecimal waitCost(double hours, int crew) {
+    BigDecimal waitCost(double hours, int drivers) {
         BigDecimal perDay = BigDecimal.ZERO;
         if (waitingWagePerDay != null) {
-            perDay = perDay.add(waitingWagePerDay.multiply(BigDecimal.valueOf(crew)));
+            perDay = perDay.add(waitingWagePerDay.multiply(BigDecimal.valueOf(drivers)));
         }
         if (busParkingPerDay != null) {
             perDay = perDay.add(busParkingPerDay);

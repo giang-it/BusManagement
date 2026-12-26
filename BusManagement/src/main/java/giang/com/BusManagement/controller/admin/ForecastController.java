@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
- * Dự Báo Nhu Cầu (Phase 6) — thành phần AI Prediction.
+ * Dự Báo Nhu Cầu (Phase 6) — dự báo thống kê (hồi quy Poisson theo lịch).
  *
  * Chỉ đọc, không có action ghi nào: màn hình đưa ra DỰ BÁO để Admin tự quyết
  * định, không tạo chuyến và không phân công ai.

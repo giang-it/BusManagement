@@ -5,8 +5,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * Strategic Analytics — tab "AI Recommendation".
- * Suy ra từ Trip.isExtraTrip + Trip.status, không có entity/audit riêng cho AI; không tính lịch sử mô phỏng
+ * Strategic Analytics — tab "Chuyến tăng cường".
+ * Suy ra từ Trip.isExtraTrip + Trip.status, không có entity/audit riêng cho đề xuất của máy; không tính lịch sử mô phỏng
  * (TripRepository.countAiSuggestionsByStatus). Đơn vị là CHUYẾN: một vòng dự báo hai lượt đếm là hai.
  */
 @Data

@@ -189,7 +189,7 @@ public class DashboardService {
         BigDecimal totalRevenue = (agg != null && agg[1] != null) ? (BigDecimal) agg[1] : BigDecimal.ZERO;
 
         ChartSeriesDto statusChart = new ChartSeriesDto(
-                List.of("Chờ duyệt", "Đang chạy", "Đã khởi hành", "Hoàn thành", "Đã hủy"),
+                List.of("Chờ duyệt", "Đang bán vé", "Đã khởi hành", "Hoàn thành", "Đã hủy"),
                 numbers(pendingCount, activeCount, departedCount, completedCount, cancelledCount));
 
         return new TripStatsDto(totalTrips, pendingCount, activeCount, departedCount, completedCount,

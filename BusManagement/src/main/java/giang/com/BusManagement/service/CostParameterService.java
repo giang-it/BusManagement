@@ -34,7 +34,7 @@ public class CostParameterService {
 
     /**
      * Route pairs CT9 (CM-8) — tiền chờ của vòng giữ xe:
-     * - Lương chờ 333.000đ/người/ngày: cùng nguồn ~10 triệu đồng/tháng của lương/giờ ở trên, ÷ 30 ngày.
+     * - Lương chờ 333.000đ/tài xế/ngày: cùng nguồn ~10 triệu đồng/tháng của lương/giờ ở trên, ÷ 30 ngày.
      * - Phí xe nằm bến 330.000đ/xe/ngày: số tạm dùng khi bàn CT9, CHƯA có nguồn — Admin chỉnh theo thực tế.
      */
     static final BigDecimal DEFAULT_WAITING_WAGE_PER_DAY = new BigDecimal("333000");
@@ -132,7 +132,7 @@ public class CostParameterService {
     private void validate(CostParameters form) {
         requirePositive(form.getFuelCostPerKm(), "Chi phí nhiên liệu mỗi km");
         requirePositive(form.getDriverWagePerHour(), "Lương tài xế mỗi giờ");
-        requirePositive(form.getWaitingWagePerDay(), "Lương chờ mỗi người mỗi ngày");
+        requirePositive(form.getWaitingWagePerDay(), "Lương chờ mỗi tài xế mỗi ngày");
         requirePositive(form.getBusParkingPerDay(), "Phí xe nằm bến mỗi ngày");
     }
 

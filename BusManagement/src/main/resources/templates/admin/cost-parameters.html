@@ -75,16 +75,16 @@
                             </div>
                             <div class="row g-3">
                                 <div class="col-md-6">
-                                    <label class="form-label fw-semibold">Lương Chờ (đồng / người / ngày)
+                                    <label class="form-label fw-semibold">Lương Chờ (đồng / tài xế / ngày)
                                         <span class="text-danger">*</span></label>
                                     <div class="input-group">
                                         <input type="number" step="1" min="1" class="form-control"
                                             th:field="*{waitingWagePerDay}" required placeholder="Ví dụ: 333000">
-                                        <span class="input-group-text">đ/người/ngày</span>
+                                        <span class="input-group-text">đ/tài xế/ngày</span>
                                     </div>
                                     <div class="form-text text-muted">
-                                        Kíp lái ở lại cùng xe và vẫn nhận lương cơ bản. Mặc định 333.000đ
-                                        (~10 triệu/tháng ÷ 30 ngày).
+                                        Nhân với số tài xế của vòng (vòng đề xuất không có phụ xe). Tài xế ở lại
+                                        cùng xe và vẫn nhận lương cơ bản. Mặc định 333.000đ (~10 triệu/tháng ÷ 30 ngày).
                                     </div>
                                 </div>
                                 <div class="col-md-6">

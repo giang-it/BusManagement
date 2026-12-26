@@ -62,7 +62,7 @@ public class TripService {
     // =========================================================================
 
     /**
-     * AI Scheduling Job: Mỗi 10 giây quét các KHUNG (tuyến × ngày × giờ) đang mở bán có tỉ lệ lấp đầy > 90%.
+     * Job 10 giây: mỗi 10 giây quét các KHUNG (tuyến × ngày × giờ) đang mở bán có tỉ lệ lấp đầy > 90%.
      * Khi phát hiện, tự động tạo chuyến tăng cường VÀ phân công xe + tài xế cho cả vòng đi và về (LD-12, cuối lớp).
      *
      * Route pairs CT8c (QĐ-24 mục 6): job chỉ còn lo phần BẤT NGỜ mà dự báo không thấy — tổng vé thật ÷ tổng
@@ -120,7 +120,7 @@ public class TripService {
 
         // ── Gate 3: departure must still be in the future ───────────────────────
         if (trip.getDepartureTime() == null || !trip.getDepartureTime().isAfter(now)) {
-            log.debug("⏩ [AI] Chuyến #{}: đã khởi hành, bỏ qua.", trip.getId());
+            log.debug("⏩ [Job 10 giây] Chuyến #{}: đã khởi hành, bỏ qua.", trip.getId());
             return false;
         }
 
@@ -128,7 +128,7 @@ public class TripService {
         long hoursUntilDeparture = trip.getHoursUntilDeparture();
         if (hoursUntilDeparture < MIN_HOURS_BEFORE_DEPARTURE) {
             log.debug(
-                    "⏩ [AI] Chuyến #{}: còn {} giờ đến khởi hành (< {} giờ yêu cầu). Không đủ thời gian mở vé mới.",
+                    "⏩ [Job 10 giây] Chuyến #{}: còn {} giờ đến khởi hành (< {} giờ yêu cầu). Không đủ thời gian mở vé mới.",
                     trip.getId(), String.format("%.1f", (double) hoursUntilDeparture), MIN_HOURS_BEFORE_DEPARTURE);
             return false;
         }
@@ -139,14 +139,14 @@ public class TripService {
             long hoursOnSale = trip.getHoursOnSale();
             if (hoursOnSale < MIN_SALE_OPEN_HOURS) {
                 log.debug(
-                        "⏩ [AI] Chuyến #{}: chỉ mới mở bán {} giờ (< {} giờ yêu cầu). Có thể là spike ảo.",
+                        "⏩ [Job 10 giây] Chuyến #{}: chỉ mới mở bán {} giờ (< {} giờ yêu cầu). Có thể là spike ảo.",
                         trip.getId(), String.format("%.0f", (double) hoursOnSale), MIN_SALE_OPEN_HOURS);
                 return false;
             }
         }
 
         log.debug(
-                "🔥 [AI] Khung của chuyến #{} HOT: {}% ghế, còn {} giờ, đã mở bán {} giờ.",
+                "🔥 [Job 10 giây] Khung của chuyến #{} HOT: {}% ghế, còn {} giờ, đã mở bán {} giờ.",
                 trip.getId(),
                 String.format("%.1f", occupancy * 100),
                 hoursUntilDeparture,
@@ -160,7 +160,7 @@ public class TripService {
      * Gán originalTrip trực tiếp vì chuyến gốc đã tồn tại trong DB.
      */
     private void createExtraTrip(Trip trip, AvailabilityContext ctx) {
-        log.info("🤖 [AI] Chuyến #{} đạt {}% lấp đầy. Đang tạo chuyến tăng cường...",
+        log.info("➕ [Job 10 giây] Chuyến #{} đạt {}% lấp đầy. Đang tạo chuyến tăng cường...",
                 trip.getId(), String.format("%.1f", trip.getOccupancyRate() * 100));
 
         // --- Tính thời gian ---
@@ -175,7 +175,7 @@ public class TripService {
         extraTrip.setDepartureTime(extraDeparture);
         extraTrip.setArrivalTimeExpected(extraArrival);
         extraTrip.setStatus(TripStatus.PENDING_APPROVAL);
-        // Số ghế tạm lấy theo chuyến gốc; nếu AI phân công được xe thì bên dưới sẽ
+        // Số ghế tạm lấy theo chuyến gốc; nếu máy phân công được xe thì bên dưới sẽ
         // thay bằng sức chứa THẬT của xe đó (lỗi #22). Số của chuyến gốc chỉ là CHỖ
         // TRỐNG khi không tìm được xe: số ghế Admin sửa tay ở chuyến gốc là quyết định
         // cho RIÊNG chuyến đó, không truyền sang chuyến tăng cường — approveTrip()
@@ -185,7 +185,7 @@ public class TripService {
         extraTrip.setExtraTrip(true);
         extraTrip.setOriginalTrip(trip); // trip đã tồn tại trong DB, gán trực tiếp không vi phạm FK
 
-        // --- Bước 3: AI phân công tài nguyên ---
+        // --- Bước 3: Máy phân công tài nguyên ---
         AutoAssignResult result = assignExtra(extraTrip, ctx); // LD-12: cả vòng đi và về, cuối lớp
 
         if (result.isSuccess()) {
@@ -197,7 +197,7 @@ public class TripService {
 
             // Chuyến tăng cường mở bán ĐÚNG sức chứa của xe được gán. Trước đây số
             // ghế được chép nguyên từ chuyến gốc — vốn là con số Admin gõ tay, không
-            // ràng buộc với xe nào — rồi AI chọn một xe khác theo loại của tuyến, nên
+            // ràng buộc với xe nào — rồi máy chọn một xe khác theo loại của tuyến, nên
             // đã sinh ra chuyến bán 40 ghế trên xe 22 chỗ (lỗi #22, chuyến 6 trên DB
             // thật). Cùng cách RecommendationService.buildCard() đặt totalSeats từ xe
             // được chọn, và cùng mặc định mà form tạo chuyến tự điền từ data-capacity.
@@ -210,13 +210,13 @@ public class TripService {
                     ? result.getAssistant().getUser().getFullName()
                     : "Không có";
 
-            log.info("✅ [AI] Phân công thành công: Xe {} | Tài xế chính: {} | Số tài phụ: {} | Phụ xe: {}",
+            log.info("✅ [Job 10 giây] Phân công thành công: Xe {} | Tài xế chính: {} | Số tài phụ: {} | Phụ xe: {}",
                     result.getBus().getLicensePlate(),
                     result.getDriver().getUser().getFullName(),
                     result.getCoDrivers().size(),
                     assistantName);
         } else {
-            log.warn("⚠️ [AI] Không tự phân công được: {} → Admin xử lý thủ công.",
+            log.warn("⚠️ [Job 10 giây] Không tự phân công được: {} → Admin xử lý thủ công.",
                     result.getFailureReason());
         }
 
@@ -224,7 +224,7 @@ public class TripService {
     }
 
     // =========================================================================
-    // CORE AI: Auto-assign resources
+    // PHÂN CÔNG TỰ ĐỘNG — auto-assign resources
     // =========================================================================
 
     /**
@@ -300,8 +300,8 @@ public class TripService {
      * trì nhất (xe "mới nhất") — xem {@link #preferredTypeThenLeastWorn}.
      *
      * Dùng CHUNG ràng buộc bảo trì với validateBusForTrip()/Bus.isNearMaintenance()
-     * (>= 90% maintenanceThreshold sau khi cộng quãng đường chuyến này) để AI
-     * auto-assign không bao giờ chọn một xe mà luồng thủ công (Create/Edit/Approve)
+     * (>= 90% maintenanceThreshold sau khi cộng quãng đường chuyến này) để máy
+     * tự phân công không bao giờ chọn một xe mà luồng thủ công (Create/Edit/Approve)
      * sẽ từ chối ngay sau đó. Không còn fallback "vẫn chọn xe sát/quá ngưỡng" —
      * nếu không còn xe nào đủ điều kiện, trả về null để autoAssignResources() báo
      * thất bại và Admin xử lý thủ công (đổi xe khác hoặc đưa xe đi bảo trì).
@@ -318,9 +318,9 @@ public class TripService {
      */
     private Bus findBestAvailableBus(Trip trip, LocalDateTime departure, LocalDateTime arrival,
             AvailabilityContext ctx) {
-        // Loại xe của tuyến là GỢI Ý, không phải luật (Group C(a)) — với AI cũng vậy
+        // Loại xe của tuyến là GỢI Ý, không phải luật (Group C(a)) — với máy cũng vậy
         // (chủ dự án chốt 2026-09-24, mục #26): xe đúng loại được chọn TRƯỚC, hết xe
-        // đúng loại thì AI lấy xe loại khác thay vì bỏ cuộc. Trước đây AI lọc cứng
+        // đúng loại thì máy lấy xe loại khác thay vì bỏ cuộc. Trước đây máy lọc cứng
         // theo loại, nên chỉ cần hết Limousine là chuyến tăng cường rơi vào phân công
         // thủ công mang số ghế tạm của chuyến gốc — đúng đường dẫn tới #26. Rủi ro
         // thật của xe khác loại (bán quá chỗ) không phát sinh: createExtraTrip() đặt
@@ -535,7 +535,7 @@ public class TripService {
                 .orElse(null);
 
         if (fallback != null) {
-            log.warn("⚠️ [AI] Tài xế/Phụ xe {} được chọn nhưng bằng lái SẮP HẾT HẠN (vào {})!",
+            log.warn("⚠️ [Phân công tự động] Tài xế/Phụ xe {} được chọn nhưng bằng lái SẮP HẾT HẠN (vào {})!",
                     fallback.getUser().getFullName(), fallback.getLicenseExpiryDate());
         }
 
@@ -1089,7 +1089,7 @@ public class TripService {
     }
 
     /**
-     * Admin xác nhận chuyến đã được AI phân công đầy đủ — chỉ cần 1 click.
+     * Admin xác nhận chuyến đã được máy phân công đầy đủ — chỉ cần 1 click.
      * Hệ thống kiểm tra lại ràng buộc trước khi kích hoạt.
      *
      * Tiền điều kiện trạng thái nằm ở requirePendingApproval() — dùng chung với
@@ -1133,7 +1133,7 @@ public class TripService {
     }
 
     /**
-     * Admin phân công thủ công (dùng khi AI không tìm được tài nguyên tự động).
+     * Admin phân công thủ công (dùng khi máy không tìm được tài nguyên tự động).
      * Vẫn kiểm tra ràng buộc trước khi lưu.
      *
      * Tiền điều kiện trạng thái nằm ở requirePendingApproval() — dùng chung với
@@ -1160,8 +1160,8 @@ public class TripService {
         trip.setBus(bus);
         trip.setDriver(driver);
 
-        // SỐ GHẾ THEO XE ĐƯỢC CHỌN — cùng luật với đường AI tự phân công
-        // (createExtraTrip đặt totalSeats = sức chứa xe AI chọn). Chuyến chờ duyệt đi
+        // SỐ GHẾ THEO XE ĐƯỢC CHỌN — cùng luật với đường máy tự phân công
+        // (createExtraTrip đặt totalSeats = sức chứa xe máy chọn). Chuyến chờ duyệt đi
         // tới đây mang số ghế TẠM chép từ chuyến gốc, mà màn Duyệt không có ô số ghế;
         // giữ nguyên số đó thì mọi xe nhỏ hơn trong dropdown đều bị luật #22 từ chối
         // — kể cả xe đúng loại tuyến đứng đầu có ★ (lỗi #26). Muốn bán ít hơn sức
@@ -1380,9 +1380,9 @@ public class TripService {
         // RÀNG BUỘC BẢO TRÌ: Nếu quãng đường của CHUYẾN NÀY sẽ đẩy xe vào vùng
         // "sắp đến hạn" (>= 90% maintenanceThreshold, kể cả vượt quá 100%) thì
         // cũng chặn — không chỉ cảnh báo. Điều này khiến hành vi nhất quán với
-        // findBestAvailableBus() (AI auto-assign), nơi xe sắp/quá hạn chỉ được
+        // findBestAvailableBus() (máy tự phân công), nơi xe sắp/quá hạn chỉ được
         // dùng làm fallback cuối cùng kèm log cảnh báo, không nên trở thành lựa
-        // chọn hợp lệ ở luồng thủ công (Create/Edit) trong khi luồng AI từ chối.
+        // chọn hợp lệ ở luồng thủ công (Create/Edit) trong khi luồng tự động từ chối.
         double tripDistance = trip.getRoute() != null && trip.getRoute().getDistanceKm() != null
                 ? trip.getRoute().getDistanceKm()
                 : 0.0;
@@ -1413,7 +1413,7 @@ public class TripService {
     /**
      * Sức chứa (số chỗ thật) của xe theo loại xe, hoặc null nếu xe chưa được gán
      * loại. Dùng chung cho luật sức chứa trong validateBusForTrip() và cho việc
-     * đặt số ghế theo xe được gán — createExtraTrip() (AI), approveTrip() (phân
+     * đặt số ghế theo xe được gán — createExtraTrip() (máy), approveTrip() (phân
      * công thủ công) và lịch thường lệ (CT6, RegularTimetableService) — một định nghĩa.
      */
     static Integer seatCapacityOf(Bus bus) {
@@ -1658,7 +1658,7 @@ public class TripService {
     }
 
     /**
-     * Admin từ chối chuyến tăng cường (AI đề xuất sai, không còn cần thiết).
+     * Admin từ chối chuyến tăng cường (máy đề xuất sai, không còn cần thiết).
      * Delegate sang updateTripStatus() để FSM canTransition() được thực thi.
      * Trạng thái hợp lệ để từ chối: PENDING_APPROVAL → CANCELLED, và CHỈ nó — kiểm
      * bằng requirePendingApproval() (lỗi #41), vì FSM còn cho ACTIVE → CANCELLED.
@@ -1695,8 +1695,8 @@ public class TripService {
      * sức chứa #22 trong validateBusForTrip() chặn.
      *
      * Thứ tự nằm ở {@link #preferredTypeThenLeastWorn} — cùng thứ tự mà
-     * findBestAvailableBus() (AI) dùng để chọn xe đầu tiên. (Đến 2026-09-24 AI còn
-     * lọc cứng theo loại; chủ dự án chốt AI cũng coi loại xe là gợi ý — mục #26.)
+     * findBestAvailableBus() (máy) dùng để chọn xe đầu tiên. (Đến 2026-09-24 máy còn
+     * lọc cứng theo loại; chủ dự án chốt máy cũng coi loại xe là gợi ý — mục #26.)
      *
      * Theo sức chứa chỉ bỏ xe ít chỗ hơn SỐ VÉ ĐÃ BÁN (lỗi #47): số ghế thì sửa được, hoặc đặt theo xe.
      */
@@ -1956,7 +1956,7 @@ public class TripService {
     /**
      * Khung của chuyến chính đã có một chuyến tăng cường đang CHỜ DUYỆT chưa (route pairs CT8c) — ai tạo cũng
      * vậy: job 10 giây hay vòng dự báo của job đêm. Chuyến tăng cường đã duyệt (ACTIVE) không chặn mà góp ghế
-     * vào tỉ lệ của khung; chuyến đã hủy / bị từ chối cũng không chặn, để AI được đề xuất lại (TC_AI_009).
+     * vào tỉ lệ của khung; chuyến đã hủy / bị từ chối cũng không chặn, để máy được đề xuất lại (TC_AI_009).
      */
     private boolean hasPendingExtra(Trip main) {
         LocalDateTime hour = main.getDepartureTime().truncatedTo(java.time.temporal.ChronoUnit.HOURS);
@@ -2067,7 +2067,7 @@ public class TripService {
      * COMPLETED → NGHIÊM CẤM (báo cáo tài chính & lịch sử phải được giữ nguyên)
      * ACTIVE + có vé đã bán → BỊ CHẶN (yêu cầu dùng luồng Hủy chuyến)
      * ACTIVE + chưa bán vé → Cho phép (chuyến chưa public hoặc chưa có khách)
-     * PENDING_APPROVAL → Cho phép (bản nháp AI / Admin, chưa public)
+     * PENDING_APPROVAL → Cho phép (bản nháp máy / Admin, chưa public)
      * CANCELLED → Cho phép (chuyến đã kết thúc vòng đời, dọn dẹp DB)
      *
      * @throws EntityNotFoundException nếu không tìm thấy chuyến
@@ -2672,7 +2672,7 @@ public class TripService {
         }
         Driver fallback = able.stream().min(leastHours).orElse(null);
         if (fallback != null) {
-            log.warn("⚠️ [AI] Tài xế {} được chọn cho cả vòng nhưng bằng lái SẮP HẾT HẠN (vào {})!",
+            log.warn("⚠️ [Phân công tự động] Tài xế {} được chọn cho cả vòng nhưng bằng lái SẮP HẾT HẠN (vào {})!",
                     fallback.getUser().getFullName(), fallback.getLicenseExpiryDate());
         }
         return fallback;
@@ -3532,7 +3532,7 @@ public class TripService {
         tripRepository.save(companion);
         ctx.reserveLoop(java.util.stream.Stream.of(extra, companion)
                 .sorted(Comparator.comparing(Trip::getDepartureTime)).toList());
-        log.info("🔁 [AI] {}: chuyến thêm #{} kèm lượt #{} {} → {} lúc {}, cùng xe và tài xế", extra.getLoopLabel(),
+        log.info("🔁 [Job 10 giây] {}: chuyến thêm #{} kèm lượt #{} {} → {} lúc {}, cùng xe và tài xế", extra.getLoopLabel(),
                 extra.getId(), companion.getId(), companion.getRoute().getDeparturePointDisplay(),
                 companion.getRoute().getDestinationPointDisplay(), companion.getDepartureTime());
     }

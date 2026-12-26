@@ -44,7 +44,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * PHASE 6 — Demand Forecast. Thành phần "AI Prediction" của hệ thống. Viết lại ở GĐ5 của đợt
+ * PHASE 6 — Demand Forecast. Thành phần dự báo thống kê của hệ thống. Viết lại ở GĐ5 của đợt
  * thiết kế lại dự báo (QĐ-16 trong docs/development/forecast_decisions.md).
  *
  * ====================================================================

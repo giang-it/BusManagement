@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.ArrayList;
 
 /**
- * Kết quả của quá trình AI tự động phân công tài nguyên cho chuyến tăng cường.
+ * Kết quả của quá trình máy tự phân công tài nguyên cho chuyến tăng cường.
  */
 @Getter
 public class AutoAssignResult {

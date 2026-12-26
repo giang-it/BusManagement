@@ -78,7 +78,7 @@
             <div class="col-6 col-md-4 col-xl-2">
                 <div class="card kpi-card border-0 bg-success bg-opacity-10 h-100 shadow-sm">
                     <div class="card-body">
-                        <div class="small text-muted">Đề xuất AI chờ duyệt</div>
+                        <div class="small text-muted">Chuyến tăng cường chờ duyệt</div>
                         <div class="fs-3 fw-bold" th:text="${overview.operational.aiSuggestionsPendingCount}">0
                         </div>
                     </div>
@@ -116,7 +116,7 @@
                                     <div class="small text-muted"
                                         th:text="${#temporals.format(t.departureTime, 'HH:mm - dd/MM/yyyy')}"></div>
                                 </div>
-                                <span th:if="${t.autoAssigned}" class="badge bg-success">AI đã gán</span>
+                                <span th:if="${t.autoAssigned}" class="badge bg-success">Đã gán tự động</span>
                                 <span th:unless="${t.autoAssigned}" class="badge bg-warning text-dark">Cần thủ
                                     công</span>
                             </div>
@@ -207,8 +207,8 @@
                     cầu</button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-ai" type="button">AI
-                    Recommendation</button>
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-ai" type="button">Chuyến
+                    tăng cường</button>
             </li>
         </ul>
 
@@ -464,11 +464,11 @@
                 </div>
             </div>
 
-            <!-- TAB: AI RECOMMENDATION -->
+            <!-- TAB: EXTRA TRIPS -->
             <div class="tab-pane fade" id="tab-ai" role="tabpanel">
                 <div class="row g-3 mb-4">
                     <div class="col-6 col-md-3">
-                        <div class="text-muted small">Tổng đề xuất AI</div>
+                        <div class="text-muted small">Tổng chuyến máy đề xuất</div>
                         <div class="fs-4 fw-bold" th:text="${overview.strategic.aiAnalytics.totalSuggested}">0</div>
                     </div>
                     <div class="col-6 col-md-3">

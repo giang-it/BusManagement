@@ -50,7 +50,7 @@ public class DataInitializer implements CommandLineRunner {
         routeRepository.deleteAll();
         stationRepository.deleteAll();
 
-        System.out.println("🤖 [AI Test Setup] Đang khởi tạo dữ liệu test...");
+        System.out.println("🧪 [Demo Setup] Đang khởi tạo dữ liệu test...");
 
         // =====================================================================
         // 1. LOẠI XE
@@ -103,17 +103,17 @@ public class DataInitializer implements CommandLineRunner {
         Driver txQua8h_2 = createDriver("tx_qua8h_2", "Jason Reed", "B2-022", 5);
         Driver txQua8h_3 = createDriver("tx_qua8h_3", "Alex John", "B2-023", 5);
 
-        // Nhóm B: Tài xế bị khóa — AI tuyệt đối không gán
+        // Nhóm B: Tài xế bị khóa — máy tuyệt đối không gán
         Driver txBiKhoa = createDriver("tx_khoa", "Kenneth Wood", "B2-030", 10);
         txBiKhoa.setIsActive(false);
         driverRepository.save(txBiKhoa);
 
-        // Nhóm C: Tài xế bằng lái sắp hết hạn (còn 1 ngày) — AI cảnh báo
+        // Nhóm C: Tài xế bằng lái sắp hết hạn (còn 1 ngày) — máy cảnh báo
         Driver txHetHanBL = createDriver("tx_hethan", "Leonard Stone", "B2-040", 8);
         txHetHanBL.setLicenseExpiryDate(java.time.LocalDate.now().plusDays(1));
         driverRepository.save(txHetHanBL);
 
-        // Nhóm D: Tài xế bằng lái ĐÃ hết hạn — AI phải loại hoàn toàn
+        // Nhóm D: Tài xế bằng lái ĐÃ hết hạn — máy phải loại hoàn toàn
         Driver txHetHanHoanToan = createDriver("tx_expired", "Michael Grant", "B2-041", 6);
         txHetHanHoanToan.setLicenseExpiryDate(java.time.LocalDate.now().minusDays(5));
         driverRepository.save(txHetHanHoanToan);
@@ -125,7 +125,7 @@ public class DataInitializer implements CommandLineRunner {
         // 4. XE KHÁCH — Tình trạng của từng xe ghi ở chú thích, không ghi vào biển số hay hãng xe
         // =====================================================================
 
-        // Xe sẵn sàng, odo thấp → AI ưu tiên
+        // Xe sẵn sàng, odo thấp → máy ưu tiên
         Bus xeSanSang1 = createBus("29A-001.01", "Thaco", limousine, BusStatus.READY, 500.0);
         Bus xeSanSang2 = createBus("29A-001.02", "Thaco", limousine, BusStatus.READY, 800.0);
         Bus xeSanSang3 = createBus("29A-001.03", "Thaco", giuongNam, BusStatus.READY, 600.0);
@@ -145,13 +145,13 @@ public class DataInitializer implements CommandLineRunner {
         // Xe sát ngưỡng bảo trì (4995km / 5000km) → Đi thêm > 5km là quá ngưỡng
         Bus xeSatBaoTri = createBus("51B-001.16", "Thaco", limousine, BusStatus.READY, 4995.0);
 
-        // Xe đã quá ngưỡng bảo trì (6000km / 5000km) → AI fallback + cảnh báo
+        // Xe đã quá ngưỡng bảo trì (6000km / 5000km) → máy không chọn
         Bus xeQuaBaoTri = createBus("51B-001.17", "Thaco", giuongNam, BusStatus.READY, 6000.0);
 
-        // Xe đang sửa chữa → AI phải né
+        // Xe đang sửa chữa → máy phải né
         Bus xeDangSua = createBus("51B-001.18", "Thaco", giuongNam, BusStatus.REPAIRING, 1000.0);
 
-        // Xe đang trên đường → AI không gán cho chuyến trùng giờ
+        // Xe đang trên đường → máy không gán cho chuyến trùng giờ
         Bus xeDangChay = createBus("51B-001.19", "Thaco", giuongNam, BusStatus.TRAVELING, 2000.0);
 
         // Xe mới tinh (Odo 0)
@@ -203,15 +203,15 @@ public class DataInitializer implements CommandLineRunner {
         // =====================================================================
 
         // ------------------------------------------------------------------
-        // TRIP 1: AI Tăng Cường — Chuyến gần đầy ghế (37/40 = 92.5%)
-        // → AI sẽ tự tạo chuyến tăng cường sau 10 giây (khởi hành sau 80h để qua gate
+        // TRIP 1: Tăng cường tự động — Chuyến gần đầy ghế (37/40 = 92.5%)
+        // → máy sẽ tự tạo chuyến tăng cường sau 10 giây (khởi hành sau 80h để qua gate
         // 72h)
         // ------------------------------------------------------------------
         createTrip(tuyenHN_HP, xeSanSang1, txRanh1, txRanh2, 40, 37, "250000", TripStatus.ACTIVE, 80);
 
         // ------------------------------------------------------------------
-        // TRIP 2: AI Tăng Cường — Chuyến sắp đầy (21/22 = 95.5%)
-        // → AI sẽ tạo thêm chuyến extra (khởi hành sau 85h)
+        // TRIP 2: Tăng cường tự động — Chuyến sắp đầy (21/22 = 95.5%)
+        // → máy sẽ tạo thêm chuyến extra (khởi hành sau 85h)
         // ------------------------------------------------------------------
         // CT-SG: 21/22 ghế (95.5%) → cần tăng cường
         // → dùng xeMoiTinh (Limousine) + txMoiTinh + txRanh3
@@ -223,7 +223,7 @@ public class DataInitializer implements CommandLineRunner {
 
         // ------------------------------------------------------------------
         // TRIP 3: Chuyến vừa đủ — Không cần tăng cường (20/40 = 50%)
-        // → AI sẽ bỏ qua chuyến này
+        // → máy sẽ bỏ qua chuyến này
         // → Dùng xe và tài xế KHÁC để tránh xung đột với SG-DL #1
         // ------------------------------------------------------------------
         // SG-DL #2: 20/40 ghế (50%) → không cần tăng cường

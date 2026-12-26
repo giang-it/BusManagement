@@ -112,7 +112,7 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
        // @Param("end") LocalDateTime end);
 
        // =========================================================================
-       // KIỂM TRA TRÙNG LỊCH (dùng bởi AI auto-assign)
+       // KIỂM TRA TRÙNG LỊCH (dùng khi máy tự phân công)
        // =========================================================================
 
        // Chống trùng chuyến tăng cường của job 10 giây: từ route pairs CT8c xét theo KHUNG —
@@ -196,7 +196,7 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
        // =========================================================================
 
        /**
-        * Tìm chuyến trong khoảng thời gian theo trạng thái (dùng cho AI quét nhu cầu
+        * Tìm chuyến trong khoảng thời gian theo trạng thái (dùng cho máy quét nhu cầu
         * cao)
         */
        List<Trip> findByDepartureTimeBetweenAndStatus(

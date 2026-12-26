@@ -20,6 +20,6 @@ public class TripPreviewDto {
     private LocalDateTime departureTime;
     private int totalSeats;
     private int ticketsSold;
-    /** Chỉ có ý nghĩa với chuyến đang PENDING_APPROVAL: AI đã gán đủ bus+driver hay chưa. */
+    /** Chỉ có ý nghĩa với chuyến đang PENDING_APPROVAL: máy đã gán đủ bus+driver hay chưa. */
     private boolean autoAssigned;
 }

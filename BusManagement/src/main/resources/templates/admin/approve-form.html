@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Phê duyệt chuyến tăng cường</title>
+    <title>Phê duyệt chuyến xe</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     <style>
@@ -44,7 +44,7 @@
     <div class="d-flex align-items-center gap-3 mb-4">
         <div>
             <h2 class="mb-0" th:text="${trip.extraTrip ? 'Phê duyệt chuyến tăng cường' : 'Phê duyệt chuyến thường lệ'}">Phê duyệt chuyến tăng cường</h2>
-            <small class="text-muted" th:text="${trip.forecastLoopId != null ? 'Lượt của một ' + (trip.heldForecastLoop ? 'vòng giữ xe' : 'vòng') + (trip.scanLoop ? ' do máy tạo vì khung giờ đã bán quá 90% ghế' : ' do job đêm tạo từ dự báo') + ' (vòng #' + trip.forecastLoopId + ') — Xác nhận hay Từ chối áp cho cả vòng, cùng xe và cùng tài xế' : (trip.extraTrip ? 'Chuyến được AI đề xuất từ chuyến gốc có >90% lấp đầy ghế' : 'Chuyến của lịch thường lệ — máy chưa tìm được xe hay kíp đang đứng ở bến xuất phát')}">Chuyến được AI đề xuất từ chuyến gốc có &gt;90% lấp đầy ghế</small>
+            <small class="text-muted" th:text="${trip.forecastLoopId != null ? 'Lượt của một ' + (trip.heldForecastLoop ? 'vòng giữ xe' : 'vòng') + (trip.scanLoop ? ' do máy tạo vì khung giờ đã bán quá 90% ghế' : ' do job đêm tạo từ dự báo') + ' (vòng #' + trip.forecastLoopId + ') — Xác nhận hay Từ chối áp cho cả vòng, cùng xe và cùng tài xế' : (trip.extraTrip ? 'Chuyến tăng cường do máy tạo vì khung giờ đã bán quá 90% ghế' : 'Chuyến của lịch thường lệ — máy chưa tìm được xe hay kíp đang đứng ở bến xuất phát')}">Chuyến tăng cường do máy tạo vì khung giờ đã bán quá 90% ghế</small>
         </div>
     </div>
 
@@ -98,14 +98,14 @@
     </div>
 
     <!-- ===================================================== -->
-    <!-- MODE A: AI ĐÃ PHÂN CÔNG ĐẦY ĐỦ → 1-CLICK CONFIRM    -->
+    <!-- MODE A: MÁY ĐÃ PHÂN CÔNG ĐẦY ĐỦ → 1-CLICK CONFIRM   -->
     <!-- ===================================================== -->
     <div th:if="${isAutoAssigned}">
 
         <div class="alert alert-success d-flex align-items-center gap-2 mb-4">
-            <span style="font-size:1.5rem">🤖</span>
+            <span style="font-size:1.5rem">✅</span>
             <div>
-                <strong>AI đã tự động phân công đầy đủ!</strong><br>
+                <strong>Máy đã phân công đầy đủ!</strong><br>
                 <small>Hệ thống đã kiểm tra tất cả ràng buộc. Bạn chỉ cần xem lại và xác nhận.</small>
             </div>
         </div>
@@ -203,7 +203,7 @@
             </form>
 
             <form th:action="@{/admin/trips/reject/{id}(id=${trip.id})}" method="post"
-                onsubmit="return confirm('Xác nhận từ chối chuyến tăng cường này?')">
+                onsubmit="return confirm('Xác nhận từ chối chuyến này?')">
                 <button type="submit" class="btn btn-outline-danger btn-lg">
                     ❌ Từ chối
                 </button>
@@ -214,14 +214,14 @@
     </div>
 
     <!-- ===================================================== -->
-    <!-- MODE B: AI KHÔNG PHÂN CÔNG ĐƯỢC → FORM THỦ CÔNG      -->
+    <!-- MODE B: MÁY KHÔNG PHÂN CÔNG ĐƯỢC → FORM THỦ CÔNG     -->
     <!-- ===================================================== -->
     <div th:unless="${isAutoAssigned}">
 
         <div class="alert alert-warning d-flex align-items-center gap-2 mb-4">
             <span style="font-size:1.5rem">⚠️</span>
             <div>
-                <strong>AI không thể tự động phân công!</strong><br>
+                <strong>Máy không phân công được!</strong><br>
                 <small>Không tìm đủ tài nguyên hợp lệ trong khung giờ này.
                     Vui lòng chọn thủ công bên dưới.</small>
             </div>
@@ -341,7 +341,7 @@
                     </div>
                 </form>
                 <form id="rejectTripForm" th:action="@{/admin/trips/reject/{id}(id=${trip.id})}" method="post"
-                    onsubmit="return confirm('Xác nhận từ chối chuyến tăng cường này?')"></form>
+                    onsubmit="return confirm('Xác nhận từ chối chuyến này?')"></form>
             </div>
         </div>
 

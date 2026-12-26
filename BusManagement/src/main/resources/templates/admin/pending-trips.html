@@ -21,8 +21,8 @@
 
     <div class="d-flex align-items-center justify-content-between mb-4">
         <div>
-            <h2 class="mb-0">🤖 Chuyến tăng cường chờ phê duyệt</h2>
-            <small class="text-muted">AI tự động tạo khi tỉ lệ lấp đầy ghế &gt; 90% · chuyến thường lệ chưa xếp được xe cũng nằm ở đây</small>
+            <h2 class="mb-0">Chuyến xe chờ phê duyệt</h2>
+            <small class="text-muted">Khung giờ đã bán quá 90% ghế · vòng tăng cường job đêm tạo từ dự báo · chuyến thường lệ chưa có xe hay kíp lái</small>
         </div>
         <a href="/admin/trip-management/trips" class="btn btn-outline-secondary">← Quản lý chuyến xe</a>
     </div>
@@ -41,7 +41,7 @@
     <div th:if="${#lists.isEmpty(pendingTrips)}" class="text-center py-5 text-muted">
         <div style="font-size:3rem">✅</div>
         <h5 class="mt-2">Không có chuyến nào cần xử lý</h5>
-        <p>Hệ thống AI đang theo dõi tự động. Trang sẽ cập nhật khi có đề xuất mới.</p>
+        <p>Hệ thống quét vé đã bán mỗi 10 giây và lập vòng tăng cường mỗi đêm. Tải lại trang để xem chuyến mới.</p>
     </div>
 
     <!-- Thống kê nhanh -->
@@ -86,7 +86,7 @@
                     <span th:unless="${trip.extraTrip}" class="badge bg-info text-dark">📅 Chuyến thường lệ</span>
                     <!-- Lượt của một vòng do máy tạo — job đêm từ dự báo (CT8b, CM-27), job 10 giây từ vé bán (LD-12) — duyệt / từ chối cả vòng -->
                     <span th:if="${trip.forecastLoopId != null}" class="badge bg-primary"
-                        th:text="${'🤖 ' + #strings.capitalize(trip.loopLabel) + (trip.heldForecastLoop ? (trip.forecastLoopId == trip.id ? ' · giữ xe · chuyến thêm đi' : ' · giữ xe · chuyến thêm về') : (trip.forecastLoopId == trip.id ? ' · chuyến thêm' : ' · lượt đi kèm'))}"></span>
+                        th:text="${'🔁 ' + #strings.capitalize(trip.loopLabel) + (trip.heldForecastLoop ? (trip.forecastLoopId == trip.id ? ' · giữ xe · chuyến thêm đi' : ' · giữ xe · chuyến thêm về') : (trip.forecastLoopId == trip.id ? ' · chuyến thêm' : ' · lượt đi kèm'))}"></span>
                     <!-- Route pairs CT9 (CM-29): vòng giữ xe — xe và kíp chờ ở bến xa giữa hai chuyến thêm -->
                     <div th:if="${trip.heldForecastLoop}" class="text-muted small">
                         Vòng giữ xe: xe và kíp lái chờ ở bến xa giữa chuyến thêm đi và chuyến thêm về.
@@ -103,12 +103,12 @@
                     </div>
                 </div>
 
-                <!-- Trạng thái phân công AI -->
+                <!-- Trạng thái phân công -->
                 <div class="col-md-5">
 
                     <!-- ĐÃ PHÂN CÔNG TỰ ĐỘNG -->
                     <div th:if="${trip.bus != null and trip.driver != null}">
-                        <div class="badge bg-success mb-1">🤖 AI đã phân công</div>
+                        <div class="badge bg-success mb-1">✅ Đã phân công tự động</div>
                         <div class="small">
                             <span class="me-2">🚌 <strong th:text="${trip.bus.licensePlate}"></strong></span>
                             <span class="me-2">👨‍✈️ <span th:text="${trip.driver.user.fullName}"></span></span>
@@ -125,7 +125,7 @@
                     <div th:unless="${trip.bus != null and trip.driver != null}">
                         <div class="badge bg-warning text-dark mb-1">⚠️ Cần phân công thủ công</div>
                         <div class="small text-muted">
-                            AI không tìm đủ tài nguyên trong khung giờ này.
+                            Máy không tìm đủ xe hoặc người hợp lệ trong khung giờ này.
                             Nhấn "Xem & Phân công" để chọn thủ công.
                         </div>
                     </div>
@@ -133,7 +133,7 @@
 
                 <!-- Nút hành động -->
                 <div class="col-md-3 text-end">
-                    <!-- Confirm 1-click nếu AI đã phân công đầy đủ -->
+                    <!-- Confirm 1-click nếu máy đã phân công đầy đủ -->
                     <div th:if="${trip.bus != null and trip.driver != null}" class="d-flex gap-2 justify-content-end">
                         <form th:action="@{/admin/trips/confirm}" method="post">
                             <input type="hidden" name="tripId" th:value="${trip.id}">
@@ -153,7 +153,7 @@
 
                     <!-- Từ chối (cả 2 mode) -->
                     <form th:unless="${trip.forecastLoopId != null}" th:action="@{/admin/trips/reject/{id}(id=${trip.id})}"
-                        method="post" class="mt-2" onsubmit="return confirm('Từ chối chuyến tăng cường này?')">
+                        method="post" class="mt-2" onsubmit="return confirm('Từ chối chuyến này?')">
                         <button type="submit" class="btn btn-outline-danger btn-sm w-100">Từ chối</button>
                     </form>
                     <!-- Lượt của một vòng (CM-27): từ chối là hủy cả vòng -->
