@@ -27,6 +27,10 @@
 
 ## BẢNG QUY ƯỚC
 
+> **Tên trong dữ liệu mẫu (từ 2026-12-26):** tài xế và xe dùng tên mới, ví dụ "Benjamin Shaw" (trước là "TX Đã lái 7h"),
+> xe 51B-001.17 (trước là 51B-QUA.BT). Bảng tên cũ → tên mới: `docs/development/data_cleanup/a4_data_cleanup.md`.
+> Các dòng "Đã chạy: …" giữ nguyên tên của ngày chạy.
+
 | Ký hiệu | Ý nghĩa |
 |---|---|
 | `✅ Pass` | Hành vi hệ thống đúng theo kỳ vọng |
@@ -590,7 +594,7 @@
 - **Điều kiện tiên quyết:**
   - Route ID=1 (Hà Nội → Hải Phòng, 2h, distanceKm=120, suitableBusType=Limousine) tồn tại
   - Xe "29A-001.01" (READY, Limousine, odometer=500, threshold=5000) không bị trùng lịch
-  - Tài xế "TX Rảnh 0h (A1)" (active, bằng hạn, 0h lái hôm nay) rảnh
+  - Tài xế "Adam Baker" (active, bằng hạn, 0h lái hôm nay) rảnh
 - **Các bước thực hiện:**
   1. `GET /admin/trip-management/trips/create`
   2. Chọn: `routeId=1`, `busId=1`, `driverId=1`, `departureTime=2026-08-01T07:00`, `arrivalTimeExpected=2026-08-01T09:00`, `totalSeats=22`, `price=250000`
@@ -675,13 +679,13 @@
 
 - **Mã TC:** TC_FSM_006
 - **Tên Kịch Bản:** Admin chọn xe đang ở trạng thái `REPAIRING` để gán vào chuyến mới
-- **Điều kiện tiên quyết:** Xe "51B-SUA.XE" có `status = REPAIRING` tồn tại trong DB
+- **Điều kiện tiên quyết:** Xe "51B-001.18" có `status = REPAIRING` tồn tại trong DB
 - **Các bước thực hiện:**
   1. `POST /admin/trip-management/trips/create` với busId của xe REPAIRING
 - **Kết quả mong đợi:**
   - `validateBusForTrip`: `bus.getStatus() == BusStatus.REPAIRING` → TRUE
-  - `throw new IllegalArgumentException("Xe 51B-SUA.XE đang được bảo trì/sửa chữa, không thể gán vào chuyến!")`
-  - `flash[error]` = `"Lỗi: Xe 51B-SUA.XE đang được bảo trì/sửa chữa, không thể gán vào chuyến!"`
+  - `throw new IllegalArgumentException("Xe 51B-001.18 đang được bảo trì/sửa chữa, không thể gán vào chuyến!")`
+  - `flash[error]` = `"Lỗi: Xe 51B-001.18 đang được bảo trì/sửa chữa, không thể gán vào chuyến!"`
 
 ---
 
@@ -689,14 +693,14 @@
 
 - **Mã TC:** TC_FSM_007
 - **Tên Kịch Bản:** Admin chọn xe mang cờ `TRAVELING` nhưng không có chuyến `DEPARTED` nào đứng sau cờ đó (trạng thái xe lệch với lịch chuyến)
-- **Điều kiện tiên quyết:** Xe "51B-DAG.CH" có `status = TRAVELING` và **không** có chuyến `DEPARTED` nào (đúng fixture `DataInitializer:158`)
+- **Điều kiện tiên quyết:** Xe "51B-001.19" có `status = TRAVELING` và **không** có chuyến `DEPARTED` nào (đúng xe mẫu `xeDangChay` của `DataInitializer`)
 - **Các bước thực hiện:**
   1. `POST /admin/trip-management/trips/create` với busId của xe đó
 - **Kết quả mong đợi:**
   - `validateBusForTrip`: cờ `TRAVELING` → hỏi `existsByBusIdAndStatusIn(busId, [DEPARTED])` → FALSE ⇒ chặn
-  - `throw new IllegalArgumentException("Xe 51B-DAG.CH đang mang trạng thái TRAVELING nhưng không có chuyến nào đang chạy để giải thích — …")`
+  - `throw new IllegalArgumentException("Xe 51B-001.19 đang mang trạng thái TRAVELING nhưng không có chuyến nào đang chạy để giải thích — …")`
   - `flash[error]` chứa thông báo lỗi tương ứng; **không có dòng nào được ghi**
-- **Ghi chú (lỗi #19, 2026-08-12):** *kết quả* của TC này không đổi — xe 51B-DAG.CH vẫn bị từ chối — nhưng **lý do và thông điệp đã đổi**. Trước đây mọi xe `TRAVELING` đều bị chặn ở lối tạo; nay cờ chỉ chặn khi **không có chuyến nào giải thích nó**. Xem TC_FSM_007a/007b cho hai ca còn lại.
+- **Ghi chú (lỗi #19, 2026-08-12):** *kết quả* của TC này không đổi — xe 51B-001.19 vẫn bị từ chối — nhưng **lý do và thông điệp đã đổi**. Trước đây mọi xe `TRAVELING` đều bị chặn ở lối tạo; nay cờ chỉ chặn khi **không có chuyến nào giải thích nó**. Xem TC_FSM_007a/007b cho hai ca còn lại.
 
 ---
 
@@ -747,13 +751,13 @@
 - **Mã TC:** TC_FSM_009
 - **Tên Kịch Bản:** Admin chọn xe đã vượt ngưỡng bảo trì (odometer - lastMaintenance >= threshold)
 - **Điều kiện tiên quyết:**
-  - Xe "51B-QUA.BT": `odometer=6000`, `lastMaintenanceOdometer=0`, `maintenanceThreshold=5000`
+  - Xe "51B-001.17": `odometer=6000`, `lastMaintenanceOdometer=0`, `maintenanceThreshold=5000`
   - `kmSinceLastMaintenance = 6000 - 0 = 6000 >= 5000` → `needsMaintenance()=TRUE`
 - **Các bước thực hiện:**
-  1. `POST /admin/trip-management/trips/create` với busId của xe "51B-QUA.BT"
+  1. `POST /admin/trip-management/trips/create` với busId của xe "51B-001.17"
 - **Kết quả mong đợi:**
   - `validateBusForTrip`: `bus.needsMaintenance()` → TRUE
-  - `throw new IllegalArgumentException("Xe 51B-QUA.BT (Odo: 6000km) đã QUÁ HẠN bảo trì (ngưỡng: 5000km) — không thể gán vào chuyến cho đến khi được bảo trì!")`
+  - `throw new IllegalArgumentException("Xe 51B-001.17 (Odo: 6000km) đã QUÁ HẠN bảo trì (ngưỡng: 5000km) — không thể gán vào chuyến cho đến khi được bảo trì!")`
   - `flash[error]` chứa thông báo lỗi tương ứng
 
 ---
@@ -763,15 +767,15 @@
 - **Mã TC:** TC_FSM_010
 - **Tên Kịch Bản:** Xe sắp đến hạn bảo trì sau khi chạy thêm quãng đường của chuyến mới
 - **Điều kiện tiên quyết:**
-  - Xe "51B-SAT.BT": `odometer=4995`, `lastMaintenanceOdometer=0`, `maintenanceThreshold=5000`
+  - Xe "51B-001.16": `odometer=4995`, `lastMaintenanceOdometer=0`, `maintenanceThreshold=5000`
   - `kmSinceLastMaintenance = 4995`, `NEAR_MAINTENANCE_RATIO = 0.9`
   - Route có `distanceKm = 120`
   - `isNearMaintenance(120)`: `(4995 + 120) = 5115 >= 5000 * 0.9 = 4500` → TRUE
 - **Các bước thực hiện:**
-  1. `POST /admin/trip-management/trips/create` với busId của xe "51B-SAT.BT", routeId=1 (120km)
+  1. `POST /admin/trip-management/trips/create` với busId của xe "51B-001.16", routeId=1 (120km)
 - **Kết quả mong đợi:**
   - `validateBusForTrip`: `bus.isNearMaintenance(120)` → TRUE
-  - `throw new IllegalArgumentException("Xe 51B-SAT.BT (Odo: 4995km) sẽ SẮP/QUÁ ngưỡng bảo trì (5000km) sau chuyến này — vui lòng chọn xe khác hoặc đưa xe đi bảo trì trước!")`
+  - `throw new IllegalArgumentException("Xe 51B-001.16 (Odo: 4995km) sẽ SẮP/QUÁ ngưỡng bảo trì (5000km) sau chuyến này — vui lòng chọn xe khác hoặc đưa xe đi bảo trì trước!")`
   - `flash[error]` chứa thông báo lỗi tương ứng
 
 ---
@@ -796,7 +800,7 @@
 - **Tên Kịch Bản:** Chuyến xe kéo dài 16h nhưng chỉ có 1 tài xế chính, thiếu tài xế phụ
 - **Điều kiện tiên quyết:**
   - Route "Hà Nội → Sài Gòn" (duration=1800 phút = 30h)
-  - Xe "51B-MOI.00" READY, tài xế chính hợp lệ, không có coDrivers
+  - Xe "51B-001.20" READY, tài xế chính hợp lệ, không có coDrivers
 - **Các bước thực hiện:**
   1. `POST /admin/trip-management/trips/create` với route HN→SG, 1 tài xế chính, không có coDriver
   2. `departureTime=2026-08-01T07:00`, `arrivalTimeExpected=2026-08-02T13:00` (30h)
@@ -834,7 +838,7 @@
   1. `POST /admin/trip-management/trips/create` với `driverId=5`, `coDriverIds=[5]`
 - **Kết quả mong đợi:**
   - `validateStaffForTrip`: kiểm tra coDriver.getUserId().equals(driver.getUserId()) → TRUE
-  - `throw new IllegalArgumentException("Nhân sự trùng lặp: Tài xế phụ TX Rảnh 0h (A1) đang là tài xế chính của chuyến này!")`
+  - `throw new IllegalArgumentException("Nhân sự trùng lặp: Tài xế phụ Adam Baker đang là tài xế chính của chuyến này!")`
   - `flash[error]` chứa thông báo tương ứng
 
 ---
@@ -864,7 +868,7 @@
 - **Kết quả mong đợi:**
   - `windowStart = 14:15 - 30min = 13:45`, `windowEnd = 16:15 + 30min = 16:45`
   - `isDriverBusyInWindow(driver1, 13:45, 16:45, null)`: chuyến cũ `arrival=14:00 > 13:45` → overlap → TRUE
-  - `throw new IllegalArgumentException("Tài xế chính TX Rảnh 0h (A1) đang bận ở chuyến khác!")`
+  - `throw new IllegalArgumentException("Tài xế chính Adam Baker đang bận ở chuyến khác!")`
 
 ---
 
@@ -873,15 +877,15 @@
 - **Mã TC:** TC_FSM_017
 - **Tên Kịch Bản:** Tài xế đã lái 7h trong ngày, chuyến mới thêm 2h sẽ vượt 8h
 - **Điều kiện tiên quyết:**
-  - Tài xế "TX Đã lái 7h" (username="tx_7h"): `totalDrivingHours24h = 7.0`
+  - Tài xế "Benjamin Shaw" (username="tx_7h") đã có chuyến hôm nay, phần giờ lái của họ là 7h *(trước 2026-12-26 dùng giờ giả `totalDrivingHours24h = 7.0` của dữ liệu mẫu; nay dữ liệu mẫu để 0)*
   - Chuyến mới kéo dài 2h, ngày hôm nay
 - **Các bước thực hiện:**
-  1. `POST /admin/trip-management/trips/create` với driverId của "TX Đã lái 7h", departure=TODAY+1h, arrival=TODAY+3h
+  1. `POST /admin/trip-management/trips/create` với driverId của "Benjamin Shaw", departure=TODAY+1h, arrival=TODAY+3h
 - **Kết quả mong đợi:**
-  - `getDrivingHoursForDate(driver, today)`: `hoursFromTrips + totalDrivingHours24h = 0 + 7.0 = 7.0`
+  - `getDrivingHoursForDate(driver, today)`: `hoursFromTrips + totalDrivingHours24h = 7.0 + 0 = 7.0`
   - `effectiveHours = min(2h/1driver, 8) = 2.0`
   - `7.0 + 2.0 = 9.0 > 8.0` → FALSE (điều kiện `<= 8.0` không thỏa)
-  - `throw new IllegalArgumentException("Tài xế chính TX Đã lái 7h đã được phân công lái 7.0h trong ngày ..., thêm chuyến này (2.0h) sẽ vượt 8h/ngày!")`
+  - `throw new IllegalArgumentException("Tài xế chính Benjamin Shaw đã được phân công lái 7.0h trong ngày ..., thêm chuyến này (2.0h) sẽ vượt 8h/ngày!")`
 
 ---
 
@@ -889,12 +893,12 @@
 
 - **Mã TC:** TC_FSM_018
 - **Tên Kịch Bản:** Admin chọn tài xế có bằng lái đã hết hạn
-- **Điều kiện tiên quyết:** Tài xế "TX Bằng Lái Đã Hết" có `licenseExpiryDate = today - 5 ngày`
+- **Điều kiện tiên quyết:** Tài xế "Michael Grant" có `licenseExpiryDate = today - 5 ngày`
 - **Các bước thực hiện:**
-  1. `POST /admin/trip-management/trips/create` với driverId của "TX Bằng Lái Đã Hết"
+  1. `POST /admin/trip-management/trips/create` với driverId của "Michael Grant"
 - **Kết quả mong đợi:**
   - `validateStaffForTrip`: `driver.isLicenseValid(departure.toLocalDate())` → `licenseExpiryDate.isAfter(departureDate)` = FALSE (bằng đã hết hạn từ trước ngày khởi hành)
-  - `throw new IllegalArgumentException("Bằng lái của tài xế chính TX Bằng Lái Đã Hết hết hạn ngày <licenseExpiryDate> — không còn hiệu lực vào ngày khởi hành <departureDate>!")`
+  - `throw new IllegalArgumentException("Bằng lái của tài xế chính Michael Grant hết hạn ngày <licenseExpiryDate> — không còn hiệu lực vào ngày khởi hành <departureDate>!")`
   - `flash[error]` chứa thông báo lỗi
 
 ---
@@ -903,12 +907,12 @@
 
 - **Mã TC:** TC_FSM_018B
 - **Tên Kịch Bản:** Admin gán phụ xe có bằng lái hết hạn trước ngày khởi hành
-- **Điều kiện tiên quyết:** Phụ xe "TX Bằng Lái Đã Hết" có `licenseExpiryDate < departureDate` (ví dụ hết hạn 2027-07-16, chuyến khởi hành 2027-08-01)
+- **Điều kiện tiên quyết:** Phụ xe "Michael Grant" có `licenseExpiryDate < departureDate` (ví dụ hết hạn 2027-07-16, chuyến khởi hành 2027-08-01)
 - **Các bước thực hiện:**
-  1. `POST /admin/trip-management/trips/create` (hoặc `/update`, hoặc `/admin/trips/approve`) với `assistantId` của "TX Bằng Lái Đã Hết"
+  1. `POST /admin/trip-management/trips/create` (hoặc `/update`, hoặc `/admin/trips/approve`) với `assistantId` của "Michael Grant"
 - **Kết quả mong đợi:**
   - `validateStaffForTrip`: `assistant.isLicenseValid(departure.toLocalDate())` → `licenseExpiryDate.isAfter(departureDate)` = FALSE
-  - `throw new IllegalArgumentException("Bằng lái của phụ xe TX Bằng Lái Đã Hết hết hạn ngày <licenseExpiryDate> — không còn hiệu lực vào ngày khởi hành <departureDate>!")`
+  - `throw new IllegalArgumentException("Bằng lái của phụ xe Michael Grant hết hạn ngày <licenseExpiryDate> — không còn hiệu lực vào ngày khởi hành <departureDate>!")`
   - `flash[error]` chứa thông báo lỗi, DB không thay đổi
   - **Đã sửa (Decision A):** `validateStaffForTrip` nay kiểm tra bằng lái (theo ngày khởi hành) cho CẢ phụ xe (assistant), không chỉ tài xế chính + coDriver — đồng nhất với `findBestAvailableDriver` (AI path) và `getAvailableAssistantsForTrip` (dropdown thủ công), vốn đã luôn lọc theo `isLicenseValid`. Trước đó phụ xe chỉ bị kiểm `isActive` + trùng lịch, nên một POST tự tạo hoặc dropdown cũ (bằng lái hết hạn sau khi tải trang) có thể lọt qua.
 
@@ -918,13 +922,13 @@
 
 - **Mã TC:** TC_FSM_019
 - **Tên Kịch Bản:** Admin chọn tài xế bị vô hiệu hóa (`isActive = false`)
-- **Điều kiện tiên quyết:** Tài xế "TX Bị Khóa" có `isActive = false`
+- **Điều kiện tiên quyết:** Tài xế "Kenneth Wood" có `isActive = false`
 - **Các bước thực hiện:**
-  1. Trong dropdown form tạo chuyến, select tài xế "TX Bị Khóa"
+  1. Trong dropdown form tạo chuyến, select tài xế "Kenneth Wood"
   2. `POST /admin/trip-management/trips/create`
 - **Kết quả mong đợi:**
   - `validateStaffForTrip`: tài xế được load từ DB, `driver.getIsActive() = false`
-  - `!Boolean.TRUE.equals(driver.getIsActive())` → TRUE → `throw new IllegalArgumentException("Tài xế chính TX Bị Khóa đã bị khóa (ngừng hoạt động)!")`
+  - `!Boolean.TRUE.equals(driver.getIsActive())` → TRUE → `throw new IllegalArgumentException("Tài xế chính Kenneth Wood đã bị khóa (ngừng hoạt động)!")`
   - `flash[error]` chứa thông báo lỗi tương ứng, DB không thay đổi
   - **Đã sửa:** `validateStaffForTrip` nay kiểm tra `isActive` cho cả tài xế chính, tài xế phụ (coDriver), và phụ xe (assistant) — đồng nhất với `findBestAvailableDriver` (AI path) và `getAvailableDriversForTrip`/`getAvailableAssistantsForTrip` (dropdown thủ công), vốn đã luôn lọc theo `isActive`.
 
@@ -1631,7 +1635,7 @@
   3. Mở `/admin/analytics/pair-plan?date=` ngày bảo trì
 - **Kết quả mong đợi:**
   - Chỉ xe **đúng loại** của tuyến, **đang ở bến nhà**, mà chỉ luật km chặn mới được đặt ngày; ngày đó xe không chạy chuyến nào; từ hôm sau xe được lấy lại trước (km tính từ 0)
-  - Xe sát / quá hạn theo km thật (51B-SAT.BT, 51B-QUA.BT) **không** được đặt ngày
+  - Xe sát / quá hạn theo km thật (51B-001.16, 51B-001.17) **không** được đặt ngày
   - Trang kế hoạch cặp tuyến ghi "Bảo trì ở bến nhà ngày này: …"
   - Phép kiểm độc lập (`check_maint.py`): 0 chuyến đẩy km ≥ 90% (có tính lại từ 0 sau ngày bảo trì), 0 chuyến chạm ngày bảo trì
 - **Đã chạy:** 2026-11-23 trên bản sao `busmanagement_cm25b`: 125 mở bán + 1 chờ phân công (code trước CT7d: 121 + 5); 3 ngày bảo trì — 29A-001.14 ngày 27/11 (4.430 km tính cả lịch), .03 ngày 29/11 (3.900), .04 ngày 30/11 (4.000); cặp Đà Lạt 29/42 chuyến giường nằm (trước: 9/42). 2026-11-25 **trên DB thật** (chủ dự án, sau sao lưu `busmanagement_2026-11-24_truoc-lich-27-11.sql`): cùng kết quả từng số — 125 + 1, cùng 3 ngày, Đà Lạt 29 giường nằm / 12 Limousine / 1 chờ, 0 chuyến chạm ngày bảo trì; trang xe, form xe, Lịch thường lệ, Kế hoạch cặp tuyến hiện đúng 3 ngày
@@ -1961,11 +1965,11 @@
 - **Mã TC:** TC_AI_011
 - **Tên Kịch Bản:** AI không chọn xe đã quá hạn bảo trì dù xe đó có km thấp nhất
 - **Điều kiện tiên quyết:**
-  - Xe "51B-QUA.BT": `kmSinceLastMaintenance = 6000 >= 5000` → `needsMaintenance() = true`
+  - Xe "51B-001.17": `kmSinceLastMaintenance = 6000 >= 5000` → `needsMaintenance() = true`
 - **Các bước thực hiện:**
-  1. Gọi `autoAssignResources()` khi xe "51B-QUA.BT" là xe `READY` rảnh **duy nhất** *(trước 2026-09-24 chỉ cần là xe duy nhất đúng loại; nay AI lấy cả xe loại khác — mục #26)*
+  1. Gọi `autoAssignResources()` khi xe "51B-001.17" là xe `READY` rảnh **duy nhất** *(trước 2026-09-24 chỉ cần là xe duy nhất đúng loại; nay AI lấy cả xe loại khác — mục #26)*
 - **Kết quả mong đợi:**
-  - `.filter(bus -> !bus.needsMaintenance())` → xe "51B-QUA.BT" bị loại
+  - `.filter(bus -> !bus.needsMaintenance())` → xe "51B-001.17" bị loại
   - `findBestAvailableBus` trả về `null`
   - `autoAssignResources` trả về `AutoAssignResult.failure("Không có xe nào sẵn sàng / không bận / chưa tới ngưỡng bảo trì trong khung giờ này")`
   - Log: `"⚠️ [AI] Không tự phân công được: Không có xe nào sẵn sàng... → Admin xử lý thủ công."`
@@ -1978,14 +1982,14 @@
 - **Mã TC:** TC_AI_012
 - **Tên Kịch Bản:** AI không chọn xe sẽ đạt >= 90% ngưỡng bảo trì sau chuyến này
 - **Điều kiện tiên quyết:**
-  - Xe "51B-SAT.BT": `kmSinceLastMaintenance = 4995`, `maintenanceThreshold = 5000`
+  - Xe "51B-001.16": `kmSinceLastMaintenance = 4995`, `maintenanceThreshold = 5000`
   - Route có `distanceKm = 120`
   - `isNearMaintenance(0)`: `4995 >= 5000 * 0.9 = 4500` → TRUE (đã ở vùng cảnh báo dù chưa tính chuyến mới)
 - **Các bước thực hiện:**
   1. Gọi `autoAssignResources()` — `findBestAvailableBus` dùng `isNearMaintenance(0)` (tripDistance=0 vì route chưa biết lúc filter)
 - **Kết quả mong đợi:**
-  - `.filter(bus -> !bus.isNearMaintenance(0))`: `4995 >= 4500` → TRUE → lọc ra xe "51B-SAT.BT"
-  - Xe "51B-SAT.BT" không được chọn bởi AI
+  - `.filter(bus -> !bus.isNearMaintenance(0))`: `4995 >= 4500` → TRUE → lọc ra xe "51B-001.16"
+  - Xe "51B-001.16" không được chọn bởi AI
 
 ---
 
@@ -1994,14 +1998,14 @@
 - **Mã TC:** TC_AI_013
 - **Tên Kịch Bản:** AI ưu tiên tài xế bằng lái còn hạn trên 7 ngày, chọn người ít giờ lái nhất
 - **Điều kiện tiên quyết:**
-  - Nhóm tài xế rảnh: "TX Rảnh 0h (A1-A20)" tất cả `licenseExpiryDate = now() + 1 năm` (> 7 ngày)
-  - "TX Bằng Lái Sắp Hết" (`licenseExpiryDate = now() + 1 ngày` < 7 ngày)
+  - Nhóm tài xế rảnh: "Adam Baker … Victoria Vance" tất cả `licenseExpiryDate = now() + 1 năm` (> 7 ngày)
+  - "Leonard Stone" (`licenseExpiryDate = now() + 1 ngày` < 7 ngày)
   - Tất cả không bận, tổng giờ 0h
 - **Các bước thực hiện:**
   1. Gọi `autoAssignResources()` cho chuyến 2h
 - **Kết quả mong đợi:**
-  - Filter ưu tiên 1: chọn từ nhóm bằng hạn > 7 ngày → "TX Rảnh 0h (A1)" được chọn (ít giờ lái nhất = 0h)
-  - "TX Bằng Lái Sắp Hết" không được chọn ở bước ưu tiên 1
+  - Filter ưu tiên 1: chọn từ nhóm bằng hạn > 7 ngày → "Adam Baker" được chọn (ít giờ lái nhất = 0h)
+  - "Leonard Stone" không được chọn ở bước ưu tiên 1
 
 ---
 
@@ -2010,14 +2014,14 @@
 - **Mã TC:** TC_AI_014
 - **Tên Kịch Bản:** Tất cả tài xế hợp lệ có bằng lái còn < 7 ngày — AI chọn fallback và ghi log cảnh báo
 - **Điều kiện tiên quyết:**
-  - Chỉ còn "TX Bằng Lái Sắp Hết" (`licenseExpiryDate = now() + 1 ngày`, còn hiệu lực) là duy nhất rảnh
+  - Chỉ còn "Leonard Stone" (`licenseExpiryDate = now() + 1 ngày`, còn hiệu lực) là duy nhất rảnh
   - Không có tài xế nào khác rảnh
 - **Các bước thực hiện:**
   1. Gọi `autoAssignResources()` khi chỉ còn tài xế bằng sắp hết hạn
 - **Kết quả mong đợi:**
   - Ưu tiên 1 (bằng hạn > 7 ngày): không tìm được → `best = null`
-  - Fallback: `availableDrivers.stream().min(...)` → "TX Bằng Lái Sắp Hết" được chọn
-  - Log: `"⚠️ [AI] Tài xế/Phụ xe TX Bằng Lái Sắp Hết được chọn nhưng bằng lái SẮP HẾT HẠN (vào <date>)!"`
+  - Fallback: `availableDrivers.stream().min(...)` → "Leonard Stone" được chọn
+  - Log: `"⚠️ [AI] Tài xế/Phụ xe Leonard Stone được chọn nhưng bằng lái SẮP HẾT HẠN (vào <date>)!"`
   - Chuyến tăng cường vẫn được tạo với tài xế fallback này
 
 ---
@@ -2026,7 +2030,7 @@
 
 - **Mã TC:** TC_AI_015
 - **Tên Kịch Bản:** AI hoàn toàn không chọn tài xế có bằng lái đã hết hạn
-- **Điều kiện tiên quyết:** Chỉ còn "TX Bằng Lái Đã Hết" (`licenseExpiryDate = now() - 5 ngày`) là rảnh
+- **Điều kiện tiên quyết:** Chỉ còn "Michael Grant" (`licenseExpiryDate = now() - 5 ngày`) là rảnh
 - **Các bước thực hiện:**
   1. Gọi `autoAssignResources()`
 - **Kết quả mong đợi:**
@@ -2178,7 +2182,7 @@
 - **Mã TC:** TC_APR_004
 - **Tên Kịch Bản:** Admin xác nhận chuyến tăng cường AI đã phân công đủ — hệ thống tái thẩm định và kích hoạt
 - **Điều kiện tiên quyết:**
-  - Chuyến ID=30: `PENDING_APPROVAL`, `bus = 29A-001.10` (READY, không bận), `driver = TX Rảnh 0h (A1)` (rảnh, bằng hạn, 0h)
+  - Chuyến ID=30: `PENDING_APPROVAL`, `bus = 29A-001.10` (READY, không bận), `driver = Adam Baker` (rảnh, bằng hạn, 0h)
   - Tài nguyên vẫn còn rảnh (chưa bị chiếm bởi chuyến khác)
 - **Các bước thực hiện:**
   1. `POST /admin/trips/confirm?tripId=30`
@@ -2192,7 +2196,7 @@
   - `flash[success]` = `"✅ Chuyến tăng cường #30 đã được kích hoạt thành công!"`
   - DB: `trips.status = 'ACTIVE'`
   - Redirect về `/admin/trips/pending`
-  - Log: `"✅ Admin xác nhận chuyến #30 | Xe: 29A-001.10 | Tài xế chính: TX Rảnh 0h (A1) | ..."`
+  - Log: `"✅ Admin xác nhận chuyến #30 | Xe: 29A-001.10 | Tài xế chính: Adam Baker | ..."`
 
 ---
 
@@ -2236,7 +2240,7 @@
 - **Điều kiện tiên quyết:**
   - Chuyến ID=31: `PENDING_APPROVAL`, `bus = null`, `driver = null`
   - Xe "29A-001.11" (READY, không bận, không quá hạn bảo trì)
-  - Tài xế "TX Rảnh 0h (A5)" (active, bằng hạn, 0h)
+  - Tài xế "Edward Foster" (active, bằng hạn, 0h)
 - **Các bước thực hiện:**
   1. `POST /admin/trips/approve` với `tripId=31`, `busId=<id xe 29A-001.11>`, `driverId=<id TX A5>`, `assistantId=null`, `coDriverIds=null`
 - **Kết quả mong đợi:**
@@ -2255,12 +2259,12 @@
 
 - **Mã TC:** TC_APR_008
 - **Tên Kịch Bản:** Admin chọn xe REPAIRING từ dropdown — hệ thống chặn dù dropdown đã lọc trước
-- **Điều kiện tiên quyết:** Chuyến ID=31 chưa được phân công; xe "51B-SUA.XE" (REPAIRING) bị chọn
+- **Điều kiện tiên quyết:** Chuyến ID=31 chưa được phân công; xe "51B-001.18" (REPAIRING) bị chọn
 - **Các bước thực hiện:**
   1. `POST /admin/trips/approve` với `busId` của xe REPAIRING
 - **Kết quả mong đợi:**
   - `validateBusForTrip` ném `IllegalArgumentException`
-  - Controller catch `IllegalArgumentException` → `flash[error]` = `"⛔ Vi phạm ràng buộc: Xe 51B-SUA.XE đang được bảo trì/sửa chữa, không thể gán vào chuyến!"`
+  - Controller catch `IllegalArgumentException` → `flash[error]` = `"⛔ Vi phạm ràng buộc: Xe 51B-001.18 đang được bảo trì/sửa chữa, không thể gán vào chuyến!"`
   - Redirect về `/admin/trips/approve/31` (giữ ở form để Admin chọn lại)
 
 ---
@@ -2680,7 +2684,7 @@
 - **Mã TC:** TC_SEC_006
 - **Tên Kịch Bản:** Kiểm tra mock seed `totalDrivingHours24h` được cộng dồn vào `getDrivingHoursForDate()` đúng
 - **Điều kiện tiên quyết:**
-  - "TX Đã lái 7h" có `totalDrivingHours24h = 7.0`
+  - "Benjamin Shaw" có `totalDrivingHours24h = 7.0` *(đặt tay bằng SQL trên bản sao: từ 2026-12-26 dữ liệu mẫu để 0 cho mọi người)*
   - Ngày hôm nay không có chuyến nào của tài xế này trong DB (chỉ có mock seed)
 - **Các bước thực hiện:**
   1. Gọi `getDrivingHoursForDate(txDaLai7h, LocalDateTime.now(), null)`

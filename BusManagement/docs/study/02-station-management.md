@@ -485,7 +485,7 @@ Ngoài #21 và #39, sổ lỗi **không có lỗi nào riêng cho bến xe**. M�
      DUY NHẤT không validate đầu vào"*; `StationService` cũng không có hàm validate nào. [SUY LUẬN]
      tiêu đề đó có lẽ chỉ xét các service nhận **số**; ghi lại để khỏi trích nguyên văn khi bảo vệ.
    - Comment `StationRepository.java:12` nói query tìm theo tên "phục vụ tính năng gợi ý khi khách
-     đặt vé" — tính năng đặt vé (Phase 9) **chưa triển khai**; query có 0 nơi gọi.
+     đặt vé" — Phase 9 đã làm theo hướng khác (bán vé tại quầy, không có trang cho khách); query có 0 nơi gọi.
    - Test tay TC_STA_001 kỳ vọng 8 bến (đúng với seed `demo`, `DataInitializer.java:166-173`); DB
      thật hiện có 12 bến (đếm ngày 2026-11-16, sau khi thêm Vũng Tàu). Không mâu thuẫn — chỉ là hai bộ dữ liệu.
 5. **Bến trùng trong một tuyến không biểu diễn được** — khoá chính `(routeId, stationId)`
@@ -592,8 +592,8 @@ phá hoại trên bản sao DB.
 
 - **Không có đăng nhập / phân quyền, CSRF tắt** (roadmap §4): ai vào được URL là sửa/xóa bến được.
 - **Server chưa kiểm ô để trống** cho bến; trùng tên thì service chặn (lỗi #52), DB không có `unique`.
-- **Query tìm bến theo tên cho khách đặt vé chưa ai dùng** — Customer Portal (Phase 9) chưa làm;
-  comment trong code nói về tính năng chưa tồn tại.
+- **Query tìm bến theo tên cho khách đặt vé chưa ai dùng** — trang cho khách không được làm (Phase 9 chỉ có
+  bán vé tại quầy); comment trong code nói về tính năng không tồn tại.
 - **Đổi tên bến làm đổi nhãn của cả chuyến lịch sử.**
 - Bến **không** có tọa độ, giờ mở cửa hay thông tin nào khác ngoài tên + địa chỉ.
 

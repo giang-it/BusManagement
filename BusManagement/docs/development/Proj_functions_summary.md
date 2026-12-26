@@ -14,7 +14,7 @@
 
 ### Khoảng cách giữa spec ban đầu và code thực tế
 
-`.agent_instructions/03_functional_spec.md` mô tả một hệ thống đầy đủ 4 nhóm tác nhân (Admin, Driver/Staff, Client/User, Hệ thống tự động) bao gồm: đặt vé online, thanh toán, QR check-in, JWT auth, thống kê doanh thu, đánh giá khách hàng, báo cáo sự cố, v.v. **Phần lớn các mục này CHƯA được lập trình.** Code hiện tại chỉ triển khai phần **Admin — Điều hành thông minh (Smart Scheduling)** và một phần nhỏ của **Quản lý danh mục**. Không có entity/controller nào cho Ticket, Payment, Seat, Review, Notification, JWT, hay giao diện Driver/Client.
+`.agent_instructions/03_functional_spec.md` mô tả bốn nhóm: Admin, Tài xế, Khách hàng, Hệ thống tự động. Code hiện có nhóm **Admin** gần như đầy đủ và phần lớn nhóm **Hệ thống tự động**; **chưa có** trang cho tài xế và khách hàng, đăng nhập, thanh toán, thông báo. Đối chiếu từng mục, gồm cả phiếu đăng ký đề tài: `proposal_coverage.md` (2026-12-26).
 
 ---
 
@@ -24,7 +24,7 @@
 |---|---|---|
 | `User` | Tài khoản hệ thống | `username`, `password` (plaintext, không mã hóa), `role` (enum `Role`), quan hệ 1-1 với `Driver` |
 | `Role` | Enum | `ROLE_ADMIN`, `ROLE_DRIVER`, `ROLE_USER` — định nghĩa nhưng không được Spring Security sử dụng để phân quyền |
-| `Driver` | Hồ sơ tài xế, `@MapsId` dùng chung PK với `User` | `licenseNumber`, `licenseExpiryDate`, `experienceYears`, `totalDrivingHours24h` (giờ lái baseline, dữ liệu mock seed), `monthlyRestDays`, `isActive`; method `isLicenseValid(LocalDate)` (kiểm theo ngày khởi hành) + `isLicenseValid()` (theo hôm nay, chỉ để hiển thị) |
+| `Driver` | Hồ sơ tài xế, `@MapsId` dùng chung PK với `User` | `licenseNumber`, `licenseExpiryDate`, `experienceYears`, `totalDrivingHours24h` (giờ lái nền, dữ liệu giả; từ 2026-12-26 dữ liệu mẫu để 0 cho mọi người), `monthlyRestDays`, `isActive`; method `isLicenseValid(LocalDate)` (kiểm theo ngày khởi hành) + `isLicenseValid()` (theo hôm nay, chỉ để hiển thị) |
 | `Bus` | Xe khách | `licensePlate`, `busType` (N-1 `BusType`), `odometer`, `lastMaintenanceOdometer`, `maintenanceThreshold`, `status` (enum `BusStatus`); methods `getKmSinceLastMaintenance()`, `needsMaintenance()` |
 | `BusStatus` | Enum | `READY`, `TRAVELING`, `REPAIRING` |
 | `BusType` | Loại xe | `typeName` (unique), `capacity` |
@@ -267,7 +267,7 @@ Không có chức năng sửa/xóa/list user nào khác trong code.
 - Lấy tất cả trip của driver trong ngày (vai trò driver chính, coDriver, hoặc assistant) ở status `PENDING_APPROVAL/ACTIVE/DEPARTED/COMPLETED`. Từ lỗi #35 (2026-11-17), mỗi vai là một câu riêng (`findTripsForDriverOnDate`, `findTripsForCoDriverOnDate`, `findTripsForAssistantOnDate`), và `TripService.tripsOfPersonOnDate` hợp lại, mỗi chuyến một lần. Câu gộp cũ quét cả bảng `trips`, và với tài xế phụ còn nạp `coDrivers` thiếu: lỗi #36, chuyến 12 giờ ba người lái bị tính 6 giờ thay vì 4.
 - Nếu driver đóng vai **assistant** ở 1 trip nào đó trong ngày → giờ lái từ trip đó tính = 0.0 (phụ xe không lái).
 - Nếu đóng vai driver chính hoặc coDriver → tính `durationHours / totalDriversOfThatTrip` (chia đều), cap tối đa 8.0/trip, cộng dồn.
-- Cộng thêm `driver.totalDrivingHours24h` (baseline mock-seed) **chỉ khi** `date` là **hôm nay** — đây là design có chủ đích, ghi rõ trong code: field này là dữ liệu giả lập cho demo, dự kiến sẽ được thay bằng API cập nhật real-time từ thiết bị GPS/IoT trong tương lai.
+- Cộng thêm `driver.totalDrivingHours24h` (baseline mock-seed) **chỉ khi** `date` là **hôm nay** — đây là design có chủ đích, ghi rõ trong code: field này là dữ liệu giả lập cho demo (từ 2026-12-26 để 0 cho mọi người, xem `data_cleanup/a4_data_cleanup.md`), dự kiến sẽ được thay bằng API cập nhật real-time từ thiết bị GPS/IoT trong tương lai.
 
 ### 7.9. `isDriverBusyInWindow(driver, windowStart, windowEnd, excludeTripId)`
 - True nếu driver bận trong cửa sổ ở **bất kỳ vai nào**: driver chính (`existsOverlappingTripForDriver`), coDriver (`existsOverlappingTripForCoDriver`), hoặc assistant (`existsOverlappingTripForAssistant`). Mỗi vai một câu từ lỗi #35 (2026-11-17); trước đó driver chính và coDriver nằm chung một câu `OR`, quét cả bảng `trips`.
@@ -422,16 +422,19 @@ Hai hàm `...Assistants...` áp **ba** điều kiện đầu trừ trần 8h —
 - **Dự báo nhu cầu** (Phase 6, đọc-only, xem mục 16; viết lại ở GĐ5 của đợt thiết kế lại dự báo) — module duy nhất có tính dự đoán: số khách muốn đi của từng tuyến × khung giờ, 45 ngày cho thẻ và 90 ngày xem trước, kèm tự chấm điểm trên số vé thật.
 - **Đề xuất thay thế phương tiện** (Phase 7 bước 1, đọc-only, xem mục 17) — xếp hạng cả đội xe theo km trọn đời và tần suất sự cố. Đây cũng là **đường đọc đầu tiên** của dữ liệu sự cố: trước đó `incidents` chỉ được ghi vào chứ chưa nuôi quyết định nào.
 - **Đề xuất tăng cường** (Phase 7 bước 2–3, đọc-only, xem mục 18; chuyển sang đơn vị nhu cầu ở GĐ6) — người điều phối ghép Dự báo + Chọn tài nguyên + Cổng ràng buộc: mỗi chuyến thêm mà khung dự báo đông cần là một thẻ, kèm xe, tài xế, số khách tràn nó chở được, doanh thu, chi phí và lợi nhuận. Xe + tài xế được giữ chỗ giữa các thẻ. Tính lại mỗi lần xem, không tạo chuyến. Có `AvailabilityContext` nạp lịch một lần để chọn tài nguyên trên bộ nhớ (~19× nhanh hơn) mà luật vẫn nằm nguyên trong `TripService`.
+- **Lịch thường lệ 45 ngày, chia ngày nghỉ, ngày bảo trì dự kiến** (route pairs CT6–CT7d, LD-1…LD-13, xem mục 20) và **Kế hoạch cặp tuyến** (CT7, mục 21).
+- **Đặt vé** (Phase 9): `BookingService` là cửa duy nhất bán vé; màn Bán vé tại quầy (`BookingCounterController`), khách mô phỏng (`config/SimulatedCustomers`), màn Khung Đã Chạy (`SlotOutcomeController`). Khóa bi quan các chuyến của khung nên hai quầy không bán trùng chỗ cuối; nhóm hết chỗ được ghi là "bị từ chối" để dự báo học.
+- **Job đêm** (`NightlyDispatchService`, 01:00 và một lần khi mở app): khách mô phỏng đặt vé → đóng chuyến đã chạy → nối lịch đủ 45 ngày → tạo hoặc rút vòng dự báo chờ duyệt.
 - **Mô phỏng kịch bản (What-if)** (Phase 8, đọc-only, xem mục 19) — thêm/bớt xe, tài xế, đổi nhu cầu hay chi phí thì phục vụ được bao nhiêu chuyến thêm cần thiết, với chi phí và lãi bao nhiêu. Số học tổng hợp, không chạy lại engine phân công.
 
 **Chưa làm (có trong spec nhưng không có code):**
-- Đặt vé, chọn ghế, thanh toán online (Client/User module — toàn bộ).
+- Khách tự tìm chuyến, đặt vé, chọn ghế, thanh toán online, xem lịch sử, hủy vé (Client/User module — toàn bộ). Bán vé tại quầy thì đã có.
+- Màn quản lý loại xe (`BusType`) và màn quản lý giá vé.
 - QR check-in, app/trang riêng cho Driver (lịch trình cá nhân, nhật ký lái xe, tài xế tự báo sự cố). Toàn bộ nhóm này giả định có phiên đăng nhập của tài xế, mà bật đăng nhập thật lại nằm ngoài phạm vi — nên đây là **Non-Goal có chủ đích**, không phải việc còn nợ. ⚠️ Đừng đọc dòng này thành "chưa có quản lý sự cố": việc **Admin ghi nhận sự cố thay tài xế** thì đã có (Phase 2, xem phần "Đã làm"). Đó là một **diễn giải lại có chủ đích** của yêu cầu gốc, và phải được nói rõ như vậy khi bảo vệ.
-- Thống kê doanh thu, báo cáo hiệu suất tài xế, đánh giá khách hàng. *(Doanh thu đã có ở mức tổng hợp trên Dashboard — mục 14.3, tab Trips/Routes; thứ chưa có là báo cáo doanh thu chuyên biệt.)*
+- Biểu đồ doanh thu theo ngày/tháng/năm, báo cáo hiệu suất tài xế, đánh giá khách hàng. *(Doanh thu đã có ở mức tổng hợp trên Dashboard — mục 14.3, tab Trips/Routes; thứ chưa có là báo cáo doanh thu chuyên biệt.)*
 - JWT, phân quyền thực tế theo Role.
 - Notification (Email/SMS).
-- Cron job reset giờ lái 00:00 hàng ngày (chỉ có job quét extra-trip mỗi 10 giây, không có job reset).
-- Locking xử lý đặt ghế đồng thời (chưa có Ticket/Seat entity nên chưa cần).
+- Cron job reset giờ lái 00:00 hàng ngày: không cần, vì giờ lái được cộng từ các chuyến của đúng ngày đang xét.
 
 > **Đã đối soát lại toàn bộ mục 13 ngày 2026-07-22.** Trước lần đối soát này, danh sách "Đã làm" phản ánh trạng thái *trước Phase 1* — thiếu CRUD Tài xế, CRUD Tuyến đường, Bảng Điều phối (Phase 1), Quản lý Sự cố (Phase 2), API dry-run (Phase 3), bộ sinh dữ liệu lịch sử (Phase 5), Đề xuất tài xế (Phase 4) và Dự báo nhu cầu (Phase 6). Tất cả đã được bổ sung, và dòng "app/trang riêng cho Driver" ở phần "Chưa làm" đã được làm rõ để không bị đọc nhầm thành "chưa có quản lý sự cố".
 >
@@ -457,7 +460,7 @@ Bổ sung sau khi hệ thống AI Scheduling đã ổn định. Toàn bộ modul
 - **Available Resources** — số xe `READY` + số tài xế `isActive`.
 
 ### 14.3. Strategic Analytics (6 tab Bootstrap)
-Fleet, Trips, Routes, Drivers, Occupancy, AI Recommendation — mỗi tab có card số liệu + bảng + 1 chart Chart.js (Bar hoặc Doughnut, load qua CDN), dữ liệu lấy từ các query repository mới thêm (mục 10) hoặc tổng hợp trong `DashboardService` (không tính toán business rule mới, chỉ nhóm/đếm số liệu đã có).
+Fleet, Trips, Routes, Drivers, Nhu cầu (trước LD-8 là Occupancy), AI Recommendation — mỗi tab có card số liệu + bảng + 1 chart Chart.js (Bar hoặc Doughnut, load qua CDN), riêng tab Nhu cầu không có chart, dữ liệu lấy từ các query repository mới thêm (mục 10) hoặc tổng hợp trong `DashboardService` (không tính toán business rule mới, chỉ nhóm/đếm số liệu đã có).
 
 **Ngưỡng dùng lại nguyên vẹn từ `TripService`, không định nghĩa lại:**
 - "Hot trip" = `occupancyRate > 0.90`, đúng ngưỡng `Trip.needsReinforcement()`.
@@ -800,7 +803,7 @@ Quyết định: QĐ-20, QĐ-22, CM-4, CM-6, CM-14, CM-17…CM-22 (`route_pairs_
 ### 20.4b. Ngày bảo trì (CT7d, CM-25 cách M1, 2026-11-23)
 - Trước mỗi khung, `TripService.planDueMaintenance(trip, ngày cuối, ctx)` đặt ngày bảo trì cho xe đủ cả năm điều kiện: đúng loại gợi ý của tuyến; đang ở bến nhà = bến đi của khung; chưa có ngày dự kiến nào từ ngày của khung trở đi (LD-5; trước là mỗi xe một ngày); km thật chưa vào vùng cảnh báo, trừ khi trước khung này xe đã có một ngày bảo trì dự kiến; mọi luật khác của máy cho chạy, chỉ luật km chặn.
 - Ngày = ngày đầu tiên từ ngày của khung tới hết lần bấm mà xe không chạy chuyến nào và nằm trọn ở bến nhà. Ghi vào xe trong cùng transaction. Ngày đó xe không chạy; từ hôm sau km tính từ 0 (máy, ô chọn, validator). Nhiều ngày M1 < M2 < M3 thì km tính lại sau **mỗi** ngày: km của một chuyến là km các chuyến nằm giữa hai ngày bảo trì quanh nó.
-- Xe đang sát / quá hạn theo km thật (xe mẫu 51B-SAT.BT, 51B-QUA.BT) không được đặt: Admin bảo trì và ghi nhận như cũ.
+- Xe đang sát / quá hạn theo km thật (xe mẫu 51B-001.16, 51B-001.17) không được đặt: Admin bảo trì và ghi nhận như cũ.
 - Trang: bảng "ngày bảo trì vừa xếp" (km tính cả lịch tới hôm đó) trong kết quả lần bấm; thẻ "Ngày bảo trì dự kiến" (mọi ngày đang ghi trên xe, ngày đã qua gắn nhãn); cột "🔧 bảo trì" ở bảng "Đã có lịch".
 
 ### 20.4c. Nút "Chia lại ngày nghỉ" (LD-13, 2026-12-25)

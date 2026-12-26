@@ -845,9 +845,9 @@ lưu thông tin rồi mới đổi trạng thái. Em đã gặp lỗi #24 vì v�
 hợp lệ trước khi ghi gì, và nếu bước hai vẫn lỗi thì báo thật rằng thông tin đã được lưu.
 
 **Q7. Nếu hai admin cùng sửa một chuyến một lúc thì sao?**
-Trả lời thật: hệ thống chưa có khóa lạc quan (`@Version`) hay khóa bi quan, nên người lưu sau sẽ ghi
-đè người lưu trước [SUY LUẬN, grep `@Version` = 0]. Roadmap chỉ đặt kế hoạch khóa bi quan cho việc
-trừ ghế khi đặt vé ở Phase 9. Hướng cải tiến: thêm `@Version` vào `Trip` để phát hiện xung đột.
+Trả lời thật: form sửa chuyến chưa có khóa lạc quan (`@Version`), nên người lưu sau sẽ ghi
+đè người lưu trước [SUY LUẬN, grep `@Version` = 0]. Khóa bi quan có từ Phase 9 (2026-12-02), nhưng chỉ ở chỗ
+đụng tới số vé: bán vé, hủy, xóa, và lưu form Sửa (để số vé không bị ghi lùi). Hướng cải tiến: thêm `@Version` vào `Trip` để phát hiện xung đột.
 
 **Q8. Toàn vẹn dữ liệu được đảm bảo ở đâu?**
 Chủ yếu ở service. Kết nối MySQL đang tắt kiểm khóa ngoại (`foreign_key_checks=0`), nên các guard

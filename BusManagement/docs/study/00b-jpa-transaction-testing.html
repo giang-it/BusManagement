@@ -1210,9 +1210,9 @@ Không, vì controller không có <code>@Transactional</code> nên đó là hai 
 lưu thông tin rồi mới đổi trạng thái. Em đã gặp lỗi #24 vì vậy và sửa bằng cách kiểm trạng thái đích
 hợp lệ trước khi ghi gì, và nếu bước hai vẫn lỗi thì báo thật rằng thông tin đã được lưu.</p>
 <p><strong>Q7. Nếu hai admin cùng sửa một chuyến một lúc thì sao?</strong>
-Trả lời thật: hệ thống chưa có khóa lạc quan (<code>@Version</code>) hay khóa bi quan, nên người lưu sau sẽ ghi
-đè người lưu trước [SUY LUẬN, grep <code>@Version</code> = 0]. Roadmap chỉ đặt kế hoạch khóa bi quan cho việc
-trừ ghế khi đặt vé ở Phase 9. Hướng cải tiến: thêm <code>@Version</code> vào <code>Trip</code> để phát hiện xung đột.</p>
+Trả lời thật: form sửa chuyến chưa có khóa lạc quan (<code>@Version</code>), nên người lưu sau sẽ ghi
+đè người lưu trước [SUY LUẬN, grep <code>@Version</code> = 0]. Khóa bi quan có từ Phase 9 (2026-12-02), nhưng chỉ ở chỗ
+đụng tới số vé: bán vé, hủy, xóa, và lưu form Sửa (để số vé không bị ghi lùi). Hướng cải tiến: thêm <code>@Version</code> vào <code>Trip</code> để phát hiện xung đột.</p>
 <p><strong>Q8. Toàn vẹn dữ liệu được đảm bảo ở đâu?</strong>
 Chủ yếu ở service. Kết nối MySQL đang tắt kiểm khóa ngoại (<code>foreign_key_checks=0</code>), nên các guard
 &quot;không xóa được vì còn lịch sử/sự cố&quot; nằm trong <code>BusService.deleteBus()</code>, <code>DriverService.deleteDriver()</code>...

@@ -1115,7 +1115,7 @@ save (merge UPDATE)&quot;</em> — <strong>đã cũ</strong> từ bản sửa #2
 DUY NHẤT không validate đầu vào&quot;</em>; <code>StationService</code> cũng không có hàm validate nào. <span class="tag tag-guess">SUY LUẬN</span>
 tiêu đề đó có lẽ chỉ xét các service nhận <strong>số</strong>; ghi lại để khỏi trích nguyên văn khi bảo vệ.</li>
 <li>Comment <code>StationRepository.java:12</code> nói query tìm theo tên &quot;phục vụ tính năng gợi ý khi khách
-đặt vé&quot; — tính năng đặt vé (Phase 9) <strong>chưa triển khai</strong>; query có 0 nơi gọi.</li>
+đặt vé&quot; — Phase 9 đã làm theo hướng khác (bán vé tại quầy, không có trang cho khách); query có 0 nơi gọi.</li>
 <li>Test tay TC_STA_001 kỳ vọng 8 bến (đúng với seed <code>demo</code>, <code>DataInitializer.java:166-173</code>); DB
 thật hiện có 12 bến (đếm ngày 2026-11-16, sau khi thêm Vũng Tàu). Không mâu thuẫn — chỉ là hai bộ dữ liệu.</li>
 </ul>
@@ -1215,8 +1215,8 @@ phá hoại trên bản sao DB.</p>
 <ul>
 <li><strong>Không có đăng nhập / phân quyền, CSRF tắt</strong> (roadmap §4): ai vào được URL là sửa/xóa bến được.</li>
 <li><strong>Server chưa kiểm ô để trống</strong> cho bến; trùng tên thì service chặn (lỗi #52), DB không có <code>unique</code>.</li>
-<li><strong>Query tìm bến theo tên cho khách đặt vé chưa ai dùng</strong> — Customer Portal (Phase 9) chưa làm;
-comment trong code nói về tính năng chưa tồn tại.</li>
+<li><strong>Query tìm bến theo tên cho khách đặt vé chưa ai dùng</strong> — trang cho khách không được làm (Phase 9 chỉ có
+bán vé tại quầy); comment trong code nói về tính năng không tồn tại.</li>
 <li><strong>Đổi tên bến làm đổi nhãn của cả chuyến lịch sử.</strong></li>
 <li>Bến <strong>không</strong> có tọa độ, giờ mở cửa hay thông tin nào khác ngoài tên + địa chỉ.</li>
 </ul>
